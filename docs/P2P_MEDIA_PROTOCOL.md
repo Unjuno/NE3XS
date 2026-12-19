@@ -5,9 +5,11 @@
 
 ---
 
-## 1. Feature Flag Staged Rollout Matrix
+## 1. Live-Session Scope & Feature Flag Staged Rollout Matrix
 
-All media capabilities are engineered in the codebase from Day 1, but each capability is independently gated by a server-controlled feature flag (exposed to clients via `GET /api/config/flags`):
+Because NE3XS text chat is asynchronous while WebRTC P2P requires direct peer connectivity, **P2P media transfer is live-session-only** (available only when both asker and responder are concurrently online on the same active prompt and explicitly accept the connection). Text responses always continue to function fully asynchronously even when a peer is offline or all media flags are `false`.
+
+All media capabilities are engineered in the codebase from Day 1, independently gated by server-controlled feature flags (`GET /api/config/flags`):
 
 | Feature Flag | Capability | Transport | Default at Launch |
 |---|---|---|---|
@@ -25,12 +27,12 @@ When any flag is `false`:
 
 ---
 
-## 2. Signaling Architecture & Privacy Isolation
+## 2. Signaling Architecture, Caps & Privacy Isolation
 
 Because NE3XS uses **per-prompt ephemeral IDs**, WebRTC signaling NEVER exposes persistent `user_id`s:
 1. Both peers must share an active `(prompt_id, assignment_id)` relationship verified by the server.
 2. Peers negotiate using ephemeral `peer_session_id` (UUIDv4) tied to `(prompt_id, sender_alias, target_alias)`.
-3. **Ephemeral Signaling Table:** `signaling_messages` stores SDP `offer`, `answer`, `ice_candidate`, and `hangup` payloads with a strict **60-second TTL**, purged on delivery or by GC.
+3. **Ephemeral Signaling Table & Abuse Caps:** `signaling_messages` stores SDP `offer`, `answer`, `ice_candidate`, and `hangup` payloads with a strict **60-second TTL**, hard **`16 KiB` JSON payload cap** (`octet_length(payload::text) <= 16384`), and **30 signals/minute** per-user rate limit (`rate_limit_buckets`).
 4. **Transport Agnostic:** Signaling flows over WebSocket/SSE if supported, or automatically over `POST /api/rtc/signal` + `GET /api/sync/events` when running in HTTP polling fallback mode.
 5. **Consent Gate:** A peer MUST explicitly click **"Accept Media / Connect P2P"** before `RTCPeerConnection` gathers ICE candidates or opens a channel, preventing unsolicited IP discovery or drive-by media floods.
 
@@ -39,7 +41,7 @@ Because NE3XS uses **per-prompt ephemeral IDs**, WebRTC signaling NEVER exposes 
 ## 3. IP Privacy Protection (`TURN-Only` Mode)
 
 Standard WebRTC ICE gathering exchanges `host` and `srflx` (STUN) candidates, which can reveal a user's public IP address to the remote peer.
-- **User Setting (`user_settings.webrtc_relay_only`, default `false` or `true` when TURN is configured):**
+- **User Setting (`user_settings.webrtc_relay_only`):**
   - When enabled (`iceTransportPolicy: 'relay'`), the browser restricts ICE candidates strictly to **TURN relay candidates**, hiding both peers' real IP addresses from each other.
   - If `WEBRTC_TURN_URLS` is not configured on the server, the UI MUST display a clear, plain-language warning before the user accepts a P2P connection: *"Direct P2P connection may expose your IP address to the peer because TURN relay is currently unavailable."*
 - **Ephemeral TURN Credentials:** Server generates short-lived HMAC-SHA1 TURN REST credentials (`ttl = 600s`) via `GET /api/rtc/ice-servers` using `WEBRTC_TURN_SHARED_SECRET`. Static TURN passwords are never shipped to browsers.
@@ -61,7 +63,7 @@ For images, files, audio clips, and video clips, peers open an ordered, reliable
 ### 4.2 Backpressure & Integrity
 - Sender MUST set `dataChannel.bufferedAmountLowThreshold = 262144` (256 KiB) and pause sending whenever `dataChannel.bufferedAmount > 1048576` (1 MiB), resuming on `onbufferedamountlow`.
 - Receiver reassembles chunks in memory or directly into an **OPFS** temporary file, computes `crypto.subtle.digest('SHA-256', ...)`, and verifies exact match with `sha256Hex` before rendering or saving to local OPFS.
-- **Sanitization:** Received images are decoded via `createImageBitmap` / `<img src="blob:...">` (never injecting raw SVG into DOM to prevent XSS). Received files are offered as sandboxed downloads (`download` attribute), never auto-executed.
+- **Sanitization:** Received images are decoded via `createImageBitmap` / `<img src="blob:...">` (allowed by `img-src 'self' blob:` CSP; never injecting raw SVG into DOM to prevent XSS). Received files are offered as sandboxed downloads (`download` attribute), never auto-executed.
 
 ---
 
@@ -69,5 +71,5 @@ For images, files, audio clips, and video clips, peers open an ordered, reliable
 
 Because the server stores zero P2P media, if a user receives abusive P2P media and submits a formal report (`POST /api/reports`):
 1. The reporter's client may optionally attach a **single user-selected evidence snapshot** (capped at `2 MiB`, re-encoded JPEG/WebP or metadata hash) explicitly marked `user_submitted_evidence = true`.
-2. That evidence is stored strictly isolated in `report_evidence` (not in chat tables), encrypted/access-restricted to authorized moderators, and automatically purged once the report is resolved + statutory retention window (max 30 days).
+2. That evidence is stored strictly isolated in `report_evidence` (not in chat tables), access-restricted to authorized moderators, and automatically purged once the report is resolved + statutory retention window (max 30 days).
 3. If no evidence is attached, the report still records prompt metadata, ephemeral aliases, and timestamp for abuse pattern correlation.

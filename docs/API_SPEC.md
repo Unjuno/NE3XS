@@ -28,7 +28,7 @@
   }
 }
 ```
-Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED (403)`, `FEATURE_DISABLED (403)`, `NOT_FOUND (404)`, `VALIDATION_ERROR (400)`, `INSUFFICIENT_EMP (409)`, `CONFLICT (409)`, `QUEUE_SATURATED (429)`, `RATE_LIMITED (429)`, `MAINTENANCE_READONLY (503)`.
+Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED (403)`, `FEATURE_DISABLED (403)`, `TRANSFER_GATE_LOCKED (403)`, `NOT_FOUND (404)`, `VALIDATION_ERROR (400)`, `INSUFFICIENT_EMP (409)`, `CONFLICT (409)`, `QUEUE_SATURATED (429)`, `RATE_LIMITED (429)`, `MAINTENANCE_READONLY (503)`.
 
 ---
 
@@ -36,8 +36,8 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `POST` | `/api/auth/passkey/register/options` | Public | Begin Passkey signup. Body: `{ "ageConfirmed": true, "termsVersion": "2026-12-v1" }`. Returns WebAuthn creation options. |
-| `POST` | `/api/auth/passkey/register/verify` | Public | Verify attestation, create user + wallet + starter grant, set session cookie. |
+| `POST` | `/api/auth/passkey/register/options` | Public | Begin Passkey signup. Body: `{ "ageConfirmed": true, "termsVersion": "2026-12-v1" }`. Binds `age_confirmed` & `terms_version` server-side to challenge row. |
+| `POST` | `/api/auth/passkey/register/verify` | Public | Verify attestation, create user + wallet (+ starter grant subject to subnet Sybil cap), set session cookie. |
 | `POST` | `/api/auth/passkey/login/options` | Public | Begin Passkey login. Returns WebAuthn request options. |
 | `POST` | `/api/auth/passkey/login/verify` | Public | Verify assertion, check `sign_count`, set session cookie. |
 | `GET` | `/api/auth/passkey/credentials` | Auth | List user's registered Passkeys (`id`, `deviceLabel`, `createdAt`, `lastUsedAt`). |
@@ -48,7 +48,7 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 | `GET` | `/api/me` | Auth | Return current user role, mode, settings, wallet summary (`availableMicroEmp`, `reservedMicroEmp`), and registered Passkey count. |
 | `PATCH` | `/api/me/settings` | Auth | Update `uiLocale`, `theme`, `languages[]`, `expertiseTags[]`, `maxConcurrentPrompts (1-10)`, `webrtcRelayOnly`. |
 | `POST` | `/api/me/mode` | Auth | Switch active mode: `{ "mode": "ask" | "answer" | "idle" }`. Switching to `idle` stops new dispatches immediately. |
-| `POST` | `/api/me/delete` | Auth | Soft-delete account (`status = 'deleted'`), revoke all sessions/Passkeys, refund any open escrows, preserve immutable ledger. |
+| `POST` | `/api/me/delete` | Auth | Soft-delete account (`status = 'deleted'`), close open prompts, refund unreleased escrows, revoke all sessions/Passkeys, preserve immutable ledger. |
 | `GET` | `/api/config/flags` | Public | Return active public `feature_flags` and runtime limits (`transportMode`, `defaultTtlHours`, `maxContextMessages`). |
 
 ---
@@ -60,6 +60,7 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
   - Returns the asker's currently non-purged server prompts (used to hydrate IndexedDB when signing into a second device).
 
 - **`POST /api/prompts`** *(Auth + `Idempotency-Key` if EMP spend > 0)*
+  - **Limits:** `bodyText` `1..16,384` UTF-8 bytes; `contextSnapshot` `<= 32` msgs / `32,768` bytes (`64` / `65,536` with EMP expansion).
   - **Request Body:**
     ```json
     {
@@ -80,7 +81,7 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
       "bountyMicroEmp": 0
     }
     ```
-  - **Behavior:** Validates payload sizes & EMP costs atomically, reserves bounty into `system:escrow`, burns utility sinks into `system:sink_burn`, inserts prompt, and dispatches Wave 0 via `AdaptiveParallelRouter`.
+  - **Behavior:** Validates payload sizes, Anti-Sybil transfer gate (if `bountyMicroEmp > 0`), and EMP costs atomically; reserves bounty (`available -> reserved`); burns utility sinks (`available -> system:sink_burn`); inserts prompt; dispatches Wave 0 via `AdaptiveParallelRouter`.
   - **Response (`201`):** `{ "prompt": { ... }, "dispatchedCount": 3, "wallet": { ... } }`.
 
 - **`GET /api/prompts/:promptId`** *(Auth; participant-only)*
@@ -94,14 +95,14 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 
 ### 3.2 Answer Mode
 - **`GET /api/queue/incoming`** *(Auth; `mode = 'answer'`)*
-  - Returns prompts currently assigned to the responder (`status IN ('dispatched', 'viewed')`), including `assignmentId`, `promptId`, `bodyText`, `contextSnapshot`, `targetLanguage`, `expertiseTags`, `bountyMicroEmp`, `expiresAt`, and estimated EMP reward range.
+  - Refreshes responder's `last_seen_at` presence heartbeat (throttled 15s) and returns prompts currently assigned (`status IN ('dispatched', 'viewed')`), including `assignmentId`, `promptId`, `bodyText`, `contextSnapshot`, `targetLanguage`, `expertiseTags`, `bountyMicroEmp`, `expiresAt`, and estimated EMP reward range.
 - **`POST /api/assignments/:assignmentId/view`** *(Auth; assigned responder)*
   - Marks assignment as `viewed`.
 - **`POST /api/assignments/:assignmentId/skip`** *(Auth; assigned responder)*
   - Marks assignment as `skipped`, frees concurrency slot immediately, and triggers replacement wave if prompt is still open.
 - **`POST /api/prompts/:promptId/responses`** *(Auth; assigned responder)*
-  - Body: `{ "bodyText": "..." }` (max `16,384` UTF-8 bytes).
-  - Supports **One-to-Many consecutive replies**: increments `sequence_no` automatically. Sets `prompts.expansion_stopped = true` on first response in `adaptive` mode.
+  - Body: `{ "bodyText": "..." }` (`1..16,384` UTF-8 bytes).
+  - Supports **One-to-Many consecutive replies** up to `sequence_no = 10` per responder per prompt (`5s` minimum cooldown). Sets `prompts.expansion_stopped = true` on first response in `adaptive` mode.
 
 ### 3.3 Ratings & Controlled Mining
 - **`POST /api/responses/:responseId/rate`** *(Auth; asker-only + `Idempotency-Key`)*
@@ -113,23 +114,23 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 
 ## 4. EMP Wallet, Bounties & Tips Endpoints
 
-- **`GET /api/wallet`** *(Auth)*: Returns `{ "availableMicroEmp", "reservedMicroEmp", "dailyMinedMicroEmp", "dailyMintCapMicroEmp", "supplyDemandFactorD" }`.
+- **`GET /api/wallet`** *(Auth)*: Returns `{ "availableMicroEmp", "reservedMicroEmp", "dailyMinedMicroEmp", "dailyMintCapMicroEmp", "supplyDemandFactorD", "transferGateUnlocked" }`.
 - **`GET /api/wallet/history?cursor=<id>&limit=50`** *(Auth)*: Paginated read-only list of the user's `ledger_entries`.
 - **`POST /api/emp/bounties/:promptId/release`** *(Auth; asker-only + `Idempotency-Key`)*
   - Body: `{ "responseId": "uuid", "amountMicroEmp": 5000000 }`.
-  - Releases specified micro-EMP from `system:escrow` to the responder of `responseId` (never requiring the client to know `responder_id`).
+  - Releases specified micro-EMP from asker's `reserved` bucket to the responder's `available` bucket (never requiring the client to know `responder_id`).
 - **`POST /api/emp/tips`** *(Auth; asker-only + `Idempotency-Key`)*
   - Body: `{ "responseId": "uuid", "amountMicroEmp": 2000000 }`.
-  - Direct atomic user-to-user EMP transfer (`1–200 EMP`) with deadlock-free wallet lock ordering.
+  - Enforces Anti-Sybil Transfer Gate (`403 TRANSFER_GATE_LOCKED` if unmet) and transfers atomically (`1–200 EMP`) with ascending `user_id` lock ordering.
 
 ---
 
 ## 5. Realtime Sync & WebRTC Signaling Endpoints
 
-- **`GET /api/realtime/ws`** or **`GET /api/realtime/sse`** *(Auth; optional based on PoC #4)*: Pushes `prompt_assigned`, `response_created`, `wallet_updated`, `rtc_signal` events.
-- **`GET /api/sync/events?cursor=<iso_or_seq>`** *(Auth; guaranteed baseline)*: Returns batched delta events for Ask mode, Answer mode, wallet updates, and undelivered WebRTC signaling packets; includes `X-Poll-Interval-Ms` header.
+- **`GET /api/realtime/ws`** or **`GET /api/realtime/sse`** *(Auth; optional based on PoC #4)*: Pushes `user_events` in real time.
+- **`GET /api/sync/events?cursor=<last_event_id>`** *(Auth; guaranteed baseline)*: Refreshes `last_seen_at` (throttled 15s), returns monotonic `user_events` with `id > cursor` (limit 100) plus `nextCursor` and `X-Poll-Interval-Ms` header.
 - **`GET /api/rtc/ice-servers`** *(Auth)*: Returns STUN URLs and time-limited ephemeral TURN credentials (when configured).
-- **`POST /api/rtc/signal`** *(Auth; participant-only)*
+- **`POST /api/rtc/signal`** *(Auth; participant-only; max `16 KiB` payload; `30/min` rate limit)*
   - Body: `{ "promptId": "uuid", "targetAlias": "Human #8F2A", "peerSessionId": "uuid", "signalType": "offer|answer|ice_candidate|hangup", "mediaCapability": "image_p2p", "payload": { ... } }`.
   - Verifies corresponding `FF_MEDIA_*` flag is `true` and both users are active non-blocked participants on `promptId`.
 
@@ -137,9 +138,9 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 
 ## 6. Safety, Blocking, Reporting & Health Endpoints
 
-- **`GET /api/blocks`** *(Auth)*: Lists user's active blocks as opaque tokens `{ "blockRef", "createdAt" }` (never exposing blocked `user_id`s).
+- **`GET /api/blocks`** *(Auth)*: Lists user's active blocks as opaque tokens `{ "blockRef", "createdAt" }` (backed by `blocks.block_ref`, never exposing `blocked_id`).
 - **`POST /api/blocks`** *(Auth)*: Body: `{ "promptId": "uuid", "targetAlias": "Human #8F2A" }` (server resolves `target_user_id` privately without leaking it).
-- **`DELETE /api/blocks/:blockRef`** *(Auth)*: Unblock by opaque block token.
+- **`DELETE /api/blocks/:blockRef`** *(Auth)*: Unblock by opaque `block_ref`.
 - **`POST /api/reports`** *(Auth)*: Body: `{ "promptId": "uuid", "responseId": "uuid-optional", "targetAlias": "Human #8F2A", "reason": "underage_user|illegal_content|harassment|spam_abuse|emp_farming|other", "details": "...", "evidence": { "mimeType": "image/webp", "base64": "...", "sha256Hex": "..." } }`.
 - **`GET /api/health`** *(Public)*: Lightweight health probe returning `{ "status": "ok", "storageLevel": "normal", "transport": "polling|ws|sse" }` (zero secrets or internal counts exposed).
-- **`POST /api/internal/gc`** *(Header `X-Internal-GC-Secret`)*: Idempotently executes TTL expiry, escrow refunds, signaling cleanup, and supply-demand factor $D$ recalculation.
+- **`POST /api/internal/gc`** *(Header `X-Internal-GC-Secret`)*: Acquires `gc_lease` and idempotently executes TTL expiry, escrow refunds, signaling/event/rate-limit cleanup, and supply-demand factor $D$ recalculation.
