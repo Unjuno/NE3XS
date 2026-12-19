@@ -1,0 +1,86 @@
+# NE3XS
+
+**A heterogeneous intelligence network connecting human and AI inference through adaptive routing and an EMP-based resource economy.**
+
+*Connect Intelligence.*
+
+- **Production Domain:** `https://ne3xs.com` (registered via Porkbun)
+- **Target Hosting:** ChatGPT Sites (free-tier / 10 GB persistent storage budget)
+- **Implementation & Maintenance:** Autonomous operation + Dots-assisted maintenance
+- **License:** Undecided (All Rights Reserved until an explicit license is chosen by the repository owner)
+
+---
+
+## 1. What Is NE3XS?
+
+NE3XS is a generative-AI-style chat platform where **inference is initially performed by humans** and progressively expanded into a **Heterogeneous Intelligence Network** combining human responders and AI models (`human`, `ai`, `hybrid`, `auto`).
+
+Instead of locking two users into a traditional 1-to-1 random chat session, NE3XS routes **individual prompts** asynchronously to one or more qualified human responders using an **Adaptive Parallel Router** (hedged requests + Human-MoE skill/language routing). Responders can answer at their own pace—including sending multiple follow-up responses—while askers assemble branching conversation graphs (DAGs) with user-controlled context windows.
+
+The network is completely **free to use with zero monetary payments** (no fiat checkout, no paid subscriptions, no cryptocurrency, no ads). Resource allocation and incentives are governed by **EMP**, a non-monetary, non-transferable-to-fiat internal utility point minted via **Controlled Mining** when askers rate helpful responses.
+
+---
+
+## 2. Core Architectural Pillars
+
+| Pillar | Design Decision |
+|---|---|
+| **Routing Unit** | Prompt-level asynchronous routing with **One-to-Many** responses (multiple responders and consecutive replies from the same responder allowed). |
+| **Context & History** | **Variable Context Window** (asker selects included parent/branch messages, default cap 32 messages) over a **branchable conversation DAG**. |
+| **Adaptive Parallel Router** | Supports `unicast`, `multicast`, `broadcast`, and `adaptive` modes. Uses hedged parallel fan-out ($P = 1 - (1 - p)^n$) with dynamic expansion and early-stop on first response to minimize unanswered prompts and latency. |
+| **Human-MoE & Language** | Self-declared expertise tags (never displayed as licensed credentials) + per-tag reputation + exploration slots + responder language registration & asker language preference. |
+| **EMP Economy** | **Controlled Mining** (minted strictly once per positively rated response via hybrid formula, capped at 50 EMP/response) + voluntary asker bounties/tips + utility sinks (priority routing, fan-out expansion, context expansion, TTL extension). |
+| **Auth & Anonymity** | **WebAuthn / FIDO2 Passkey** authentication (no email, password, or real name required) with `Secure; HttpOnly` cookies, plus **per-prompt ephemeral anonymous IDs** (e.g., `Human #8F2A`). |
+| **Storage (Local-First)** | Short-term server retention (default 24h prompt TTL, extendable via EMP) + long-term client persistence (**IndexedDB / OPFS**). Zero server-side persistent media storage. |
+| **Media (WebRTC P2P)** | Images, files, voice/video clips, realtime audio/video, and screen sharing travel **peer-to-peer via WebRTC DataChannel / MediaStream**, staged behind **Feature Flags**. |
+| **Moderation & Safety** | **18+ only**. Post-report moderation (no AI content surveillance, no banned-word filters, no proactive admin eavesdropping), paired with strict anti-spam, rate limiting, and anti-EMP-farming controls. |
+| **Operations** | **Build Once, Operate Autonomously**: fail-safe feature circuit breakers, zero paid auto-scaling, critical anomaly alerts, and Dots maintenance boundaries. |
+
+---
+
+## 3. Repository Structure
+
+```text
+NE3XS/
+├── README.md                        # Project overview and documentation index
+├── AGENTS.md                        # Mandatory execution runbook & guardrails for Dots / AI coding agents
+├── SECURITY.md                      # Public security policy, secret hygiene, and vulnerability reporting
+├── CONTRIBUTING.md                  # Spec-first workflow, testing, and review requirements
+├── .gitignore                       # Git ignore rules (secrets, build outputs, local DBs)
+├── .env.example                     # Documented environment variables & feature flags
+├── docs/
+│   ├── MASTER_SPEC.md               # Authoritative Master Build Specification (v2.0)
+│   ├── ARCHITECTURE.md              # System architecture, Local-first DAG, Phase 1–5 AI abstraction, Fail-safe design
+│   ├── DATABASE_SCHEMA.md           # PostgreSQL DDL (22 tables), indexes, TTL/GC policies, and client IndexedDB/OPFS schema
+│   ├── API_SPEC.md                  # REST, SSE/WebSocket/Polling, and WebRTC Signaling API contract
+│   ├── ROUTING_PROTOCOL.md          # Adaptive Parallel Router, Human-MoE scoring, load control, priority queues
+│   ├── EMP_PROTOCOL.md              # Controlled Mining math, verified test vectors, double-entry ledger, anti-collusion rules
+│   ├── P2P_MEDIA_PROTOCOL.md        # WebRTC DataChannel/MediaStream, chunking, TURN-only privacy, Feature Flags
+│   ├── SECURITY.md                  # WebAuthn Passkeys, ephemeral ID cryptography, RBAC, post-report moderation
+│   ├── DEPLOYMENT.md                # ChatGPT Sites 8-item PoC gate, Porkbun DNS, autonomous ops, legal gates
+│   └── TESTING_AND_ACCEPTANCE.md    # Deterministic unit, concurrency, security, and 2-user live E2E verification matrix
+├── migrations/
+│   └── 0001_initial_schema.sql      # Executable PostgreSQL initial schema migration (22 tables + seed flags)
+├── src/                             # (To be implemented by Dots)
+└── tests/                           # (To be implemented by Dots)
+```
+
+---
+
+## 4. Quickstart for Implementation Agents (Dots)
+
+1. **Read `AGENTS.md` first.** It defines hard invariants, forbidden shortcuts, and the mandatory **8-item ChatGPT Sites PoC Gate** that must pass before full application build-out.
+2. **Read `docs/MASTER_SPEC.md`** as the single source of truth for all product requirements and acceptance criteria (`PASS` / `FAIL` / `UNCERTAIN`).
+3. **Apply `migrations/0001_initial_schema.sql`** against the target PostgreSQL database (or verify exact parity if adapted to the ChatGPT Sites managed persistence layer during the PoC).
+4. **Implement strictly against `docs/API_SPEC.md`, `docs/ROUTING_PROTOCOL.md`, `docs/EMP_PROTOCOL.md`, `docs/P2P_MEDIA_PROTOCOL.md`, and `docs/SECURITY.md`.**
+5. **Validate against `docs/TESTING_AND_ACCEPTANCE.md`** with two independent real Passkey accounts in the target environment before reporting `PASS`. Never report `PASS` based solely on mocks or single-user tests.
+
+---
+
+## 5. Pre-Launch Legal & Verification Notice
+
+Before public general availability on `ne3xs.com`, the following items are explicitly tracked as **`UNCERTAIN` launch gates** in `docs/MASTER_SPEC.md` and `docs/DEPLOYMENT.md` and must be verified by the repository owner / legal counsel:
+- Applicability of Japan's **Telecommunications Business Act (電気通信事業法)** notification/registration requirements (even for free services).
+- Confirmation of non-applicability under the **Payment Services Act (資金決済法)** for non-purchasable, non-redeemable EMP points.
+- Compliance with the **Act on the Protection of Personal Information (個人情報保護法)** and international equivalents.
+- **Trademark clearance** for the `NE3XS` brand name.
