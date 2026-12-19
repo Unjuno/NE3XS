@@ -22,6 +22,9 @@ CREATE TABLE users (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Fast candidate lookup for online responders in Answer mode (45s presence heartbeat)
+CREATE INDEX idx_users_answer_online ON users(last_seen_at DESC) WHERE status = 'active' AND mode = 'answer';
+
 CREATE TABLE passkey_credentials (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -41,6 +44,8 @@ CREATE TABLE webauthn_challenges (
   challenge TEXT NOT NULL UNIQUE,
   flow TEXT NOT NULL CHECK (flow IN ('register', 'login', 'add_passkey')),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  age_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+  terms_version TEXT,
   expires_at TIMESTAMPTZ NOT NULL,
   consumed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -94,7 +99,7 @@ CREATE TABLE prompts (
   target_responder_count SMALLINT NOT NULL DEFAULT 3 CHECK (target_responder_count BETWEEN 1 AND 30),
   target_language TEXT NOT NULL DEFAULT 'ja',
   expertise_tags TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(expertise_tags) <= 8),
-  body_text TEXT, -- Purged to NULL after expires_at + 24h sync grace
+  body_text TEXT CHECK (body_text IS NULL OR octet_length(body_text) <= 16384), -- Purged to NULL after expires_at + 24h sync grace
   context_snapshot JSONB NOT NULL DEFAULT '[]'::jsonb, -- Purged to '[]' after sync grace
   context_message_cap SMALLINT NOT NULL DEFAULT 32 CHECK (context_message_cap IN (32, 64)),
   priority_tier SMALLINT NOT NULL DEFAULT 0 CHECK (priority_tier IN (0, 1, 2)),
@@ -140,8 +145,8 @@ CREATE TABLE responses (
   provider_type TEXT NOT NULL DEFAULT 'human' CHECK (provider_type IN ('human', 'ai')),
   provider_id TEXT NOT NULL DEFAULT 'human', -- 'human' or AI model identifier in Phase 2+
   ephemeral_alias TEXT NOT NULL,
-  sequence_no INTEGER NOT NULL DEFAULT 1 CHECK (sequence_no >= 1),
-  body_text TEXT, -- Purged after prompt expires_at + 24h sync grace
+  sequence_no INTEGER NOT NULL DEFAULT 1 CHECK (sequence_no BETWEEN 1 AND 10), -- Max 10 consecutive burst replies per responder per prompt
+  body_text TEXT CHECK (body_text IS NULL OR octet_length(body_text) <= 16384), -- Purged after prompt expires_at + 24h sync grace
   token_count_estimate INTEGER NOT NULL DEFAULT 0 CHECK (token_count_estimate >= 0),
   rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
   rated_at TIMESTAMPTZ,
@@ -174,10 +179,14 @@ CREATE TABLE wallets (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Append-only double-entry ledger: SUM(delta_micro_emp) per tx_id MUST equal 0.
+-- Buckets: 'available' and 'reserved' belong to user:<uuid>; 'system' belongs to
+-- 'system:mint_pool' and 'system:sink_burn'. (Escrow reserves move between user
+-- 'available' and user 'reserved' buckets to avoid double-counting.)
 CREATE TABLE ledger_entries (
   id BIGSERIAL PRIMARY KEY,
   tx_id UUID NOT NULL,
-  account_id TEXT NOT NULL, -- 'user:<uuid>', 'system:mint_pool', 'system:sink_burn', 'system:escrow'
+  account_id TEXT NOT NULL, -- 'user:<uuid>', 'system:mint_pool', 'system:sink_burn'
   bucket TEXT NOT NULL DEFAULT 'available' CHECK (bucket IN ('available', 'reserved', 'system')),
   delta_micro_emp BIGINT NOT NULL CHECK (delta_micro_emp <> 0),
   entry_type TEXT NOT NULL CHECK (entry_type IN (
@@ -248,8 +257,24 @@ CREATE TABLE idempotency_keys (
 CREATE INDEX idx_idempotency_expires ON idempotency_keys(expires_at);
 
 -- ----------------------------------------------------------------------------
--- 4. Ephemeral WebRTC Signaling (60-Second TTL, Zero Media Persistence)
+-- 4. Ordered Realtime Sync Feed & Ephemeral WebRTC Signaling
 -- ----------------------------------------------------------------------------
+
+-- Monotonic per-user event log (24h TTL) guaranteeing zero missed events under
+-- concurrent polling or WS/SSE reconnects.
+CREATE TABLE user_events (
+  id BIGSERIAL PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL CHECK (event_type IN (
+    'prompt_assigned', 'response_created', 'wallet_updated', 'prompt_expired', 'rtc_signal'
+  )),
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_user_events_user_cursor ON user_events(user_id, id ASC);
+CREATE INDEX idx_user_events_expires ON user_events(expires_at);
 
 CREATE TABLE signaling_messages (
   id BIGSERIAL PRIMARY KEY,
@@ -263,7 +288,7 @@ CREATE TABLE signaling_messages (
     'image_p2p', 'file_p2p', 'audio_clip_p2p', 'video_clip_p2p',
     'live_audio_call', 'live_video_call', 'screen_share'
   )),
-  payload JSONB NOT NULL,
+  payload JSONB NOT NULL CHECK (octet_length(payload::text) <= 16384),
   delivered_at TIMESTAMPTZ,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -273,10 +298,11 @@ CREATE INDEX idx_signaling_target_undelivered ON signaling_messages(target_user_
 CREATE INDEX idx_signaling_expires ON signaling_messages(expires_at);
 
 -- ----------------------------------------------------------------------------
--- 5. Safety, Post-Report Moderation, Feature Flags, Config & Audit Logs
+-- 5. Safety, Post-Report Moderation, Rate Limits, Feature Flags & Audit Logs
 -- ----------------------------------------------------------------------------
 
 CREATE TABLE blocks (
+  block_ref UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
   blocker_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   blocked_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -317,6 +343,15 @@ CREATE TABLE report_evidence (
 );
 
 CREATE INDEX idx_report_evidence_purge ON report_evidence(purge_after);
+
+-- Redis-free PostgreSQL-native fixed-window rate limiter & subnet starter-grant tracker
+CREATE TABLE rate_limit_buckets (
+  bucket_key TEXT PRIMARY KEY, -- e.g. 'rl:prompt:<user_id>:<window>' or 'rl:grant:<subnet_hash>:<day>'
+  hit_count INTEGER NOT NULL DEFAULT 1 CHECK (hit_count >= 1),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX idx_rate_limit_expires ON rate_limit_buckets(expires_at);
 
 CREATE TABLE audit_logs (
   id BIGSERIAL PRIMARY KEY,
@@ -364,5 +399,6 @@ ON CONFLICT (key) DO NOTHING;
 INSERT INTO system_config (key, value) VALUES
   ('emp_supply_demand_factor', '{"D": 1.0, "open_prompts_1h": 0, "active_responder_slots_1h": 0}'::jsonb),
   ('terms_current_version', '"2026-12-v1"'::jsonb),
-  ('storage_watermark_state', '{"level": "normal", "used_bytes": 0}'::jsonb)
+  ('storage_watermark_state', '{"level": "normal", "used_bytes": 0}'::jsonb),
+  ('gc_lease', '{"holder": null, "lease_until": "1970-01-01T00:00:00Z"}'::jsonb)
 ON CONFLICT (key) DO NOTHING;

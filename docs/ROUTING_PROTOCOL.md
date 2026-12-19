@@ -33,17 +33,18 @@ To balance **high answer probability** against **responder inbox noise**, NE3XS 
 
 ---
 
-## 3. Candidate Eligibility & Hard Filters
+## 3. Candidate Eligibility, Presence Heartbeat & Hard Filters
 
-Before scoring candidates for prompt $P$ (created by asker $A$), filter the pool of online users in `mode = 'answer'` using these hard constraints:
-1. **Self-Exclusion:** `candidate.user_id != A`.
-2. **Block Isolation (Bidirectional):** Neither $A$ has blocked `candidate` nor `candidate` has blocked $A$.
-3. **No Duplicate Assignment:** `candidate` is not already assigned to prompt $P$ in an earlier wave.
-4. **Concurrency Cap:** `candidate.active_assignments < candidate.max_concurrent_prompts` (user-configurable between `1` and `10`, default `3`).
-5. **Account Standing:** `candidate.status = 'active'` and not under temporary spam/rate cooldown.
-6. **Language Match (Strict or Fallback):**
+Before scoring candidates for prompt $P$ (created by asker $A$), filter the pool of users in `mode = 'answer'` using these **hard constraints** (preventing ghost-offline dispatches):
+1. **Active Presence Heartbeat:** `candidate.last_seen_at >= NOW() - INTERVAL '45 seconds'` (updated at most once per 15s on `GET /api/sync/events`, `GET /api/queue/incoming`, or active WS/SSE ping; indexed via `idx_users_answer_online`).
+2. **Self-Exclusion:** `candidate.user_id != A`.
+3. **Block Isolation (Bidirectional):** Neither $A$ has blocked `candidate` nor `candidate` has blocked $A$.
+4. **No Duplicate Assignment:** `candidate` is not already assigned to prompt $P$ in an earlier wave.
+5. **Concurrency Cap:** `candidate.active_assignments < candidate.max_concurrent_prompts` (user-configurable between `1` and `10`, default `3`).
+6. **Account Standing:** `candidate.status = 'active'` and not under temporary spam/rate cooldown.
+7. **Language Match (Strict or Fallback):**
    - Wave 0 strictly requires `P.target_language IN candidate.languages` (when `P.target_language != 'any'`).
-   - If zero candidates match in Wave 0, the router notifies the asker (`no_exact_language_responders`) and allows either waiting in queue or broadening to `'any'`.
+   - If zero candidates match in Wave 0, the router places the prompt in `queued`, notifies the asker (`no_exact_language_responders`), and allows either waiting in queue or broadening to `'any'`.
 
 ---
 
@@ -89,8 +90,9 @@ $$\text{Priority}(P) = \text{base\_age\_score}(P) + \text{emp\_boost\_score}(P)$
   - Priority Tier 1 (`2 EMP` sink): `+12` (equivalent to ~2 minutes head start)
   - Priority Tier 2 (`5 EMP` sink): `+30` (equivalent to ~5 minutes head start)
 
-### 5.2 Backpressure & Shedding
-- **Per-User Prompt Rate Limit:** Default `5 prompts / 10 minutes` and max `5 concurrent active prompts` per asker (tightened dynamically if global queue depth `> 500`).
+### 5.2 Backpressure, Burst Limits & Shedding
+- **Per-User Prompt Rate Limit:** Default `5 prompts / 10 minutes` and max `5 concurrent active prompts` per asker (enforced via `rate_limit_buckets`; tightened dynamically if global queue depth `> 500`).
+- **Consecutive Response Burst Limit:** A responder may send up to **10 consecutive responses** (`sequence_no 1..10`) per prompt with a minimum `5-second` cooldown between replies (prevents single-prompt spam floods).
 - **Queue Cap:** If waiting queue exceeds `2,000` prompts, new non-priority prompts receive `429 QUEUE_SATURATED` with a `Retry-After` header rather than crashing the database.
 
 ---
@@ -103,7 +105,7 @@ Each `(prompt_id, responder_id)` pair in `prompt_assignments` follows this stric
   [dispatched] ──(responder views)──> [viewed]
        │                                 │
        ├──(responder skips)──────────> [skipped]      (frees slot immediately)
-       ├──(responder replies >=1)────> [answered]     (responder may still send consecutive replies until prompt expires)
+       ├──(responder replies >=1)────> [answered]     (responder may send up to 10 replies until prompt expires)
        ├──(no reply within 180s)─────> [timed_out]    (frees slot; triggers adaptive wave if needed)
        └──(prompt expires/closed)────> [expired]
 ```

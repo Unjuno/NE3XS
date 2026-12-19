@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Numeric Representation & Double-Entry Ledger Model
+## 1. Numeric Representation & Exact Double-Entry Ledger Model
 
 ### 1.1 Fixed-Point Integer Units (`micro-EMP`)
 All server calculations, database columns, and API payloads represent EMP as **64-bit signed/unsigned integers in `micro-EMP`**:
@@ -13,19 +13,23 @@ $$1\ \text{EMP} = 1{,}000{,}000\ \text{micro-EMP}$$
 - **Zero floating-point storage:** Never use `FLOAT`/`DOUBLE` for balances or ledger deltas.
 - UI renders `micro_emp / 1_000_000` rounded to 2 decimal places (e.g., `12.50 EMP`), while preserving exact integer precision in the database.
 
-### 1.2 System Accounts & Double-Entry Conservation
-Every EMP balance change writes a balanced transaction group (`tx_id`) into the append-only `ledger_entries` table whose `delta_micro_emp` values sum to **strictly `0`**:
+### 1.2 Exact Zero-Sum Double-Entry Journal Specification
+Every EMP balance change writes a balanced transaction group (`tx_id`) into the append-only `ledger_entries` table whose `delta_micro_emp` values sum to **strictly `0`**. Escrow reserves move between a user's `available` and `reserved` buckets—never double-counted into a separate system account:
 
-| System Account (`account_type`) | Purpose |
-|---|---|
-| `system:mint_pool` | Counter-entry for initial signup grants and Controlled Mining emissions (negative balance tracks cumulative emitted supply). |
-| `system:sink_burn` | Counter-entry for utility sinks (priority routing, fan-out expansion, context expansion, TTL extension) — permanently burns EMP to offset emission. |
-| `system:escrow` | Temporary holding account for active voluntary prompt bounties until released to responder(s) or refunded to asker on expiry/cancellation. |
-| `user:<user_id>` | Individual user wallet (`wallets.available_micro_emp`, `wallets.reserved_micro_emp`). |
+| `entry_type` | Debit Entry (`account_id`, `bucket`, `delta`) | Credit Entry (`account_id`, `bucket`, `delta`) | Net Sum |
+|---|---|---|---|
+| `starter_grant` | `('system:mint_pool', 'system', -G)` | `('user:<U>', 'available', +G)` | `0` |
+| `controlled_mining` | `('system:mint_pool', 'system', -R)` | `('user:<Resp>', 'available', +R)` | `0` |
+| `bounty_reserve` | `('user:<Asker>', 'available', -B)` | `('user:<Asker>', 'reserved', +B)` | `0` |
+| `bounty_release` | `('user:<Asker>', 'reserved', -X)` | `('user:<Resp>', 'available', +X)` | `0` |
+| `bounty_refund` | `('user:<Asker>', 'reserved', -Y)` | `('user:<Asker>', 'available', +Y)` | `0` |
+| `direct_tip` | `('user:<Asker>', 'available', -T)` | `('user:<Resp>', 'available', +T)` | `0` |
+| `sink_priority` / `sink_fanout` / `sink_context` / `sink_ttl` | `('user:<Asker>', 'available', -S)` | `('system:sink_burn', 'system', +S)` | `0` |
 
-**Conservation Invariant:**
-$$\sum_{e \in \text{ledger\_entries}} e.\text{delta\_micro\_emp} = 0$$
-$$\forall u: \text{wallets}[u].\text{available\_micro\_emp} = \sum_{e \in \text{ledger\_entries}(u, \text{available})} e.\text{delta\_micro\_emp} \ge 0$$
+**Conservation Invariants:**
+1. $\forall \text{tx\_id}: \sum_{e \in \text{tx\_id}} e.\text{delta\_micro\_emp} = 0$
+2. $\forall u: \text{wallets}[u].\text{available\_micro\_emp} = \sum_{e \in (u,\text{available})} e.\text{delta\_micro\_emp} \ge 0$
+3. $\forall u: \text{wallets}[u].\text{reserved\_micro\_emp} = \sum_{e \in (u,\text{reserved})} e.\text{delta\_micro\_emp} = \sum_{\text{escrows}(u)} (\text{total} - \text{released} - \text{refunded}) \ge 0$
 
 ---
 
@@ -67,19 +71,17 @@ Implementation tests MUST match these exact integer `micro-EMP` outputs:
 ### 2.4 Supply-Demand Adjustment Factor $D$
 Recomputed every 15 minutes (and persisted in `system_config`) from rolling 1-hour ratio of open prompts to active responder slots $\rho = \frac{\text{open\_prompts\_1h}}{\max(1,\ \text{active\_responder\_slots\_1h})}$:
 $$D = \text{clamp}\left(0.5 + 0.5 \cdot \rho,\ 0.5,\ 2.0\right)$$
-- When prompts outnumber responders ($\rho > 1$), $D$ rises toward `2.0`, incentivizing more users to switch to **Answer Mode**.
-- When responders outnumber prompts ($\rho < 1$), $D$ cools toward `0.5`, preventing excess inflation.
 
 ---
 
 ## 3. Voluntary User-to-User Transfers (Bounties & Tips)
 
-In addition to Controlled Mining, askers may voluntarily spend their own EMP to reward responders. Because voluntary bounties are **asker-released** and Controlled Mining is **asker-rated** (no locked counterparty billing contracts), the legacy v1.0 `disputes` arbitration table is superseded by automatic expiry refunds and post-report moderation (`reports`).
+Because voluntary bounties are **asker-released** and Controlled Mining is **asker-rated** (no locked counterparty billing contracts), the legacy v1.0 `disputes` arbitration table is superseded by automatic expiry refunds and post-report moderation (`reports`).
 
 ### 3.1 Prompt Bounties (Escrow Flow)
-1. **Reserve on Prompt Creation:** Asker attaches `bounty_micro_emp` (min `1 EMP`, max `500 EMP`). Server atomically moves `bounty_micro_emp` from `user:<asker>` (`available` → `reserved`) and credits `system:escrow`.
-2. **Release to Responder(s):** Asker explicitly awards all or part of the escrowed bounty to one or more responders on that prompt (`POST /api/emp/bounties/:promptId/release`). Server atomically transfers from `system:escrow` to `user:<responder>` and reduces asker's `reserved_micro_emp`.
-3. **Automatic Expiry Refund:** When the prompt reaches `expires_at` (or asker closes/cancels), any unreleased escrow is **automatically refunded** back to `user:<asker>` by the GC/expiry transaction.
+1. **Reserve on Prompt Creation:** Asker attaches `bounty_micro_emp` (min `1 EMP`, max `500 EMP`). Server atomically writes `bounty_reserve` (`available -> reserved`) and creates a `bounty_escrows` row.
+2. **Release to Responder(s):** Asker awards all or part of the escrowed bounty (`POST /api/emp/bounties/:promptId/release`). Server atomically writes `bounty_release` (`asker:reserved -> responder:available`).
+3. **Automatic Expiry / Delete Refund:** When the prompt expires, closes, or the asker deletes their account, any unreleased escrow is **automatically refunded** (`asker:reserved -> asker:available`).
 
 ### 3.2 Direct Post-Response Tip
 An asker may send a direct voluntary tip (`1 EMP` to `200 EMP`) to any responder who answered their prompt (`POST /api/emp/tips`), transferring atomically from `user:<asker>` to `user:<responder>` with zero platform fee.
@@ -87,8 +89,6 @@ An asker may send a direct voluntary tip (`1 EMP` to `200 EMP`) to any responder
 ---
 
 ## 4. EMP Utility Sinks (Deflationary Balance)
-
-Utility sinks burn EMP into `system:sink_burn` to give EMP real in-platform utility while controlling long-term supply:
 
 | Utility Action | Default Cost (EMP) | Effect |
 |---|---|---|
@@ -99,15 +99,16 @@ Utility sinks burn EMP into `system:sink_burn` to give EMP real in-platform util
 | **Context Window Expansion** | `3.00 EMP` | Expands context cap from `32 msgs / 32 KB` to `64 msgs / 64 KB` for that prompt |
 | **Prompt TTL Extension** | `2.00 EMP` per `+24 hours` (up to `168 hours` total) | Keeps prompt active on server longer |
 
-*Starter Grant:* Newly registered Passkey accounts receive a one-time `20.00 EMP` starter grant (subject to Sybil rate limiting by IP/subnet & device attestation heuristics) so new users can immediately test utility features.
-
 ---
 
-## 5. Anti-Collusion & Anti-Farming Invariants
+## 5. Anti-Sybil, Anti-Collusion & Anti-Farming Invariants
 
-Because NE3XS intentionally avoids AI content surveillance, EMP abuse is prevented structurally via **graph & rate controls**:
-1. **Pairwise Mining Diminishing Cap:** Between any ordered pair `(asker_id, responder_id)`, at most **3 Controlled Mining awards per 24 hours** are permitted (prevents two colluding accounts from repeatedly rating each other).
-2. **Reciprocal Ping-Pong Guard:** If account $A$ and account $B$ mutually mine each other in the same 24-hour window more than twice, subsequent ratings still record UI stars, but `mining_award = 0` with reason `PAIRWISE_CAP_REACHED`.
-3. **Account Age / Activity Velocity:** Brand-new accounts (`< 1 hour` old) have a reduced mining emission cap (`25 EMP` in first 24h) until normal activity is observed.
-4. **Idempotency Enforcement:** Every state-changing EMP endpoint requires an `Idempotency-Key` header (UUIDv4), persisted in `idempotency_keys` for 24 hours. Duplicate requests return the original response without re-executing ledger writes.
-5. **Transaction Lock Ordering:** Whenever two user wallets are locked in a single SQL transaction (e.g., direct tip), always lock rows in ascending `user_id` order (`ORDER BY user_id ASC FOR UPDATE`) to eliminate deadlocks.
+Because NE3XS intentionally avoids AI content surveillance and collects no email/phone numbers, EMP abuse is prevented structurally:
+1. **Starter Grant Sybil Shield:** New Passkey accounts receive `20.00 EMP` up to **2 starter grants per `/24` IPv4 (or `/48` IPv6) subnet per 24 hours** (tracked via salted subnet hash in `rate_limit_buckets`). Signups beyond this subnet cap still succeed cleanly with `0 EMP` starter grant (legitimate shared-Wi-Fi users are never blocked from joining or mining).
+2. **Anti-Sybil Transfer Gate (Kills Multi-Account Funneling):**
+   - Utility sinks (`priority`, `fanout`, `context`, `ttl`) are usable immediately with starter EMP.
+   - Peer-to-peer EMP outflows (`bounty_reserve`, `direct_tip`) require **either** `account_age >= 24 hours` **or** `>= 1` earned Controlled Mining award, and accounts `< 7 days` old are capped at `50 EMP / 24h` in total peer outflows to any single recipient.
+3. **Pairwise Mining Diminishing Cap:** Between any ordered pair `(asker_id, responder_id)`, at most **3 Controlled Mining awards per 24 hours** are permitted.
+4. **Reciprocal Ping-Pong Guard:** If account $A$ and account $B$ mutually mine each other in the same 24-hour window more than twice, subsequent ratings still record UI stars, but `mining_award = 0` with `cap_reason = 'PAIRWISE_CAP_REACHED'`.
+5. **New-Account Mining Velocity Cap:** Accounts `< 1 hour` old are capped at `25 EMP` in Controlled Mining emissions during their first 24 hours.
+6. **Idempotency & Lock Ordering:** Every EMP-mutating endpoint requires an `Idempotency-Key` (UUIDv4, cached 24h). Multi-wallet transactions MUST lock rows in ascending `user_id` order (`ORDER BY user_id ASC FOR UPDATE`) to guarantee deadlock freedom.

@@ -25,16 +25,16 @@ The network is completely **free to use with zero monetary payments** (no fiat c
 
 | Pillar | Design Decision |
 |---|---|
-| **Routing Unit** | Prompt-level asynchronous routing with **One-to-Many** responses (multiple responders and consecutive replies from the same responder allowed). |
+| **Routing Unit** | Prompt-level asynchronous routing with **One-to-Many** responses (multiple responders and up to 10 consecutive replies per responder allowed). |
 | **Context & History** | **Variable Context Window** (asker selects included parent/branch messages, default cap 32 messages) over a **branchable conversation DAG**. |
-| **Adaptive Parallel Router** | Supports `unicast`, `multicast`, `broadcast`, and `adaptive` modes. Uses hedged parallel fan-out ($P = 1 - (1 - p)^n$) with dynamic expansion and early-stop on first response to minimize unanswered prompts and latency. |
+| **Adaptive Parallel Router** | Supports `unicast`, `multicast`, `broadcast`, and `adaptive` modes. Uses hedged parallel fan-out ($P = 1 - (1 - p)^n$) with 45s presence heartbeats, dynamic expansion, and early-stop on first response. |
 | **Human-MoE & Language** | Self-declared expertise tags (never displayed as licensed credentials) + per-tag reputation + exploration slots + responder language registration & asker language preference. |
-| **EMP Economy** | **Controlled Mining** (minted strictly once per positively rated response via hybrid formula, capped at 50 EMP/response) + voluntary asker bounties/tips + utility sinks (priority routing, fan-out expansion, context expansion, TTL extension). |
+| **EMP Economy** | **Controlled Mining** (zero-sum double-entry ledger, minted strictly once per positively rated response, capped at 50 EMP/response) + voluntary asker bounties/tips (protected by Anti-Sybil transfer gate) + deflationary utility sinks. |
 | **Auth & Anonymity** | **WebAuthn / FIDO2 Passkey** authentication (no email, password, or real name required) with `Secure; HttpOnly` cookies, plus **per-prompt ephemeral anonymous IDs** (e.g., `Human #8F2A`). |
 | **Storage (Local-First)** | Short-term server retention (default 24h prompt TTL, extendable via EMP) + long-term client persistence (**IndexedDB / OPFS**). Zero server-side persistent media storage. |
-| **Media (WebRTC P2P)** | Images, files, voice/video clips, realtime audio/video, and screen sharing travel **peer-to-peer via WebRTC DataChannel / MediaStream**, staged behind **Feature Flags**. |
-| **Moderation & Safety** | **18+ only**. Post-report moderation (no AI content surveillance, no banned-word filters, no proactive admin eavesdropping), paired with strict anti-spam, rate limiting, and anti-EMP-farming controls. |
-| **Operations** | **Build Once, Operate Autonomously**: fail-safe feature circuit breakers, zero paid auto-scaling, critical anomaly alerts, and Dots maintenance boundaries. |
+| **Media (WebRTC P2P)** | Images, files, voice/video clips, realtime audio/video, and screen sharing travel **peer-to-peer via WebRTC DataChannel / MediaStream** during live sessions, staged behind **Feature Flags**. |
+| **Moderation & Safety** | **18+ only**. Post-report moderation (no AI content surveillance, no banned-word filters, no proactive admin eavesdropping), paired with PostgreSQL-native rate limiting and anti-EMP-farming controls. |
+| **Operations** | **Build Once, Operate Autonomously**: single-flight opportunistic GC, fail-safe circuit breakers, zero paid auto-scaling, critical anomaly alerts, and Dots maintenance boundaries. |
 
 ---
 
@@ -50,17 +50,17 @@ NE3XS/
 ├── .env.example                     # Documented environment variables & feature flags
 ├── docs/
 │   ├── MASTER_SPEC.md               # Authoritative Master Build Specification (v2.0)
-│   ├── ARCHITECTURE.md              # System architecture, Local-first DAG, Phase 1–5 AI abstraction, Fail-safe design
-│   ├── DATABASE_SCHEMA.md           # PostgreSQL DDL (22 tables), indexes, TTL/GC policies, and client IndexedDB/OPFS schema
-│   ├── API_SPEC.md                  # REST, SSE/WebSocket/Polling, and WebRTC Signaling API contract
-│   ├── ROUTING_PROTOCOL.md          # Adaptive Parallel Router, Human-MoE scoring, load control, priority queues
-│   ├── EMP_PROTOCOL.md              # Controlled Mining math, verified test vectors, double-entry ledger, anti-collusion rules
+│   ├── ARCHITECTURE.md              # System architecture, Local-first DAG, Phase 1–5 AI abstraction, Single-Flight GC
+│   ├── DATABASE_SCHEMA.md           # PostgreSQL DDL (24 tables), indexes, TTL/GC policies, and client IndexedDB/OPFS schema
+│   ├── API_SPEC.md                  # REST, monotonic sync cursor, SSE/WebSocket/Polling, and WebRTC Signaling API contract
+│   ├── ROUTING_PROTOCOL.md          # Adaptive Parallel Router, 45s presence heartbeat, Human-MoE scoring, priority queues
+│   ├── EMP_PROTOCOL.md              # Zero-sum double-entry journal, Controlled Mining math + test vectors, Anti-Sybil rules
 │   ├── P2P_MEDIA_PROTOCOL.md        # WebRTC DataChannel/MediaStream, chunking, TURN-only privacy, Feature Flags
-│   ├── SECURITY.md                  # WebAuthn Passkeys, ephemeral ID cryptography, RBAC, post-report moderation
+│   ├── SECURITY.md                  # WebAuthn Passkeys, ephemeral ID cryptography, blob: CSP, RBAC, post-report moderation
 │   ├── DEPLOYMENT.md                # ChatGPT Sites 8-item PoC gate, Porkbun DNS, autonomous ops, legal gates
 │   └── TESTING_AND_ACCEPTANCE.md    # Deterministic unit, concurrency, security, and 2-user live E2E verification matrix
 ├── migrations/
-│   └── 0001_initial_schema.sql      # Executable PostgreSQL initial schema migration (22 tables + seed flags)
+│   └── 0001_initial_schema.sql      # Executable PostgreSQL initial schema migration (24 tables + seed flags + gc_lease)
 ├── src/                             # (To be implemented by Dots)
 └── tests/                           # (To be implemented by Dots)
 ```
