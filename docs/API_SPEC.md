@@ -1,0 +1,145 @@
+# NE3XS — HTTP, Realtime & WebRTC Signaling API Specification
+
+**Governing Spec:** `docs/MASTER_SPEC.md`, `docs/EMP_PROTOCOL.md`, `docs/ROUTING_PROTOCOL.md`, `docs/P2P_MEDIA_PROTOCOL.md`, `docs/SECURITY.md`  
+**Base URL:** `https://ne3xs.com/api`  
+**Content-Type:** `application/json; charset=utf-8`
+
+---
+
+## 1. Global Conventions
+
+### 1.1 Required Headers
+- **Authenticated Routes:** Valid `ne3xs_session` cookie (`HttpOnly; Secure; SameSite=Lax`).
+- **All State-Changing Routes (`POST`, `PATCH`, `PUT`, `DELETE`):**
+  - `X-NE3XS-Client: 1` (CSRF mitigation)
+  - Matching `Origin` header (`WEBAUTHN_ORIGIN`)
+- **All EMP-Mutating Routes (Prompt with EMP spend, Rating/Mining, Bounty Release, Tip, TTL Extension):**
+  - `Idempotency-Key: <UUIDv4>` (required; duplicate keys return cached response for 24h)
+- **Internal GC Route:**
+  - `X-Internal-GC-Secret: <INTERNAL_GC_SECRET>` (constant-time comparison)
+
+### 1.2 Standard Error Envelope
+```json
+{
+  "error": {
+    "code": "INSUFFICIENT_EMP",
+    "message": "Available EMP balance is lower than required cost.",
+    "details": { "requiredMicroEmp": 5000000, "availableMicroEmp": 2000000 }
+  }
+}
+```
+Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED (403)`, `FEATURE_DISABLED (403)`, `NOT_FOUND (404)`, `VALIDATION_ERROR (400)`, `INSUFFICIENT_EMP (409)`, `CONFLICT (409)`, `QUEUE_SATURATED (429)`, `RATE_LIMITED (429)`, `MAINTENANCE_READONLY (503)`.
+
+---
+
+## 2. Authentication & Profile Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `POST` | `/api/auth/passkey/register/options` | Public | Begin Passkey signup. Body: `{ "ageConfirmed": true, "termsVersion": "2026-12-v1" }`. Returns WebAuthn creation options. |
+| `POST` | `/api/auth/passkey/register/verify` | Public | Verify attestation, create user + wallet + starter grant, set session cookie. |
+| `POST` | `/api/auth/passkey/login/options` | Public | Begin Passkey login. Returns WebAuthn request options. |
+| `POST` | `/api/auth/passkey/login/verify` | Public | Verify assertion, check `sign_count`, set session cookie. |
+| `GET` | `/api/auth/passkey/credentials` | Auth | List user's registered Passkeys (`id`, `deviceLabel`, `createdAt`, `lastUsedAt`). |
+| `POST` | `/api/auth/passkey/add/options` | Auth | Begin adding a secondary device Passkey. |
+| `POST` | `/api/auth/passkey/add/verify` | Auth | Verify and attach secondary Passkey. |
+| `DELETE` | `/api/auth/passkey/credentials/:id` | Auth | Remove a lost Passkey (rejected with `409 CONFLICT` if it is the user's only Passkey). |
+| `POST` | `/api/auth/logout` | Auth | Revoke current session and clear cookie. |
+| `GET` | `/api/me` | Auth | Return current user role, mode, settings, wallet summary (`availableMicroEmp`, `reservedMicroEmp`), and registered Passkey count. |
+| `PATCH` | `/api/me/settings` | Auth | Update `uiLocale`, `theme`, `languages[]`, `expertiseTags[]`, `maxConcurrentPrompts (1-10)`, `webrtcRelayOnly`. |
+| `POST` | `/api/me/mode` | Auth | Switch active mode: `{ "mode": "ask" | "answer" | "idle" }`. Switching to `idle` stops new dispatches immediately. |
+| `POST` | `/api/me/delete` | Auth | Soft-delete account (`status = 'deleted'`), revoke all sessions/Passkeys, refund any open escrows, preserve immutable ledger. |
+| `GET` | `/api/config/flags` | Public | Return active public `feature_flags` and runtime limits (`transportMode`, `defaultTtlHours`, `maxContextMessages`). |
+
+---
+
+## 3. Prompt DAG, Routing & Response Endpoints
+
+### 3.1 Ask Mode
+- **`GET /api/prompts?status=active&limit=50`** *(Auth)*
+  - Returns the asker's currently non-purged server prompts (used to hydrate IndexedDB when signing into a second device).
+
+- **`POST /api/prompts`** *(Auth + `Idempotency-Key` if EMP spend > 0)*
+  - **Request Body:**
+    ```json
+    {
+      "conversationId": "uuid-optional-for-root",
+      "parentPromptId": "uuid-or-null",
+      "inferenceMode": "human",
+      "routingMode": "adaptive",
+      "targetResponderCount": 3,
+      "targetLanguage": "ja",
+      "expertiseTags": ["programming", "architecture"],
+      "bodyText": "How would you design a local-first DAG chat?",
+      "contextSnapshot": [
+        { "role": "asker", "alias": "You", "text": "Previous question..." },
+        { "role": "responder", "alias": "Human #8F2A", "text": "Previous answer..." }
+      ],
+      "expandContextCap": false,
+      "priorityTier": 0,
+      "bountyMicroEmp": 0
+    }
+    ```
+  - **Behavior:** Validates payload sizes & EMP costs atomically, reserves bounty into `system:escrow`, burns utility sinks into `system:sink_burn`, inserts prompt, and dispatches Wave 0 via `AdaptiveParallelRouter`.
+  - **Response (`201`):** `{ "prompt": { ... }, "dispatchedCount": 3, "wallet": { ... } }`.
+
+- **`GET /api/prompts/:promptId`** *(Auth; participant-only)*
+  - Returns prompt details, current routing wave status, remaining TTL, and all responses (with `ephemeralAlias` only—never `responder_id`).
+
+- **`POST /api/prompts/:promptId/extend-ttl`** *(Auth + `Idempotency-Key`)*
+  - Body: `{ "addHours": 24 }` (multiples of 24, max total `168h`). Burns `2 EMP` per 24h atomically.
+
+- **`POST /api/prompts/:promptId/close`** *(Auth; asker-only)*
+  - Closes prompt to new responses and refunds any unreleased `bounty_escrows` atomically.
+
+### 3.2 Answer Mode
+- **`GET /api/queue/incoming`** *(Auth; `mode = 'answer'`)*
+  - Returns prompts currently assigned to the responder (`status IN ('dispatched', 'viewed')`), including `assignmentId`, `promptId`, `bodyText`, `contextSnapshot`, `targetLanguage`, `expertiseTags`, `bountyMicroEmp`, `expiresAt`, and estimated EMP reward range.
+- **`POST /api/assignments/:assignmentId/view`** *(Auth; assigned responder)*
+  - Marks assignment as `viewed`.
+- **`POST /api/assignments/:assignmentId/skip`** *(Auth; assigned responder)*
+  - Marks assignment as `skipped`, frees concurrency slot immediately, and triggers replacement wave if prompt is still open.
+- **`POST /api/prompts/:promptId/responses`** *(Auth; assigned responder)*
+  - Body: `{ "bodyText": "..." }` (max `16,384` UTF-8 bytes).
+  - Supports **One-to-Many consecutive replies**: increments `sequence_no` automatically. Sets `prompts.expansion_stopped = true` on first response in `adaptive` mode.
+
+### 3.3 Ratings & Controlled Mining
+- **`POST /api/responses/:responseId/rate`** *(Auth; asker-only + `Idempotency-Key`)*
+  - Body: `{ "rating": 5 }` (`1–5` integer).
+  - If `rating >= 4`, executes Controlled Mining formula (`docs/EMP_PROTOCOL.md` §2) inside the same ACID transaction.
+  - **Response (`200`):** `{ "responseId": "...", "rating": 5, "miningAward": { "awardedMicroEmp": 13788898, "capReason": null } }`.
+
+---
+
+## 4. EMP Wallet, Bounties & Tips Endpoints
+
+- **`GET /api/wallet`** *(Auth)*: Returns `{ "availableMicroEmp", "reservedMicroEmp", "dailyMinedMicroEmp", "dailyMintCapMicroEmp", "supplyDemandFactorD" }`.
+- **`GET /api/wallet/history?cursor=<id>&limit=50`** *(Auth)*: Paginated read-only list of the user's `ledger_entries`.
+- **`POST /api/emp/bounties/:promptId/release`** *(Auth; asker-only + `Idempotency-Key`)*
+  - Body: `{ "responseId": "uuid", "amountMicroEmp": 5000000 }`.
+  - Releases specified micro-EMP from `system:escrow` to the responder of `responseId` (never requiring the client to know `responder_id`).
+- **`POST /api/emp/tips`** *(Auth; asker-only + `Idempotency-Key`)*
+  - Body: `{ "responseId": "uuid", "amountMicroEmp": 2000000 }`.
+  - Direct atomic user-to-user EMP transfer (`1–200 EMP`) with deadlock-free wallet lock ordering.
+
+---
+
+## 5. Realtime Sync & WebRTC Signaling Endpoints
+
+- **`GET /api/realtime/ws`** or **`GET /api/realtime/sse`** *(Auth; optional based on PoC #4)*: Pushes `prompt_assigned`, `response_created`, `wallet_updated`, `rtc_signal` events.
+- **`GET /api/sync/events?cursor=<iso_or_seq>`** *(Auth; guaranteed baseline)*: Returns batched delta events for Ask mode, Answer mode, wallet updates, and undelivered WebRTC signaling packets; includes `X-Poll-Interval-Ms` header.
+- **`GET /api/rtc/ice-servers`** *(Auth)*: Returns STUN URLs and time-limited ephemeral TURN credentials (when configured).
+- **`POST /api/rtc/signal`** *(Auth; participant-only)*
+  - Body: `{ "promptId": "uuid", "targetAlias": "Human #8F2A", "peerSessionId": "uuid", "signalType": "offer|answer|ice_candidate|hangup", "mediaCapability": "image_p2p", "payload": { ... } }`.
+  - Verifies corresponding `FF_MEDIA_*` flag is `true` and both users are active non-blocked participants on `promptId`.
+
+---
+
+## 6. Safety, Blocking, Reporting & Health Endpoints
+
+- **`GET /api/blocks`** *(Auth)*: Lists user's active blocks as opaque tokens `{ "blockRef", "createdAt" }` (never exposing blocked `user_id`s).
+- **`POST /api/blocks`** *(Auth)*: Body: `{ "promptId": "uuid", "targetAlias": "Human #8F2A" }` (server resolves `target_user_id` privately without leaking it).
+- **`DELETE /api/blocks/:blockRef`** *(Auth)*: Unblock by opaque block token.
+- **`POST /api/reports`** *(Auth)*: Body: `{ "promptId": "uuid", "responseId": "uuid-optional", "targetAlias": "Human #8F2A", "reason": "underage_user|illegal_content|harassment|spam_abuse|emp_farming|other", "details": "...", "evidence": { "mimeType": "image/webp", "base64": "...", "sha256Hex": "..." } }`.
+- **`GET /api/health`** *(Public)*: Lightweight health probe returning `{ "status": "ok", "storageLevel": "normal", "transport": "polling|ws|sse" }` (zero secrets or internal counts exposed).
+- **`POST /api/internal/gc`** *(Header `X-Internal-GC-Secret`)*: Idempotently executes TTL expiry, escrow refunds, signaling cleanup, and supply-demand factor $D$ recalculation.
