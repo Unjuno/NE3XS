@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build & Framework outputs
+.next/
+out/
+dist/
+build/
+.turbo/
+.vercel/
+.cache/
+
+# Environment & Secrets (NEVER commit secrets to this public repository)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+
+# Local databases & runtime data
+*.sqlite
+*.sqlite3
+*.db
+pgdata/
+data/
+
+# Logs & Diagnostics
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Testing & Coverage
+coverage/
+playwright-report/
+test-results/
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
