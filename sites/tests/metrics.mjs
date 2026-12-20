@@ -60,21 +60,69 @@ function seed(age) {
   ).run(x, a.u, "Sample", now - age);
   return x;
 }
-for(const who of persons) {
+for (const who of persons) {
   await sync(who);
-  assert.equal((await call(who,"owner_daily")).status,404);
+  assert.equal((await call(who, "owner_daily")).status, 404);
 }
-q("update daily_scratch set t=? where u=?").run(now-8,b.u);
+q("update daily_scratch set t=? where u=?").run(now - 8, b.u);
 q("update users set seen=0 where id=?").run(b.u);
-await call(b,"sync/events?cursor=0&work=1");
+await call(b, "sync/events?cursor=0&work=1");
 const reader = () => q("select * from owner_daily").get();
-for(const delay of [10,40,90,120]) {
- const p=seed(0);
- if(delay===120) break;
- q("insert into assignments values(?,?,?,?,0)").run(p,b.u,"Human #1234",now);
- for(let n=0;n<2;n++)q("insert into responses values(?,?,?,?,?,null,0)").run(id(),p,b.u,"test",now+delay+n);
+for (const delay of [10, 40, 90, 120]) {
+  const p = seed(0);
+  if (delay === 120) break;
+  q("insert into assignments values(?,?,?,?,0)").run(
+    p,
+    b.u,
+    "Human #1234",
+    now,
+  );
+  for (let n = 0; n < 2; n++)
+    q("insert into responses values(?,?,?,?,?,null,0)").run(
+      id(),
+      p,
+      b.u,
+      "test",
+      now + delay + n,
+    );
 }
-const row=reader();
-assert.deepEqual([row.dau,row.responders,row.participation_pct,row.two_plus,row.three_plus,row.replies,row.questions,row.unanswered,row.within_30s,row.within_60s,row.avg_first_s],[4,1,25,1,1,6,4,1,1,2,46.7]);
-assert.ok(row.seconds>=8 && row.seconds<=22);
+const row = reader();
+assert.deepEqual(
+  [
+    row.dau,
+    row.responders,
+    row.participation_pct,
+    row.two_plus,
+    row.three_plus,
+    row.replies,
+    row.questions,
+    row.unanswered,
+    row.within_30s,
+    row.within_60s,
+    row.avg_first_s,
+  ],
+  [4, 1, 25, 1, 1, 6, 4, 1, 1, 2, 46.7],
+);
+assert.ok(row.seconds >= 8 && row.seconds <= 22);
 console.log(row);
+q(
+  "insert into owner_daily(day_jst,dau,responders,questions,answered,seconds) values(?,5,2,3,1,120)",
+).run("2020-01-03");
+for (let i = 0; i < 2; i++) {
+  DB.raw.exec("delete from config where k='gc';update users set seen=0");
+  await sync(a);
+}
+assert.equal(
+  q("select count(*) n from owner_daily where day_jst like '2020%'").get().n,
+  0,
+);
+assert.equal(
+  q("select avg_minutes from owner_monthly where month_jst='2020-01'").get()
+    .avg_minutes,
+  1,
+);
+assert.equal(
+  q("select active_days from owner_monthly where month_jst='2020-01'").get()
+    .active_days,
+  5,
+);

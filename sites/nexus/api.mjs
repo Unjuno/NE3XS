@@ -524,6 +524,7 @@ async function handle(req, env) {
       return json({ links: links.filter((x) => enabled(x.mime)) });
     }
     if (path === "rtc/invite") {
+      if (pressure >= 2 && b.bytes > 2 * 1048576) fail("MEDIA_BUSY", 429);
       if (!enabled(b.mime)) fail("FEATURE_DISABLED", 403);
       const charge = b.point
         ? Math.min(2, Math.floor((await sample(db, now, pressure)).fee / 3))
@@ -740,18 +741,22 @@ async function handle(req, env) {
       if (p.occupied >= wave) continue;
       let slots = wave - p.occupied;
       let candidates = await all(
-        "select id,tags,cap," +
-          recent +
-          " signals," +
-          busy +
-          " busy,coalesce((select rated from retired_stats where u=users.id),0)+(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select total from retired_stats where u=users.id),0)+coalesce((select sum(rating) from responses where u=users.id),0) total,coalesce((select received from retired_stats where u=users.id),0)+(select count(*) from assignments where u=users.id) received,coalesce((select answered from retired_stats where u=users.id),0)+(select count(distinct p) from responses where u=users.id) answered from users where " +
+        // Sample eligible users before loading per-person histories. Keep the
+        // preferred respondent in the shortlist, then score exactly as before.
+        "with shortlist as materialized (select id,tags,cap from users where " +
           eligible +
           " and not exists(select 1 from assignments where u=users.id and p=?) " +
           (p.preferred
             ? "and " +
               safeQuote("?", "users.id") +
               " order by (users.id=?) desc,random() limit 64"
-            : "order by random() limit 64"),
+            : "order by random() limit 64") +
+          ") " +
+          "select id,tags,cap," +
+          recent +
+          " signals," +
+          busy +
+          " busy,coalesce((select rated from retired_stats where u=users.id),0)+(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select total from retired_stats where u=users.id),0)+coalesce((select sum(rating) from responses where u=users.id),0) total,coalesce((select received from retired_stats where u=users.id),0)+(select count(*) from assignments where u=users.id) received,coalesce((select answered from retired_stats where u=users.id),0)+(select count(distinct p) from responses where u=users.id) answered from shortlist as users",
         now - 45,
         p.u,
         p.lang,
@@ -1040,18 +1045,36 @@ async function handle(req, env) {
     const waiting =
       me.mode === "ask" && id.safeParse(waitFor).success && pressure < 3;
     const working = url.searchParams.get("work") === "1";
-    if (me.seen <= now - (me.mode === "answer" || waiting || working ? 5 : 15)) {
+    if (
+      me.seen <=
+      now - (me.mode === "answer" || waiting || working ? 5 : 15)
+    ) {
       const ack = Number(url.searchParams.get("cursor"));
       // Events invalidate full authorized snapshots. Other devices reconstruct from source.
       const writes = [sql("update users set seen=? where id=?", now, u)];
       if (Number.isSafeInteger(ack) && ack > 0)
-        writes.push(sql("delete from user_events where u=? and id<=? and at<=?",u,ack,now-60));
+        writes.push(
+          sql(
+            "delete from user_events where u=? and id<=? and at<=?",
+            u,
+            ack,
+            now - 60,
+          ),
+        );
       // Sample only foreground activity, no keystrokes, no additional requests.
-      if (working) writes.push(sql(`insert into daily_scratch(d,u,t)
+      if (working)
+        writes.push(
+          sql(
+            `insert into daily_scratch(d,u,t)
         values(date(?,'unixepoch','+9 hours'),?,?) on conflict(d,u) do update
         set s=s+iif(excluded.t-t between 1 and 15,excluded.t-t,0), t=excluded.t
-        where excluded.t>t`,now,u,now));
-      if (writes.length>1) await db.batch(writes);
+        where excluded.t>t`,
+            now,
+            u,
+            now,
+          ),
+        );
+      if (writes.length > 1) await db.batch(writes);
       else await writes[0].run();
       if (
         await one(
@@ -1063,7 +1086,10 @@ async function handle(req, env) {
         const usage =
           (await sql("select 1 as ready").all()).meta?.size_after ?? null;
         await db.batch([
-          sql("delete from daily_scratch where d<date(?,'unixepoch','+9 hours')",now-3600),
+          sql(
+            "delete from daily_scratch where d<date(?,'unixepoch','+9 hours')",
+            now - 3600,
+          ),
           sql(
             "insert or replace into storage_checks values(1,?,?,?)",
             now,
@@ -1072,6 +1098,17 @@ async function handle(req, env) {
               ? null
               : ([90, 80, 70].find((x) => usage >= (10000000000 * x) / 100) ??
                   0),
+          ),
+          // Closed calendar months only. Roll-up and removal share the GC transaction.
+          sql(
+            `insert into owner_monthly(month_jst,active_days,responder_days,two_plus_days,three_plus_days,questions,answered,within_30s,within_60s,first_seconds,seconds,replies)
+            select substr(day_jst,1,7),sum(dau),sum(responders),sum(two_plus),sum(three_plus),sum(questions),sum(answered),sum(within_30s),sum(within_60s),sum(first_seconds),sum(seconds),sum(replies)
+            from owner_daily where day_jst<date(?,'unixepoch','+9 hours','start of month','-3 months') group by 1`,
+            now,
+          ),
+          sql(
+            "delete from owner_daily where day_jst<date(?,'unixepoch','+9 hours','start of month','-3 months')",
+            now,
           ),
           refund("closed=1 or expires<=?", now),
           sql(
@@ -1107,7 +1144,7 @@ async function handle(req, env) {
           // Roll up only fully scrubbed, unreferenced threads, in the same atomic batch.
           sql(
             `insert into retirement select id from prompts where expires<? and body='' and not exists(select 1 from responses r where r.p=prompts.id and r.body!='') order by expires limit 500`,
-            now - 8 * day,
+            now - 2 * day,
           ),
           sql(`insert into retired_stats select a.u,count(r.rating),coalesce(sum(r.rating),0),count(distinct a.p),count(distinct r.p)
             from assignments a left join responses r on r.p=a.p and r.u=a.u where a.p in(select p from retirement) group by a.u
@@ -1128,10 +1165,9 @@ async function handle(req, env) {
       }
       // Preserve global sweeps while avoiding a candidate scan on a drained queue.
       if (
-        me.mode === "answer" ||
-        (await one(
+        await one(
           `select 1 from prompts where ${open} and kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)) limit 1`,
-        ))
+        )
       )
         await dispatch();
       if (waiting) await offerWhileWaiting(waitFor);

@@ -271,6 +271,7 @@ const errors = () => ({
     "必要なEMPが変わりました。金額を確認して再送してください。",
     "EMP cost changed. Review before resending.",
   ),
+  MEDIA_BUSY: t("混雑中は2 MiBまで送れます", "Busy. Limit 2 MiB per file."),
   BUDGET_PAUSE: t(
     "今月の利用枠に近づいたため新規受付を休止中です。",
     "Monthly usage limit near. New requests paused.",
@@ -651,10 +652,15 @@ async function cache(save, generation = syncGeneration) {
   }
 }
 let lastWork = -Infinity;
-for (const event of ["input","pointerdown","keydown","wheel","touchmove"])
-  document.addEventListener(event, () => {
-    if (!document.hidden && mode === "answer" && active) lastWork = performance.now();
-  }, {passive:true});
+for (const event of ["input", "pointerdown", "keydown", "wheel", "touchmove"])
+  document.addEventListener(
+    event,
+    () => {
+      if (!document.hidden && mode === "answer" && active)
+        lastWork = performance.now();
+    },
+    { passive: true },
+  );
 let clockOffset = 0;
 const serverSeconds = () => (Date.now() + clockOffset) / 1000;
 let syncGeneration = 0,
@@ -676,8 +682,16 @@ async function sync(force = false) {
         (p) => p.id === active && (p.closed || p.expires <= serverSeconds()),
       );
     let v = await api(
-      "sync/events?cursor=" + cursor + (offer ? "&wait=" + active :
-        mode === "answer" && active && !document.hidden && performance.now()-lastWork < 30000 ? "&work=1" : ""),
+      "sync/events?cursor=" +
+        cursor +
+        (offer
+          ? "&wait=" + active
+          : mode === "answer" &&
+              active &&
+              !document.hidden &&
+              performance.now() - lastWork < 30000
+            ? "&work=1"
+            : ""),
     );
     if (generation !== syncGeneration) return;
     if (offline) force = true;
@@ -3128,6 +3142,7 @@ function connectionOptions(sending, stream) {
   );
 }
 function attachment(link) {
+  const limitMiB = data?.pressure >= 2 ? 2 : 10;
   const relayFee = Math.min(2, Math.floor((data?.fee || 0) / 3));
   const p = active,
     sending = !link.id || !link.mime;
@@ -3144,8 +3159,8 @@ function attachment(link) {
       (sending
         ? input(
             t(
-              "画像または音声ファイル（10 MiBまで）",
-              "Image or audio file (up to 10 MiB)",
+              "画像または音声ファイル（" + limitMiB + " MiBまで）",
+              "Image or audio file (up to " + limitMiB + " MiB)",
             ),
             "clip",
             "",
@@ -3200,11 +3215,19 @@ function attachment(link) {
           .split(";")[0]
           .replace("audio/x-wav", "audio/wav")
           .replace("audio/x-m4a", "audio/mp4");
-        if (!mimeList.includes(mime) || !file.size || file.size > 10485760)
+        if (
+          !mimeList.includes(mime) ||
+          !file.size ||
+          file.size > limitMiB * 1048576
+        )
           throw Error(
             t(
-              "PNG・JPEG・WebPまたは対応音声を10 MiB以内で選択してください",
-              "Choose PNG, JPEG, WebP or supported audio up to 10 MiB",
+              "PNG・JPEG・WebPまたは対応音声を" +
+                limitMiB +
+                " MiB以内で選択してください",
+              "Choose PNG, JPEG, WebP or supported audio up to " +
+                limitMiB +
+                " MiB",
             ),
           );
         const request = {
@@ -3516,6 +3539,15 @@ window.addEventListener("pagehide", resetPeer);
 paint();
 render();
 sync(true);
+let quietSince = 0;
+for (const name of ["visibilitychange", "pointerdown", "keydown"])
+  document.addEventListener(
+    name,
+    () => {
+      quietSince = 0;
+    },
+    { passive: true },
+  );
 async function loop() {
   // A write or a foreground refresh already owns the connection. Recheck
   // readiness locally instead of falling into the five-second quiet interval.
@@ -3551,7 +3583,16 @@ async function loop() {
     data?.replies.some(
       (r) => r.p === active && r.mine && r.at >= serverSeconds() - 90,
     );
+  const pendingQuestion = data?.prompts.some(
+    (p) =>
+      p.mine &&
+      !p.closed &&
+      !p.covered &&
+      p.expires > serverSeconds() &&
+      !data.replies.some((r) => r.p === p.id && !r.mine),
+  );
   const waiting =
+    pendingQuestion ||
     !!sideRoot ||
     recentAnswer ||
     (mode === "answer" && !active) ||
@@ -3566,30 +3607,31 @@ async function loop() {
         )
       : 5000;
   const slow =
-    streamSocket?.readyState === 1
+    waiting || streamSocket?.readyState === 1
       ? 0
       : data?.pressure === 2
         ? 15000
         : data?.pressure === 1
           ? 7000
           : 0;
-  const quiet =
-    data &&
-    mode === "ask" &&
-    !active &&
-    !data?.prompts.some(
-      (p) => p.mine && !p.closed && !p.delivered && p.expires > serverSeconds(),
-    );
+  const quiet = data && mode === "ask" && !active && !waiting && !transfer;
+  if (!quiet) quietSince = 0;
+  else if (!quietSince) quietSince = Date.now();
   const delay = offline
     ? 30000
-    : mode === "idle" || quiet
-      ? 30000
-      : Math.max(slow, interval);
+    : quiet
+      ? Date.now() - quietSince >= 60000
+        ? 120000
+        : 30000
+      : mode === "idle" && !waiting
+        ? 30000
+        : Math.max(slow, interval);
   const original = active,
     originalMode = mode,
     since = Date.now();
   function tick() {
     if (
+      (quiet && !quietSince && Date.now() - since >= 30000) ||
       active !== original ||
       mode !== originalMode ||
       Date.now() - since >= delay

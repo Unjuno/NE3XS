@@ -58,6 +58,7 @@ for (let i = 0; i < 4; i++) {
   ).run(id(), u, now);
 }
 const [a, b, c, d] = persons;
+let pressure = 0;
 async function call(
   who,
   path,
@@ -77,7 +78,7 @@ async function call(
       method: body ? "POST" : "GET",
       body: JSON.stringify(body),
     }),
-    { DB },
+    { DB, pressure },
   );
   let v = await r.json();
   if (r.status === 503) throw Error(path + " " + JSON.stringify(v));
@@ -183,6 +184,12 @@ assert.equal(
   (await call(a, "rtc/invite", { ...invite, mime: "image/svg+xml" })).status,
   400,
 );
+pressure = 2;
+assert.equal(
+  (await call(a, "rtc/invite", { ...invite, bytes: 2097153 })).status,
+  429,
+);
+pressure = 0;
 const link = await call(a, "rtc/invite", invite);
 assert.equal(link.status, 200);
 const peer = { id: link.id };
@@ -446,7 +453,11 @@ assert.deepEqual(
   audits[4].map((t) => t.name),
   [
     "balance",
-    "daily_active","daily_answer","daily_engagement","daily_join","daily_question",
+    "daily_active",
+    "daily_answer",
+    "daily_engagement",
+    "daily_join",
+    "daily_question",
     "delivery_charge",
     "immutable_audit",
     "immutable_d",

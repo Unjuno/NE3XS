@@ -221,6 +221,8 @@ function sim(
       N: list.length,
       median: done[Math.floor(done.length * 0.5)],
       p90: done[Math.floor(done.length * 0.9)],
+      within30: percent(list.filter((x) => x <= 30).length),
+      within60: percent(list.filter((x) => x <= 60).length),
       within120: percent(list.filter((x) => x <= 120).length),
       no600: percent(list.filter((x) => x > 600).length),
       no24h: percent(list.length - done.length),

@@ -34,7 +34,7 @@ for (let d = 0; d < 365; d++) {
     move.run(compact(), u, "sink", 1000000, "utility", p, null, t, u);
     if ((i + d) % 2 === 0)
       move.run(compact(), "mint", v, 2000000, "mine", p, r, t + 60, u);
-    if (d < 356) continue;
+    if (d < 362) continue;
     q(
       "insert into prompts values(?,?,?,'[]','ja','','adaptive',3,0,?,?,0)",
     ).run(p, u, d >= 363 ? "旅".repeat(120) : "", t, t + 86400);

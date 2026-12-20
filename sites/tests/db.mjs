@@ -14,6 +14,7 @@ export function database() {
   raw.exec(readFileSync("drizzle/0012_dag.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0013_economy.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0014_owner_daily.sql", "utf8"));
+  raw.exec(readFileSync("drizzle/0015_monthly.sql", "utf8"));
   return {
     raw,
     prepare(s) {
