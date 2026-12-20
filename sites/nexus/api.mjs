@@ -1,3 +1,4 @@
+import { sample } from "./economy.mjs";
 import { windowFor, planContext, levels } from "./context.mjs";
 import { media } from "./media.mjs";
 import {
@@ -81,6 +82,7 @@ const enabled = (mime) =>
 const publicPoint = z.string().regex(/^04[0-9a-f]{128}$/);
 const schema = {
   "rtc/invite": {
+    fee: int(0, 2).optional(),
     r: id,
     mime: z.enum(formats),
     bytes: int(1, 10485760),
@@ -104,6 +106,7 @@ const schema = {
     tags: z.string().max(128),
   },
   prompt: {
+    fee: int(0, 10).optional(),
     body: str.max(6000),
     context: z.array(str.max(6000)).max(128),
     ultra: z.literal(true).optional(),
@@ -275,6 +278,10 @@ async function handle(req, env) {
     u = me?.id;
   const auth = post && ["options", "finish"].includes(path);
   if (!u && !auth) fail("LOGIN", 401);
+  if (path === "live/check" && !post) return json({ ok: true });
+  const pressure = env.pressure ?? 0;
+  if (pressure >= 3 && ["rtc/invite", "options"].includes(path))
+    fail("BUDGET_PAUSE", 429);
   let secret = (await one("select v from secrets where k='alias'"))?.v;
   if (!secret) {
     await sql(
@@ -479,6 +486,21 @@ async function handle(req, env) {
     }
     if (path === "rtc/invite") {
       if (!enabled(b.mime)) fail("FEATURE_DISABLED", 403);
+      const charge = b.point
+        ? Math.min(2, Math.floor((await sample(db, now, pressure)).fee / 3))
+        : 0;
+      if ((b.fee ?? 0) !== charge) fail("PRICE_CHANGED", 409);
+      if (charge && env.FF_EMP_MUTATIONS_PAUSED === "true")
+        fail("EMP_MUTATIONS_PAUSED", 503);
+      if (
+        charge &&
+        !(await one(
+          "select 1 from wallets where user_id=? and available_micro_emp>=?",
+          u,
+          charge * M,
+        ))
+      )
+        fail("INSUFFICIENT_EMP", 409);
       const key = uuid();
       await sql(
         "delete from peer_links where expires<=? or (phase='no_route' and (src=? or dst=?))",
@@ -487,8 +509,8 @@ async function handle(req, env) {
         u,
       ).run();
       const created = await one(
-        `insert or ignore into peer_links(id,r,src,dst,mime,bytes,phase,sdp,expires)
-         select ?,r.id,?,iif(p.u=?,r.u,p.u),?,?,?,?,? ${pair}
+        `insert or ignore into peer_links(id,r,src,dst,mime,bytes,phase,sdp,expires,delivery_fee)
+         select ?,r.id,?,iif(p.u=?,r.u,p.u),?,?,?,?,?,? ${pair}
          and r.id=? and ? in (p.u,r.u)
          and not exists(select 1 from peer_links where src=? or dst=?) returning id`,
         key,
@@ -499,6 +521,7 @@ async function handle(req, env) {
         b.point ? "https_invite" : "invite",
         b.point ?? null,
         now + 60,
+        charge,
         b.r,
         u,
         u,
@@ -509,6 +532,16 @@ async function handle(req, env) {
     }
     if (path === "rtc/join" || path === "rtc/ack") {
       const join = path === "rtc/join";
+      if (
+        !join &&
+        env.FF_EMP_MUTATIONS_PAUSED === "true" &&
+        (await one(
+          "select 1 from peer_links where id=? and dst=? and delivery_fee>0",
+          b.id,
+          u,
+        ))
+      )
+        fail("EMP_MUTATIONS_PAUSED", 503);
       const row = await one(
         `update peer_links set phase=?,sdp=?,expires=unixepoch()+? where id=? and phase=? and dst=? and ${live}
         and (case when mime like 'image/%' then ? else ? end)=1 returning id`,
@@ -877,6 +910,7 @@ async function handle(req, env) {
       });
     }
     if (path !== "sync/events") fail("NOT_FOUND", 404);
+    const market = await sample(db, now, pressure);
     if (me.seen <= now - (me.mode === "answer" ? 5 : 15)) {
       await sql("update users set seen=? where id=?", now, u).run();
       if (
@@ -895,7 +929,7 @@ async function handle(req, env) {
             usage,
             usage == null
               ? null
-              : ([90, 80, 70].find((x) => usage >= (10737418240 * x) / 100) ??
+              : ([90, 80, 70].find((x) => usage >= (10000000000 * x) / 100) ??
                   0),
           ),
           refund("closed=1 or expires<=?", now),
@@ -949,13 +983,6 @@ async function handle(req, env) {
           ),
           sql("delete from user_events where at<?", now - 8 * day),
           sql("delete from idempotency_keys where at<?", now - 2 * day),
-          sql(
-            "insert or replace into config select 'd',min(2.0,0.5+0.5*(select count(*) from prompts where " +
-              open +
-              " and created>?)/max(1,coalesce(sum(cap),0))) from users where mode='answer' and seen>?",
-            now - 3600,
-            now - 3600,
-          ),
         ]);
       }
       // Preserve global sweeps while avoiding a candidate scan on a drained queue.
@@ -1032,6 +1059,13 @@ async function handle(req, env) {
       Number(url.searchParams.get("cursor")) || 0,
     );
     return json({
+      fee: market.fee,
+      incoming: !!(await one(
+        "select 1 from peer_links where dst=? and expires>? and phase in ('invite','https_invite') limit 1",
+        u,
+        now,
+      )),
+      pressure,
       serverTime: Date.now(),
       local: await mac(secret, "local:" + u),
       prompts,
@@ -1254,8 +1288,15 @@ async function handle(req, env) {
     }
     let p = (result.id = uuid()),
       cost = target ? upgrade : quote(b);
+    if (pressure >= 3) fail("BUDGET_PAUSE", 429);
+    const { fee } = await sample(db, now, pressure);
+    const charge = target ? Math.ceil(fee / 2) : fee;
+    if ((b.fee ?? 0) !== charge) fail("PRICE_CHANGED", 409);
+    if (charge && env.FF_EMP_MUTATIONS_PAUSED === "true")
+      fail("EMP_MUTATIONS_PAUSED", 503);
+    cost += charge;
     const size = (await sql("select 1 as ready").all()).meta?.size_after || 0;
-    const fill = size / 10737418240;
+    const fill = size / 10000000000;
     if (fill >= 0.9) fail("QUEUE_SATURATED", 429);
     if (fill >= 0.8 && enc.encode(b.context.join("")).length > 16384)
       fail("CONTEXT_REDUCED", 429);
@@ -1265,7 +1306,15 @@ async function handle(req, env) {
       broadcast: b.n > 15 ? 30 : 15,
       multicast: b.n,
     }[b.kind];
-    if ((await one("select count(*) n from prompts where " + open)).n >= 500)
+    if (
+      (
+        await one(
+          "select count(*) n from prompts where " +
+            open +
+            " and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))",
+        )
+      ).n >= 500
+    )
       fail("QUEUE_SATURATED", 429);
     tx.push(
       sql(
@@ -1430,7 +1479,7 @@ async function handle(req, env) {
         if (path === "rate") {
           tx.push(sql("update responses set rating=? where id=?", b.q, r.id));
           if (b.q >= 4 && [...r.body.replace(/[\s\p{P}]/gu, "")].length >= 12) {
-            let d = (await one("select v from config where k='d'"))?.v || 1;
+            let d = (await sample(db, now, pressure)).factor;
             let cap = reward(tokens(r.body), b.q, d);
             tx.push(
               sql(
@@ -1440,7 +1489,7 @@ async function handle(req, env) {
  (case when (select created from users where id=?)>? then 25000000 else 200000000 end)-coalesce(sum(amount) filter(where dst=? and at>?),0)) amt,
  count(*) filter(where p=? and dst=?) burst,
  count(*) filter(where issuer=? and dst=? and at>?) pair,
- count(*) filter(where issuer=? and dst=? and at>?) rev from movements where kind='mine'
+ count(*) filter(where issuer=? and dst=? and at>?) rev from movements where kind='mine' and (at>? or p=?)
  ) where amt>0 and burst<2 and pair<3 and (pair<2 or rev<2)`,
                 uuid(),
                 v,
@@ -1464,6 +1513,8 @@ async function handle(req, env) {
                 v,
                 u,
                 now - day,
+                now - day,
+                p.id,
               ),
             );
           }

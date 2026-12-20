@@ -263,12 +263,85 @@ const errors = () => ({
     "操作できません。連投は5秒間隔、評価は1回までです。",
     "Check the limits. Replies every 5s, one rating only.",
   ),
+  PRICE_CHANGED: t(
+    "必要なEMPが変わりました。金額を確認して再送してください。",
+    "EMP cost changed. Review before resending.",
+  ),
+  BUDGET_PAUSE: t(
+    "今月の利用枠に近づいたため新規受付を休止中です。",
+    "Monthly usage limit near. New requests paused.",
+  ),
   QUEUE_SATURATED: t("混雑中です。少し待ってください", "Busy. Retry shortly."),
   UNAVAILABLE: t(
     "一時的に利用できません。少し待ってからもう一度お試しください。",
     "Temporarily unavailable. Try again shortly.",
   ),
   LOGIN: t("再ログインしてください", "Sign in again"),
+});
+let blockedMonth;
+let streamSocket,
+  retryLive = 0,
+  seq = 0;
+const pendingReads = new Map();
+function stopLive() {
+  const s = streamSocket;
+  streamSocket = null;
+  if (s) s.close();
+  for (const done of [...pendingReads.values()]) done(null);
+}
+function liveRead(path) {
+  if (
+    !data ||
+    document.hidden ||
+    data.pressure >= 2 ||
+    mode === "idle" ||
+    Date.now() < retryLive ||
+    !window.WebSocket
+  )
+    return null;
+  if (!streamSocket) {
+    try {
+      const s = (streamSocket = new WebSocket(
+        "wss://" + location.host + "/api/live",
+      ));
+      s.onclose = () => {
+        if (s === streamSocket) {
+          retryLive = Date.now() + 60000;
+          stopLive();
+        }
+      };
+      s.onmessage = (e) => {
+        if (s !== streamSocket) return;
+        const [key, status, v] = JSON.parse(e.data);
+        pendingReads.get(key)?.({ ok: status === 200, json: async () => v });
+      };
+    } catch {
+      retryLive = Date.now() + 60000;
+    }
+    return null;
+  }
+  if (streamSocket.readyState !== 1 || pendingReads.size >= 2) return null;
+  return new Promise((resolve) => {
+    const key = ++seq;
+    const timeout = setTimeout(() => {
+      retryLive = Date.now() + 60000;
+      stopLive();
+    }, 6500);
+    pendingReads.set(key, (value) => {
+      pendingReads.delete(key);
+      clearTimeout(timeout);
+      resolve(value);
+    });
+    try {
+      streamSocket.send(JSON.stringify([key, path]));
+    } catch {
+      stopLive();
+    }
+  });
+}
+window.addEventListener("pagehide", stopLive);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopLive();
 });
 async function api(path, payload, requestKey) {
   let headers = { "X-NE3XS-Client": "1" },
@@ -279,11 +352,17 @@ async function api(path, payload, requestKey) {
     init.method = "POST";
     init.body = JSON.stringify(payload);
   }
-  let res = await fetch("/api/" + path, init),
+  if (["finish", "logout", "mode"].includes(path)) stopLive();
+  let res =
+      (!payload &&
+        /^(sync\/events|rtc\/list)\?/.test(path) &&
+        (await liveRead(path))) ||
+      (await fetch("/api/" + path, init)),
     v = await res.json();
   if (!res.ok) {
     let err = new Error(errors()[v.error] || v.error);
     err.code = v.error;
+    if (v.error === "PRICE_CHANGED") setTimeout(() => sync(true), 0);
     throw err;
   }
   return v;
@@ -504,6 +583,10 @@ async function sync(force = false) {
       for (const r of v.replies)
         if (!r.mine && r.p === active && !known.has(r.id)) arrived.add(r.id);
     }
+    if (v.pressure >= 2 || (data && v.local !== data.local)) stopLive();
+    blockedMonth =
+      v.pressure === 3 ? new Date().toISOString().slice(0, 7) : null;
+    if (v.pressure === 3 && data?.pressure !== 3) notice(errors().BUDGET_PAUSE);
     data = v;
     mode = v.mode;
     if (!changed && !force) return;
@@ -548,6 +631,7 @@ const modes = () => ({
 });
 function estimate(v) {
   return (
+    (data?.fee ?? 0) +
     v.bounty +
     [0, 2, 5][v.priority] +
     2 * (v.days - 1) +
@@ -1305,7 +1389,7 @@ function guide() {
     ? [
         [
           "Ask in your own words",
-          "Create a passkey if you’re 18 or older. Standard questions cost 0 EMP. Leave out personal details.",
+          "Create a passkey if you’re 18 or older. EMP costs vary with demand. Leave out personal details.",
         ],
         [
           "Hear from different people",
@@ -1323,7 +1407,7 @@ function guide() {
     : [
         [
           "まずは、ひとこと質問",
-          "18歳以上の方はパスキーで登録できます。通常の質問は0 EMP。個人情報は書かずに送ってください。",
+          "18歳以上の方はパスキーで登録できます。必要なEMPは需給に応じて変動します。個人情報は書かずに送ってください。",
         ],
         [
           "いろんな人の視点が届く",
@@ -1977,6 +2061,7 @@ async function action(a, id, q) {
       priceNow,
       submitKey = crypto.randomUUID(),
       lastRequest = "";
+    const followFee = Math.ceil((data.fee || 0) / 2);
     const gap = (i) => levels[i].cost - levels[current].cost;
     sheet(
       t("続きを聞く", "Follow up"),
@@ -2045,7 +2130,8 @@ async function action(a, id, q) {
           parent,
           follow: id,
           inherit: true,
-          plan: { tier, pins: [...pins], price: priceNow },
+          fee: followFee,
+          plan: { tier, pins: [...pins], price: gap(tier) },
           body: v.question.trim(),
           context: [],
           lang: en ? "en" : "ja",
@@ -2077,7 +2163,7 @@ async function action(a, id, q) {
     );
     function updatePath() {
       plan = planContext(turns, [...pins], tier);
-      priceNow = gap(tier);
+      priceNow = gap(tier) + followFee;
       const capacity = levels[tier];
       $("#pathLabel").textContent =
         t("固定・拡張", "Pins & capacity") +
@@ -2313,6 +2399,7 @@ $("#composer").onsubmit = async (ev) => {
   if (busy || $("#send").disabled) return;
   let body = draft.value.trim();
   if (!body) return;
+  const approvedFee = data.fee || 0;
   let send = async () => {
     busy = true;
     $("#send").disabled = true;
@@ -2327,6 +2414,7 @@ $("#composer").onsubmit = async (ev) => {
       } else {
         let result = await api("prompt", {
           ...cfg,
+          fee: approvedFee,
           body,
           context: selected,
           ...(selected.length > 64 ||
@@ -2363,8 +2451,8 @@ $("#composer").onsubmit = async (ev) => {
           )) +
         "</p><p>" +
         t(
-          "標準の自動配信は無料です。",
-          "Standard automatic delivery is free.",
+          "回答してEMPを獲得するか、配信設定を見直してください。",
+          "Earn EMP by answering or change delivery options.",
         ) +
         "</p>",
       t("設定に戻る", "Back to settings"),
@@ -2646,6 +2734,7 @@ function connectionOptions(sending, stream) {
   );
 }
 function attachment(link) {
+  const relayFee = Math.min(2, Math.floor((data?.fee || 0) / 3));
   const p = active,
     sending = !link.id || !link.mime;
   if (transfer) throw Error(t("転送中です", "Transfer in progress"));
@@ -2674,6 +2763,14 @@ function attachment(link) {
           " · " +
           Math.ceil(link.bytes / 1024) +
           " KiB</p>") +
+      (sending && relayFee
+        ? "<p>" +
+          t(
+            "中継は受領確認時に " + relayFee + " EMP。直接転送は無料。",
+            "Relay on receipt: " + relayFee + " EMP. Direct is free.",
+          ) +
+          "</p>"
+        : "") +
       connectionOptions(sending, link.phase === "https_invite"),
     sending
       ? t("同意して送信を依頼", "Agree and request transfer")
@@ -2716,7 +2813,13 @@ function attachment(link) {
               "Choose PNG, JPEG, WebP or supported audio up to 10 MiB",
             ),
           );
-        const request = { r: link.r, mime, bytes: file.size, point };
+        const request = {
+          r: link.r,
+          mime,
+          bytes: file.size,
+          point,
+          fee: stream ? relayFee : 0,
+        };
         link = { ...request, ...(await api("rtc/invite", request)) };
       } else if (stream) await api("rtc/join", { id: link.id, point });
       else await api("rtc/accept", { id: link.id });
@@ -2918,6 +3021,7 @@ async function peerPoll() {
   const p = active,
     x = transfer;
   if (
+    (!x && ((!data?.incoming && !pending) || data?.pressure >= 3)) ||
     peerBusy ||
     !data ||
     !p ||
@@ -3001,7 +3105,15 @@ async function peerPoll() {
     if (x && !x.complete && !x.stream) endPeer(x, interrupted());
   } finally {
     peerBusy = false;
-    nextPoll = Date.now() + (transfer ? 1300 : 4000);
+    nextPoll =
+      Date.now() +
+      (transfer
+        ? 1300
+        : streamSocket?.readyState === 1
+          ? 5000
+          : data?.pressure
+            ? 20000
+            : 10000);
   }
 }
 setInterval(peerPoll, 800);
@@ -3012,7 +3124,11 @@ render();
 sync(true);
 async function loop() {
   const started = performance.now();
-  await sync();
+  if (
+    data?.pressure !== 3 ||
+    new Date().toISOString().slice(0, 7) !== blockedMonth
+  )
+    await sync();
   // Budget the round trip inside the interval. Only accelerate a live thread
   // during the first 90 seconds after answering. Never overlap polls.
   const recentAnswer =
@@ -3029,7 +3145,35 @@ async function loop() {
     waiting && !document.hidden && data && !busy && !syncing
       ? Math.max(750, 2200 - (performance.now() - started))
       : 5000;
-  setTimeout(loop, offline ? 20000 : mode === "idle" ? 30000 : interval);
+  const slow = data?.pressure === 2 ? 15000 : data?.pressure === 1 ? 7000 : 0;
+  const quiet =
+    data &&
+    mode === "ask" &&
+    !active &&
+    !data?.prompts.some(
+      (p) => p.mine && !p.closed && !p.delivered && p.expires > serverSeconds(),
+    );
+  const delay = offline
+    ? 30000
+    : mode === "idle" || quiet
+      ? 30000
+      : Math.max(slow, interval);
+  const original = active,
+    originalMode = mode,
+    since = Date.now();
+  function tick() {
+    if (
+      active !== original ||
+      mode !== originalMode ||
+      Date.now() - since >= delay
+    )
+      return loop();
+    setTimeout(
+      tick,
+      Math.max(50, Math.min(1000, delay - (Date.now() - since))),
+    );
+  }
+  setTimeout(tick, Math.min(delay, 1000));
 }
 setTimeout(loop, 2200);
 document.addEventListener("visibilitychange", () => {

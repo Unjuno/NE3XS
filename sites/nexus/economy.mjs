@@ -1,0 +1,91 @@
+// One site's conservative estimate. Not a provider billing cap.
+export function budget(hits, bytes, date = new Date()) {
+  const monthDays = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const spent = hits * 0.00015,
+    room = 75 - (150 * bytes) / 2 ** 30;
+  const ratio = room <= 0 ? 1 : spent / room;
+  const pace = (ratio * monthDays) / Math.min(monthDays, date.getUTCDate() + 1);
+  return ratio >= 0.85
+    ? 3
+    : ratio >= 0.72 || pace >= 1.4
+      ? 2
+      : ratio >= 0.55 || pace >= 0.8
+        ? 1
+        : 0;
+}
+export function pricing(
+  { waiting, slots, minted, burned, volume, awards = 0 },
+  pressure = 0,
+) {
+  const load = waiting / Math.max(3, slots);
+  // Smooth thin markets, exclude transfers and escrow. Amounts here in whole EMP.
+
+  const level = Math.max(
+    pressure,
+    waiting >= 450
+      ? 4
+      : waiting >= 300 || (waiting >= 40 && load >= 6)
+        ? 3
+        : waiting >= 100 || (waiting >= 15 && load >= 2)
+          ? 2
+          : (waiting >= 5 && load >= 1) || volume >= 80
+            ? 1
+            : 0,
+  );
+  // Fee responds to load. Cap price when very few questions generate rewards.
+  // Price never toggles in response to the last price's burn.
+  const capacity =
+    volume >= 80 ? Math.max(1, Math.floor((30 * awards) / volume)) : 10;
+  const fee = Math.min(capacity, [volume >= 20 ? 1 : 0, 1, 3, 5, 10][level]);
+  const target = volume >= 20 ? Math.max(0.8 * fee * volume, burned) : burned;
+  const boost = [1, 1, 1.5, 2, 3][level];
+  const factor =
+    awards < 4
+      ? boost
+      : Math.max(
+          0.05,
+          Math.min(
+            3,
+            ((target + 10 * boost) / (10.5 * (awards + 1))) *
+              Math.pow((target + 100) / (minted + 100), 0.55),
+          ),
+        );
+  return { fee, factor };
+}
+export async function sample(db, now, pressure) {
+  const old = await db.prepare("select * from market where id=1").first();
+  if (old && old.sampled > now - 60) return old;
+  const snapshot = await db
+    .prepare(
+      `select
+ (select count(*) from prompts where closed=0 and expires>? and not exists(select 1 from responses where p=prompts.id)) waiting,
+ (select coalesce(sum(cap),0) from users where mode='answer' and active=1 and seen>?) slots,
+ (select count(*) from prompts where created>?) volume,
+ count(*) filter(where kind='mine') awards,
+ coalesce(sum(amount) filter(where kind='mine'),0)/1e6 minted,
+ coalesce(sum(amount) filter(where kind='utility'),0)/1e6 burned
+ from movements where kind in ('mine','utility') and at>?`,
+    )
+    .bind(now, now - 45, now - 86400, now - 86400)
+    .first();
+  const { fee, factor } = pricing(snapshot, pressure);
+  await db
+    .prepare(
+      "insert into market values(1,?,?,?) on conflict(id) do update set sampled=excluded.sampled,fee=excluded.fee,factor=excluded.factor where market.sampled<=excluded.sampled-60",
+    )
+    .bind(now, fee, factor)
+    .run();
+  return db.prepare("select * from market where id=1").first();
+}
+export async function meter(db) {
+  const date = new Date();
+  const res = await db
+    .prepare(
+      "insert into request_meter values(?,1) on conflict(month) do update set hits=hits+1 returning hits",
+    )
+    .bind(date.toISOString().slice(0, 7))
+    .all();
+  return budget(res.results[0].hits, res.meta?.size_after ?? 0, date);
+}

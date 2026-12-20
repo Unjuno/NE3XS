@@ -1,3 +1,5 @@
+import { meter } from "../nexus/economy.mjs";
+import { socket } from "../nexus/socket.mjs";
 import contextSource from "../nexus/context.mjs?raw";
 import mediaSource from "../nexus/media.mjs?raw";
 import { api } from "../nexus/api.mjs";
@@ -9,8 +11,26 @@ export default {
     const url = new URL(request.url),
       path = url.pathname;
     const nonce = crypto.randomUUID().replaceAll("-", "");
+    let pressure;
+    try {
+      pressure = await meter(env.DB);
+    } catch {
+      return new Response(JSON.stringify({ error: "UNAVAILABLE" }), {
+        status: 503,
+      });
+    }
+    const runtime = {
+      DB: env.DB,
+      pressure,
+      FF_EMP_MUTATIONS_PAUSED: Reflect.get(env, "FF_EMP_MUTATIONS_PAUSED"),
+      ADMIN_BOOTSTRAP_RECOVERY_TOKEN: Reflect.get(
+        env,
+        "ADMIN_BOOTSTRAP_RECOVERY_TOKEN",
+      ),
+    };
+    if (path === "/api/live") return socket(request, runtime);
     const response = path.startsWith("/api/")
-      ? await api(request, env)
+      ? await api(request, runtime)
       : path === "/"
         ? new Response(html.replaceAll("NONCE", nonce), {
             headers: { "Content-Type": "text/html;charset=utf-8" },
@@ -42,7 +62,12 @@ export default {
       "Permissions-Policy",
       "camera=(), microphone=(), display-capture=()",
     );
-    response.headers.set("Cache-Control", "no-store");
+    response.headers.set(
+      "Cache-Control",
+      ["/style.css", "/context.mjs", "/media.mjs", "/ui.js"].includes(path)
+        ? "private, max-age=300"
+        : "no-store",
+    );
     return response;
   },
 };

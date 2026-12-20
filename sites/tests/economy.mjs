@@ -1,0 +1,210 @@
+import { pricing, budget } from "../nexus/economy.mjs";
+import { reward } from "../nexus/api.mjs";
+import assert from "node:assert/strict";
+for (const [hits, level] of [
+  [0, 0],
+  [280000, 1],
+  [370000, 2],
+  [430000, 3],
+])
+  assert.equal(budget(hits, 0, new Date("2027-01-31")), level);
+assert.equal(budget(0, 2 ** 29), 3);
+for (const [volume, waiting, slots, rate] of [
+  [40, 0, 100, 0.25],
+  [200, 5, 50, 0.3],
+  [1000, 80, 10, 0.3],
+  [2000, 450, 5, 0.1],
+  [500, 20, 20, 0.9],
+]) {
+  let minted = 0,
+    burned = 0,
+    allM = 0,
+    allB = 0,
+    fees = new Set(),
+    flips = 0,
+    prev;
+  const daily = [];
+  for (let h = 0; h < 365 * 24; h++) {
+    const { fee, factor } = pricing({
+      waiting,
+      slots,
+      volume,
+      minted,
+      burned,
+      awards: volume * rate,
+    });
+    assert(fee >= 0 && fee <= 10 && factor > 0 && factor <= 3);
+    const earned = reward(120, 5, factor) / 1e6;
+    assert(earned <= 50);
+    const m = (volume / 24) * rate * earned,
+      b = (volume / 24) * fee * 0.8;
+    if (h >= 24) {
+      const [a, c] = daily[h % 24];
+      minted -= a;
+      burned -= c;
+    }
+    daily[h % 24] = [m, b];
+    minted += m;
+    burned += b;
+    allM += m;
+    allB += b;
+    if (prev !== undefined && prev !== fee) flips++;
+    prev = fee;
+    fees.add(fee);
+  }
+  assert(flips <= 2);
+  assert(Math.abs(allM - allB) / allB < 0.2);
+  console.log({
+    volume,
+    waiting,
+    rate,
+    fees: [...fees],
+    flips,
+    issued: Math.round(allM),
+    burned: Math.round(allB),
+    net: Math.round(allM - allB),
+  });
+}
+import { database } from "./db.mjs";
+import { createHash, randomUUID as id } from "node:crypto";
+import { api } from "../nexus/api.mjs";
+const DB = database(),
+  q = (s) => DB.raw.prepare(s),
+  M = 1e6,
+  now = Math.floor(Date.now() / 1000);
+const persons = [];
+for (let i = 0; i < 4; i++) {
+  const u = id(),
+    token = id();
+  persons.push({ u, token });
+  q("insert into users(id,created,age,mode,seen) values(?,?,1,?,?)").run(
+    u,
+    i === 3 ? now : now - 200000,
+    i === 1 ? "answer" : "ask",
+    0,
+  );
+  q("insert into sessions values(?,?,?)").run(
+    createHash("sha256").update(token).digest("hex"),
+    u,
+    now + 600,
+  );
+  q(
+    "insert into movements values(?,'mint',?,10000000,'grant',null,null,?,null)",
+  ).run(id(), u, now);
+}
+const [a, b, c, d] = persons;
+async function call(
+  who,
+  path,
+  body,
+  key = id(),
+  origin = "https://example.org",
+) {
+  let r = await api(
+    new Request("https://example.org/api/" + path, {
+      headers: {
+        cookie: "__Host-ne3xs=" + who.token,
+        "X-NE3XS-Client": "1",
+        "content-type": "application/json",
+        Origin: origin,
+        "Idempotency-Key": key,
+      },
+      method: body ? "POST" : "GET",
+      body: JSON.stringify(body),
+    }),
+    { DB },
+  );
+  let v = await r.json();
+  if (r.status === 503) throw Error(path + " " + JSON.stringify(v));
+  return { ...v, status: r.status };
+}
+const sync = (w) => call(w, "sync/events");
+assert.equal((await sync(a)).transferUnlocked, true);
+assert.equal((await sync(d)).transferUnlocked, false);
+assert.equal((await call(a, "avatar", { icon: 2 })).status, 404);
+assert.ok(!("icon" in (await sync(a))));
+const p = {
+  body: "Example",
+  lang: "ja",
+  context: [],
+  tag: "",
+  n: 3,
+  kind: "adaptive",
+  priority: 0,
+  bounty: 0,
+  days: 1,
+};
+q("update market set fee=3,sampled=unixepoch()").run();
+assert.equal((await call(a, "prompt", p)).error, "PRICE_CHANGED");
+const k = id(),
+  paid = { ...p, fee: 3 };
+const first = await call(a, "prompt", paid, k);
+assert.equal(first.status, 200);
+assert.deepEqual(await call(a, "prompt", paid, k), first);
+assert.equal((await sync(a)).balance, 7 * M);
+await sync(b);
+assert.equal(
+  (
+    await call(b, "reply", {
+      p: first.id,
+      body: "An answer in the correct conversation",
+      ask: 0,
+    })
+  ).status,
+  200,
+);
+const r = (await sync(a)).replies[0].id;
+const point = "04" + "12".repeat(64),
+  invite = { r, point, mime: "image/png", bytes: 100 };
+assert.equal((await call(a, "rtc/invite", invite)).error, "PRICE_CHANGED");
+const media = await call(a, "rtc/invite", { ...invite, fee: 1 });
+assert.equal(media.status, 200);
+assert((await sync(b)).incoming);
+assert.equal((await call(b, "rtc/join", { id: media.id, point })).status, 200);
+assert.equal((await sync(a)).balance, 7 * M);
+const ack = await Promise.all(
+  [1, 2].map(() => call(b, "rtc/ack", { id: media.id })),
+);
+assert.deepEqual(ack.map((x) => x.status).sort(), [200, 404]);
+assert.equal((await sync(a)).balance, 6 * M);
+assert.equal(
+  (await call(a, "prompt", { ...p, follow: r, parent: first.id, fee: 2 }))
+    .status,
+  200,
+);
+assert.equal((await sync(a)).balance, 4 * M);
+assert.equal(q("select sum(delta_micro_emp) n from ledger_entries").get().n, 0);
+console.log(
+  "PASS fee confirmation, idempotency, follow-up, verified media race, conservation",
+);
+// Budget guard as observed through the public worker, simulated UTC reset.
+import worker from "../dist/worker.mjs";
+const month = new Date().toISOString().slice(0, 7);
+q("insert or replace into request_meter values(?,430000)").run(month);
+async function metered(payload) {
+  const headers = {
+    cookie: "__Host-ne3xs=" + a.token,
+    Origin: "https://example.org",
+    "Content-Type": "application/json",
+    "X-NE3XS-Client": "1",
+    "Idempotency-Key": id(),
+  };
+  const response = await worker.fetch(
+    new Request(
+      "https://example.org/api/" + (payload ? "prompt" : "sync/events"),
+      {
+        headers,
+        method: payload ? "POST" : "GET",
+        body: JSON.stringify(payload),
+      },
+    ),
+    { DB },
+  );
+  return response.json();
+}
+assert.equal((await metered()).pressure, 3);
+assert.equal((await metered(paid)).error, "BUDGET_PAUSE");
+assert.equal((await sync(a)).balance, 4 * M);
+q("update request_meter set month='2020-01' where month=?").run(month);
+assert.equal((await metered()).pressure, 0);
+console.log("PASS UTC budget guard, no debit, automatic re-open");
