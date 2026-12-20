@@ -317,7 +317,39 @@ function restoreFrame(frame) {
   wireVersion = frame.v;
   return { ...wire };
 }
+// A superseded read can advance the decoder before its result reaches the UI.
+// Only suppress a tick if this exact decoded snapshot is on screen. Sharing
+// the prompts array says nothing about new replies, ratings or wallet changes.
+const framesInUse = new WeakMap();
+function decodeSnapshot(frame, current) {
+  if (typeof frame === "number" && wire && framesInUse.get(current) === wire)
+    return { unchanged: true, serverTime: frame };
+  const next = restoreFrame(frame);
+  if (wire) framesInUse.set(next, wire);
+  return next;
+}
+// The first request carries the prompt ID. A repeat refers only to that
+// socket's last wait target. Reconnects must send the full path again.
+function packRead(path, socket) {
+  const [id, flag] = path.slice("sync/events?cursor=".length).split("&");
+  const last = socket.waitingFor;
+  socket.waitingFor = flag?.startsWith("wait=") ? flag : null;
+  if (!flag) return Number(id);
+  if (flag === "work=1") return "a" + id;
+  return last === flag ? "w" + id : path;
+}
 let postLogin = false;
+// A slow upgrade can straddle the entire first exchange. For one short
+// window per connection, reuse the existing loop at the foreground cadence.
+// Never create a second timer or send a parallel HTTP read.
+function bridgeOpening(socket, now, foregroundWait, limited) {
+  if (!foregroundWait || limited || socket?.readyState !== 0) return false;
+  socket.bridgeUntil ??= now + 10000;
+  socket.bridgeTicks ??= 0;
+  if (now >= socket.bridgeUntil || socket.bridgeTicks >= 8) return false;
+  socket.bridgeTicks++;
+  return true;
+}
 let streamSocket,
   retryLive = 0,
   seq = 0;
@@ -358,14 +390,7 @@ function liveRead(path, body, token) {
           const done = pendingReads.get(key);
           if (!done) return;
           const v =
-            status === 200 && done.sync
-              ? typeof body === "number" &&
-                wire &&
-                wire.local === data?.local &&
-                wire.prompts === data.prompts
-                ? { unchanged: true, serverTime: body }
-                : restoreFrame(body)
-              : body;
+            status === 200 && done.sync ? decodeSnapshot(body, data) : body;
           done({ ok: status === 200, json: async () => v });
         } catch {
           stopLive();
@@ -424,11 +449,7 @@ function liveRead(path, body, token) {
           body
             ? [key, path, body, token, 1]
             : syncPath
-              ? [
-                  key,
-                  path.includes("&") ? path : Number(path.split("=")[1]),
-                  wireVersion,
-                ]
+              ? [key, packRead(path, streamSocket), wireVersion]
               : [key, path],
         ),
       );
@@ -450,12 +471,21 @@ async function api(path, payload, requestKey) {
     headers["Idempotency-Key"] = requestKey || crypto.randomUUID();
     init.method = "POST";
     init.body = JSON.stringify(payload);
+    if (["prompt", "reply"].includes(path) && AbortSignal.timeout)
+      init.signal = AbortSignal.timeout(20000);
   }
   if (["finish", "logout"].includes(path)) {
     stopLive();
     revision = "";
   }
-  if (path.startsWith("sync/")) headers["X-NE3XS-UI"] = "simple";
+  if (path.startsWith("sync/") || path === "finish")
+    headers["X-NE3XS-UI"] = "simple";
+  if (
+    path.startsWith("sync/") &&
+    path.includes("&wait=") &&
+    firstOffer === active
+  )
+    headers["X-NE3XS-Offer"] = "1";
   if (path.startsWith("sync/")) headers["X-NE3XS-Revision"] = revision || "-";
   let res =
       (payload &&
@@ -592,11 +622,11 @@ async function auth(kind) {
         ),
       );
     }
-    location.replace("/#deleted");
+    history.replaceState(null, "", "/#deleted");
     location.reload();
     return;
   }
-  await sync(true);
+  await sync(true, finished.starter);
   if (kind !== "add" && draft.value.trim() && mode === "ask")
     dialog.addEventListener("close", () => draft.focus(), { once: true });
 }
@@ -607,7 +637,20 @@ dialog.addEventListener("close", () => {
 });
 async function completeAuth(kind) {
   const pending = intent;
-  await auth(kind);
+  const button = $("#apply"),
+    original = button.textContent;
+  if (kind === "signup") {
+    button.textContent = t("パスキーを確認中…", "Verifying passkey…");
+    button.setAttribute("aria-busy", "true");
+  }
+  try {
+    await auth(kind);
+  } finally {
+    if (kind === "signup") {
+      button.removeAttribute("aria-busy");
+      if ($("#age")) button.textContent = original;
+    }
+  }
   if (!pending || intent !== pending || !dialog.open || !data) return;
   intent = null;
   if (mode !== pending.mode) {
@@ -806,7 +849,8 @@ let clockOffset = 0;
 const serverSeconds = () => (Date.now() + clockOffset) / 1000;
 let syncGeneration = 0,
   syncing = false;
-async function sync(force = false) {
+let firstOffer = "";
+async function sync(force = false, starter) {
   if (!force && (!data || document.hidden || busy || syncing)) return;
   const generation = ++syncGeneration;
   syncing = true;
@@ -822,19 +866,23 @@ async function sync(force = false) {
       !data.prompts.some(
         (p) => p.id === active && (p.closed || p.expires <= serverSeconds()),
       );
-    let v = await api(
-      "sync/events?cursor=" +
-        cursor +
-        (offer
-          ? "&wait=" + active
-          : mode === "answer" &&
-              active &&
-              !document.hidden &&
-              performance.now() - lastWork < 30000
-            ? "&work=1"
-            : ""),
-    );
+    const offered = offer && active;
+    let v =
+      starter ||
+      (await api(
+        "sync/events?cursor=" +
+          cursor +
+          (offer
+            ? "&wait=" + active
+            : mode === "answer" &&
+                active &&
+                !document.hidden &&
+                performance.now() - lastWork < 30000
+              ? "&work=1"
+              : ""),
+      ));
     if (generation !== syncGeneration) return;
+    if (offered && offered === firstOffer) firstOffer = "";
     if (offline) force = true;
     offline = false;
     // Clock updates must not trigger a redraw while the user is reading.
@@ -862,7 +910,7 @@ async function sync(force = false) {
       } catch {}
       // Only clear this account's retired device-local profile thumbnail.
       localStorage.removeItem("portrait:" + scope);
-      await cache(false, generation).catch(() => {});
+      if (!starter) await cache(false, generation).catch(() => {});
       if (generation !== syncGeneration) return;
     }
     cursor = v.events.at(-1)?.id || cursor;
@@ -910,9 +958,12 @@ async function sync(force = false) {
           ),
         );
     }
-    let changed =
-      JSON.stringify({ ...v, events: [] }) !==
-      JSON.stringify({ ...data, events: [] });
+    // An unchanged HTTP revision or socket tick has already returned above.
+    const changed =
+      force ||
+      v.prompts !== data?.prompts ||
+      v.replies !== data?.replies ||
+      Object.keys(v).some((k) => k !== "events" && v[k] !== data?.[k]);
     const arrived = new Set();
     if (
       data &&
@@ -951,8 +1002,13 @@ async function sync(force = false) {
     if (!changed && !force) return;
     if (active && !promptBy(active)) reset();
     let dirty = false;
+    const byPrompt = new Map();
+    for (const r of v.replies) {
+      if (!byPrompt.has(r.p)) byPrompt.set(r.p, []);
+      byPrompt.get(r.p).push(r);
+    }
     for (let p of v.prompts.filter((p) => p.mine).reverse()) {
-      let item = { ...p, replies: v.replies.filter((r) => r.p === p.id) };
+      let item = { ...p, replies: byPrompt.get(p.id) || [] };
       const i = archive.findIndex((x) => x.id === p.id);
       if (i >= 0 && JSON.stringify(archive[i]) === JSON.stringify(item))
         continue;
@@ -1169,6 +1225,10 @@ function invitation(q, side = false, paused = false) {
 }
 function backToQuestion(keep) {
   const id = sideRoot;
+  const unread =
+    data?.replies.filter(
+      (r) => r.p === id && !r.mine && !readReplies.has(r.id),
+    ) || [];
   if (keep) pausedReply = { root: id, id: active, text: draft.value, ask };
   else pausedReply = null;
   sideRoot = "";
@@ -1176,6 +1236,10 @@ function backToQuestion(keep) {
   active = id;
   mode = "ask";
   render();
+  if (unread.length)
+    for (const n of all("#feed .replyText")) {
+      if (unread.some((r) => r.id === n.dataset.reply)) revealText(n);
+    }
   $("#scroll").scrollTop = 0;
 }
 
@@ -1220,6 +1284,11 @@ function render() {
         a.created - b.created,
     );
   document.documentElement.lang = en ? "en" : "ja";
+  const title = t(
+    "NE3XS · 誰かに、聞いてみよう。",
+    "NE3XS · What’s on your mind?",
+  );
+  if (document.title !== title) document.title = title;
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
   $("nav").innerHTML = Object.entries(modes())
 
@@ -1395,14 +1464,19 @@ function render() {
           .join("") +
         "</select></div>";
     if (!rs.length && !a && !closed) {
-      const waiting = p.delivered
-        ? t(
-            "回答者に配信しました。返信待ちです",
-            "Sent to a respondent. Waiting for a reply",
-          )
-        : p.kind === "follow"
-          ? t("今は返信を受け付けていません", "Not accepting replies right now")
-          : t("回答できる人を探しています", "Looking for someone to answer");
+      const waiting = p.accepted
+        ? t("送信しました。配信状況を確認中です", "Sent. Checking delivery")
+        : p.delivered
+          ? t(
+              "回答者に配信しました。返信待ちです",
+              "Sent to a respondent. Waiting for a reply",
+            )
+          : p.kind === "follow"
+            ? t(
+                "今は返信を受け付けていません",
+                "Not accepting replies right now",
+              )
+            : t("回答できる人を探しています", "Looking for someone to answer");
       out +=
         '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
         waiting +
@@ -1533,7 +1607,22 @@ function render() {
   }
   $("#feed").classList.toggle("inbox", a && !p);
 
+  // Keep in-flight text reveals running across unrelated inbox / wallet updates.
+  const revealing = new Map(
+    all("#feed .replyText")
+      .filter((n) => n.querySelector(".typingText"))
+      .map((n) => [n.dataset.reply, n]),
+  );
   $("#feed").innerHTML = out;
+  if (revealing.size)
+    for (const n of all("#feed .replyText")) {
+      const prev = revealing.get(n.dataset.reply);
+      if (
+        prev &&
+        prev.querySelector(".accessibleText")?.textContent === n.textContent
+      )
+        n.replaceWith(prev);
+    }
 
   price();
   updateSend();
@@ -1547,6 +1636,7 @@ function safety(id) {
 const save = () => t("保存", "Save"),
   confirmText = () => t("確定", "Confirm");
 function reset() {
+  retryDraft = null;
   active = "";
   selected = [];
   ask = 0;
@@ -2165,6 +2255,12 @@ async function action(a, id, q) {
   }
   if (!data)
     return signin(a === "mode" && id === "answer" ? { mode: "answer" } : null);
+  if (a === "mode" && id === "ask" && mode === "ask" && data.mode === "ask") {
+    reset();
+    render();
+    draft.focus({ preventScroll: true });
+    return;
+  }
   if (a === "mode") {
     await api("mode", {
       mode: id,
@@ -2777,6 +2873,29 @@ draft.onkeydown = (ev) => {
     $("#composer").requestSubmit();
   }
 };
+// A dropped receipt does not make a retry a second purchase or message.
+let retryDraft = null;
+async function submitDraft(path, payload) {
+  const signature = JSON.stringify([scope, path, payload]);
+  if (retryDraft?.signature !== signature)
+    retryDraft = { signature, key: crypto.randomUUID() };
+  const attempt = retryDraft;
+  let receipt;
+  try {
+    receipt = await api(path, payload, attempt.key);
+  } catch (err) {
+    if (!err.code)
+      throw Error(
+        t(
+          "送信を確認できません。もう一度送信してください。",
+          "Delivery unconfirmed. Try sending again.",
+        ),
+      );
+    throw err;
+  }
+  if (attempt === retryDraft) retryDraft = null;
+  return receipt;
+}
 $("#composer").onsubmit = async (ev) => {
   ev.preventDefault();
   if (!data) return signin({ mode: "ask", body: draft.value });
@@ -2788,18 +2907,46 @@ $("#composer").onsubmit = async (ev) => {
     busy = true;
     $("#send").disabled = true;
     draft.readOnly = true;
-    $("#composer").setAttribute("aria-busy","true");
-    $("#price").setAttribute("role","status");
-    $("#price").textContent=t("送信中…","Sending…");
+    $("#composer").setAttribute("aria-busy", "true");
+    $("#price").setAttribute("role", "status");
+    $("#price").textContent = t("送信中…", "Sending…");
     try {
       if (mode === "answer") {
-        await api("reply", { p: active, body, ask });
+        const result = await submitDraft("reply", { p: active, body, ask });
+        // Only reflect a committed reply, never invent a successful delivery.
+        if (
+          result.id &&
+          data &&
+          !data.replies.some((r) => r.id === result.id)
+        ) {
+          data = {
+            ...data,
+            prompts: data.prompts.map((p) =>
+              p.id === active && p.kind === "adaptive"
+                ? { ...p, covered: 1 }
+                : p,
+            ),
+            replies: [
+              {
+                id: result.id,
+                p: active,
+                body,
+                ask,
+                mine: 1,
+                at: result.at,
+                rating: null,
+                alias: "",
+              },
+              ...data.replies,
+            ],
+          };
+        }
         ask = 0;
         try {
           localStorage.setItem("rewardHint:" + scope, "1");
         } catch {}
       } else {
-        let result = await api("prompt", {
+        let result = await submitDraft("prompt", {
           ...cfg,
           fee: approvedFee,
           body,
@@ -2811,6 +2958,32 @@ $("#composer").onsubmit = async (ev) => {
           ...(active && selected.length ? { parent: active } : {}),
         });
         active = result.id;
+        firstOffer = active;
+        if (
+          data &&
+          result.expires &&
+          !cost &&
+          !selected.length &&
+          !data.prompts.some((x) => x.id === active)
+        ) {
+          data = {
+            ...data,
+            prompts: [
+              {
+                ...cfg,
+                body,
+                id: active,
+                expires: result.expires,
+                created: result.created,
+                mine: 1,
+                closed: 0,
+                context: "[]",
+                accepted: true,
+              },
+              ...data.prompts,
+            ],
+          };
+        }
         selected = [];
         cfg.bounty = 0;
       }
@@ -2820,12 +2993,14 @@ $("#composer").onsubmit = async (ev) => {
         backToQuestion(false);
         notice(t("回答を送りました", "Reply sent"));
       }
-      await sync(true);
-      if (returning) {
-        $("#scroll").scrollTop = 0;
-        return;
-      }
-      $("#scroll").scrollTop = $("#scroll").scrollHeight;
+      if (!returning && data && data.prompts.some((x) => x.id === active))
+        render();
+      const visible = !!data?.prompts.some((x) => x.id === active);
+      const refresh = sync(true);
+      // Confirmation owns the form only until the server accepts. A slower
+      // follow-up refresh may not steal focus, clear the next draft or scroll.
+      if (!visible) await refresh;
+      $("#scroll").scrollTop = returning ? 0 : $("#scroll").scrollHeight;
     } finally {
       busy = false;
       draft.readOnly = false;
@@ -3528,7 +3703,10 @@ window.addEventListener("pagehide", resetPeer);
 
 paint();
 render();
-sync(true).finally(() => {
+(document.body.hasAttribute("data-guest")
+  ? Promise.resolve()
+  : sync(true)
+).finally(() => {
   deepLink();
   if (location.hash === "#deleted")
     notice(t("アカウントを削除しました", "Account deleted"));
@@ -3559,8 +3737,7 @@ async function loop() {
     new Date().toISOString().slice(0, 7) !== blockedMonth
   )
     await sync();
-  // Budget the round trip inside the interval. Only accelerate a live thread
-  // during the first 90 seconds after answering. Never overlap polls.
+  // Budget round trips inside each interval, including the opening window.
   const recentAnswer =
     mode === "answer" &&
     active &&
@@ -3581,15 +3758,38 @@ async function loop() {
     recentAnswer ||
     (mode === "answer" && !active) ||
     (mode === "ask" && active && !data?.replies.some((r) => r.p === active));
+  const opening = bridgeOpening(
+    streamSocket,
+    performance.now(),
+    (pendingQuestion || !!sideRoot) && !document.hidden,
+    !data || offline || transfer || data?.pressure,
+  );
   const urgent =
-    waiting && mode === "ask" && streamSocket?.readyState === 1 && !transfer;
+    opening ||
+    (waiting && streamSocket?.readyState === 1 && !transfer && !data?.pressure);
+  const justAnswered =
+    mode === "ask" &&
+    active &&
+    data?.replies.some(
+      (r) => !r.mine && r.p === active && r.at >= serverSeconds() - 90,
+    );
   const interval =
     waiting && !document.hidden && data
       ? Math.max(
           urgent ? 300 : 750,
-          (urgent ? 1600 : 2200) - (performance.now() - started),
+          (urgent
+            ? 1000
+            : mode === "ask" && streamSocket?.readyState === 1 && !transfer
+              ? 1600
+              : 2200) -
+            (performance.now() - started),
         )
-      : 5000;
+      : justAnswered &&
+          streamSocket?.readyState === 1 &&
+          !transfer &&
+          !data?.pressure
+        ? Math.max(300, 1350 - (performance.now() - started))
+        : 5000;
   const slow =
     waiting || streamSocket?.readyState === 1
       ? 0
@@ -3602,7 +3802,9 @@ async function loop() {
   if (!quiet) quietSince = 0;
   else if (!quietSince) quietSince = Date.now();
   const delay = offline
-    ? 30000
+    ? navigator.onLine && data && waiting
+      ? 3000
+      : 30000
     : quiet
       ? Date.now() - quietSince >= 60000
         ? 120000
@@ -3610,9 +3812,13 @@ async function loop() {
       : Math.max(slow, interval);
   const original = active,
     originalMode = mode,
+    awaitingOpen = waiting && streamSocket?.readyState === 0,
     since = Date.now();
   function tick() {
     if (
+      (awaitingOpen &&
+        streamSocket?.readyState === 1 &&
+        Date.now() - since >= 800) ||
       (quiet && !quietSince && Date.now() - since >= 30000) ||
       active !== original ||
       mode !== originalMode ||
@@ -3626,7 +3832,10 @@ async function loop() {
   }
   setTimeout(tick, Math.min(delay, 1000));
 }
-setTimeout(loop, 2200);
+setTimeout(loop, 1500);
+window.addEventListener("online", () => {
+  if (!document.hidden && !busy && !syncing && (data || offline)) sync(true);
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && data && !busy && !syncing) sync(true);
 });

@@ -127,14 +127,16 @@ export async function sample(db, now, pressure) {
     )
     .first();
 }
-export async function meter(db) {
-  const date = new Date();
-  const res = await db
+export function meterStatement(db, date) {
+  return db
     .prepare(
       "insert into request_meter values(?,1) on conflict(month) do update set hits=hits+1 returning hits",
     )
-    .bind(date.toISOString().slice(0, 7))
-    .all();
+    .bind(date.toISOString().slice(0, 7));
+}
+export async function meter(db) {
+  const date = new Date();
+  const res = await meterStatement(db, date).all();
   return budget(res.results[0].hits, res.meta?.size_after ?? 0, date);
 }
 

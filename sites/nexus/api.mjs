@@ -1,4 +1,4 @@
-import { sample } from "./economy.mjs";
+import { sample, budget, meterStatement, meter } from "./economy.mjs";
 import { windowFor, planContext, levels } from "./context.mjs";
 import { media } from "./media.mjs";
 import {
@@ -227,8 +227,9 @@ export function score(c, tag) {
   );
 }
 export async function api(req, env) {
+  const usage = env.meterInBatch ? { date: new Date(), counted: false } : null;
   try {
-    return await handle(req, env);
+    return await handle(req, env, usage);
   } catch (e) {
     let msg = String(e.cause || e);
     if (e.status) return json({ error: e.message }, e.status);
@@ -248,9 +249,16 @@ export async function api(req, env) {
       category || (msg.includes("D1") ? "database" : "request"),
     );
     return json({ error: "UNAVAILABLE" }, 503);
+  } finally {
+    // Requests rejected before the preflight (bad origin, invalid body,
+    // missing cookie) also consume a request. No retries after a committed batch.
+    if (usage && !usage.counted)
+      await meter(env.DB).catch(() =>
+        console.warn("Request meter unavailable"),
+      );
   }
 }
-async function handle(req, env) {
+async function handle(req, env, usage) {
   const url = new URL(req.url),
     path = url.pathname.slice(5),
     now = Math.floor(Date.now() / 1000),
@@ -312,22 +320,114 @@ async function handle(req, env) {
       .get("cookie")
       ?.match(/(?:^|; *)__Host-ne3xs=([a-f0-9-]+)/)?.[1] || "",
   );
-  let me = await one(
-      "SELECT users.* FROM users JOIN sessions ON sessions.u=users.id WHERE sessions.id=? AND expires>? AND active=1",
-      sid,
-      now,
-    ),
-    u = me?.id;
   const auth = post && ["options", "finish"].includes(path);
-  if (!u && !auth) fail("LOGIN", 401);
-  if (path === "live/check" && !post) return json({ ok: true });
-  const pressure = env.pressure ?? 0;
+  let pressure = env.pressure ?? 0;
+  const preflight = async (checks) => {
+    if (!usage) return db.batch(checks);
+    const [entry, ...rows] = await db.batch([
+      meterStatement(db, usage.date),
+      ...checks,
+    ]);
+    usage.counted = true;
+    pressure = budget(
+      entry.results[0].hits,
+      entry.meta?.size_after ?? 0,
+      usage.date,
+    );
+    return rows;
+  };
+  const syncRequest = !post && path === "sync/events";
+  const account =
+    " from sessions s join users a on a.id=s.u where s.id=? and s.expires>? and a.active=1";
+  const minute = Math.floor(now / 60);
+  const command =
+    post && !auth && !path.startsWith("rtc/") && path !== "logout";
+  const requestId = req.headers.get("Idempotency-Key");
+  let me, secret, net, previous, preflightSize, replyParent;
+  if (path === "live/check" && !post) {
+    if (!(await one("select 1" + account, sid, now))) fail("LOGIN", 401);
+    return json({ ok: true });
+  }
+  if (auth) {
+    const initial = await preflight([
+      sql("select v from secrets where k='alias'"),
+      sql("select a.id" + account, sid, now),
+    ]);
+    secret = initial[0].results[0]?.v;
+    me = initial[1].results[0];
+  } else {
+    if (!req.headers.get("cookie")?.includes("__Host-ne3xs="))
+      fail("LOGIN", 401);
+    // One trip to D1. A stale connection pays the same auth and quota checks
+    // as HTTP. None of the internal columns are serialized into a snapshot.
+    const signal = path.startsWith("rtc/") && post;
+    const marketFields =
+      syncRequest || path === "prompt"
+        ? `,
+      (select sampled from market where id=1) sampled,
+      (select fee from market where id=1) fee,
+      coalesce((select v from config where k='premium'),0) premium`
+        : "";
+    const watched =
+      syncRequest && env.stream
+        ? `,
+      coalesce((select v from config where k='erasure_epoch'),0) erased,
+      exists(select 1 from peer_links where dst=a.id and expires>unixepoch()
+        and phase in ('invite','https_invite')) incoming`
+        : "";
+    const parent =
+      path === "reply"
+        ? `,(select p.u from assignments i join prompts p on p.id=i.p where i.p=? and i.u=a.id and i.skip=0
+        and not exists(select 1 from blocks where (u=p.u and v=i.u) or (v=p.u and u=i.u))) replyOwner`
+        : "";
+    const check = await preflight([
+      sql(
+        "select a.*,(select v from secrets where k='alias') secret" +
+          marketFields +
+          watched +
+          parent +
+          account,
+        ...(parent ? [b.p] : []),
+        sid,
+        now,
+      ),
+      sql(
+        "insert into limits select a.id||?,1,?" +
+          account +
+          " on conflict(k) do update set n=n+1 where n<? returning n",
+        ":" + (signal ? "signal" : post ? "w" : "r") + minute,
+        now + 120,
+        sid,
+        now,
+        signal ? 30 : post ? 60 : 90,
+      ),
+      ...(command
+        ? [
+            sql(
+              "select h,result from idempotency_keys where k=? and u=(select s.u" +
+                account +
+                ")",
+              requestId,
+              sid,
+              now,
+            ),
+          ]
+        : []),
+    ]);
+    me = check[0].results[0];
+    if (!me) fail("LOGIN", 401);
+    if (!check[1].results.length) fail("QUEUE_SATURATED", 429);
+    secret = me.secret;
+    preflightSize = check[1].meta?.size_after;
+    previous = check[2]?.results[0];
+    if (me.replyOwner) replyParent = { id: b.p, u: me.replyOwner };
+  }
+  const u = me?.id;
   if (
     pressure >= 3 &&
     (path === "rtc/invite" || (path === "options" && b.kind === "signup"))
   )
     fail("BUDGET_PAUSE", 429);
-  let secret = (await one("select v from secrets where k='alias'"))?.v;
   if (!secret) {
     await sql(
       "insert or ignore into secrets values('alias',?)",
@@ -335,31 +435,27 @@ async function handle(req, env) {
     ).run();
     secret = (await one("select v from secrets where k='alias'")).v;
   }
-  let addr = ip.process(req.headers.get("CF-Connecting-IP") || "0.0.0.0"),
-    net = auth
-      ? await mac(
-          secret,
-          "net:" +
-            addr
-              .toByteArray()
-              .slice(0, addr.kind() === "ipv4" ? 3 : 6)
-              .join("."),
-        )
-      : null;
-  let limit =
-    (auth ? net : u) +
-    ":" +
-    (path.startsWith("rtc/") && post ? "signal" : post ? "w" : "r") +
-    Math.floor(now / 60);
-  if (
-    !(await one(
-      "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 WHERE n<? RETURNING n",
-      limit,
+  let authLimit;
+  if (auth) {
+    const addr = ip.process(req.headers.get("CF-Connecting-IP") || "0.0.0.0");
+    net = await mac(
+      secret,
+      "net:" +
+        addr
+          .toByteArray()
+          .slice(0, addr.kind() === "ipv4" ? 3 : 6)
+          .join("."),
+    );
+    authLimit = sql(
+      "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 WHERE n<40 RETURNING n",
+      net + ":w" + minute,
       now + 120,
-      auth ? 40 : post ? (path.startsWith("rtc/") ? 30 : 60) : 90,
-    ))
-  )
-    fail("QUEUE_SATURATED", 429);
+    );
+    if (path === "options" && b.kind !== "signup" && !(await authLimit.first()))
+      fail("QUEUE_SATURATED", 429);
+  }
+  const prices = () =>
+    me?.sampled > now - 60 ? me : sample(db, now, pressure);
   const guard = (s, ...a) =>
       sql(
         "INSERT INTO guards VALUES(1,CASE WHEN " + s + " THEN 1 ELSE 0 END)",
@@ -382,7 +478,10 @@ async function handle(req, env) {
   if (auth) {
     let rpID = url.hostname;
     if (path === "options") {
-      if (b.kind === "signup" && !b.age) fail("AGE_GATE_REQUIRED", 403);
+      if (b.kind === "signup" && !b.age) {
+        if (!(await authLimit.first())) fail("QUEUE_SATURATED", 429);
+        fail("AGE_GATE_REQUIRED", 403);
+      }
       if (["add", "erase"].includes(b.kind) && !u) fail("LOGIN", 401);
       let user = b.kind === "signup" ? uuid() : u || "",
         cid = uuid();
@@ -400,26 +499,39 @@ async function handle(req, env) {
               residentKey: "required",
               userVerification: "required",
             },
-            excludeCredentials: await all(
-              "select id from keys where u=?",
-              user,
-            ),
+            excludeCredentials:
+              b.kind === "signup"
+                ? []
+                : await all("select id from keys where u=?", user),
           });
-      await sql(
-        "insert into challenges values(?,?,?,?,1,?)",
+      // A signup creates a challenge only if the preceding rate-limit write
+      // admitted the request in this same atomic batch.
+      const signup = b.kind === "signup";
+      const create = sql(
+        "insert into challenges select ?,?,?,?,1,?" +
+          (signup ? " where changes()=1" : ""),
         cid,
         user,
         b.kind,
         options.challenge,
         now + 240,
-      ).run();
+      );
+      if (signup) {
+        const [limit] = await db.batch([authLimit, create]);
+        if (!limit.results.length) fail("QUEUE_SATURATED", 429);
+      } else await create.run();
       return json({ options, challenge: cid });
     }
-    let c = await one(
-      "DELETE FROM challenges WHERE id=? AND age_confirmed=1 AND expires>? RETURNING *",
-      b.challenge,
-      now,
-    );
+    const [limit, challenge] = await db.batch([
+      authLimit,
+      sql(
+        "DELETE FROM challenges WHERE changes()=1 AND id=? AND age_confirmed=1 AND expires>? RETURNING *",
+        b.challenge,
+        now,
+      ),
+    ]);
+    if (!limit.results.length) fail("QUEUE_SATURATED", 429);
+    const c = challenge.results[0];
     if (!c) fail("EXPIRED", 403);
     let opts = {
       response: b.credential,
@@ -557,6 +669,51 @@ async function handle(req, env) {
         now + 30 * day,
       ),
     );
+    // A new account has no earlier threads. Return its actual grant and key
+    // from the registration transaction, without an extra round trip to sync.
+    if (c.kind === "signup" && req.headers.get("X-NE3XS-UI") === "simple") {
+      const current = pressure ? await sample(db, now, pressure) : null;
+      tx.push(
+        sql("update users set seen=? where id=?", now, user),
+        sql(
+          "select kind,at,amount delta from movements where dst=? and kind='grant'",
+          user,
+        ),
+        sql(
+          "select id,coalesce((select v from config where k='premium'),0) premium from keys where u=?",
+          user,
+        ),
+      );
+      const registered = await db.batch(tx);
+      const history = registered.at(-2).results;
+      return json(
+        {
+          ok: true,
+          starter: {
+            premium: registered.at(-1).results[0].premium,
+            fee: current?.fee ?? 0,
+            incoming: false,
+            pressure,
+            serverTime: Date.now(),
+            local: await mac(secret, "local:" + user),
+            prompts: [],
+            replies: [],
+            events: [],
+            balance: history[0]?.delta ?? 0,
+            reserved: 0,
+            transferUnlocked: false,
+            history,
+            keys: registered.at(-1).results.map((k) => k.id),
+            mode: "ask",
+            lang: b.lang || "ja",
+            tags: "",
+            cap: 3,
+          },
+        },
+        200,
+        cookie(token),
+      );
+    }
     await db.batch(tx);
     return json({ ok: true }, 200, cookie(token));
   }
@@ -734,8 +891,8 @@ async function handle(req, env) {
     "(prompts.u=? or (exists(select 1 from assignments where p=prompts.id and u=? and skip=0) and " +
     blocked +
     "))";
-  const escrow =
-    "coalesce((select sum(delta_micro_emp) from ledger_entries where account='esc:'||prompts.id),0)";
+  const escrow = `(coalesce((select sum(amount) from movements where dst='esc:'||prompts.id),0)
+              -coalesce((select sum(amount) from movements where src='esc:'||prompts.id),0))`;
   const refund = (where, ...args) =>
     sql(
       "insert into movements select lower(hex(randomblob(16))),'esc:'||id,u," +
@@ -763,37 +920,62 @@ async function handle(req, env) {
   const queueTier = (prefix = "") =>
     `case when ${prefix}kind!='adaptive' then 0 when ${prefix}created<=unixepoch()-1800 then -3 when ${prefix}priority>0 or (${prefix}created<=unixepoch()-420 and ${prefix}created>unixepoch()-540) then -2 when ${prefix}created>unixepoch()-120 then -1 else 0 end`;
   const queueOrder = `${queueTier()},created-case priority when 2 then 300 when 1 then 120 else 0 end,id`;
-  async function dispatch(target = null, firstPass = false) {
+  // A four-digit HMAC prefix can collide. Keep the displayed format and
+  // avoid reusing even a skipped person's alias. The UNIQUE pair remains
+  // authoritative if two workers race to deliver the same prompt.
+  const takenAliases =
+    "(select json_group_array(alias) from assignments where p=prompts.id) aliases";
+  function aliasFor(p) {
+    const taken = new Set(p.aliases ? JSON.parse(p.aliases) : []);
+    return async (person, digest) => {
+      const subject = p.id + ":" + person;
+      let signature = digest ?? (await mac(secret, subject));
+      for (let trial = 0; trial < 16; trial++) {
+        const alias = "Human #" + signature.slice(0, 4).toUpperCase();
+        if (!taken.has(alias)) {
+          taken.add(alias);
+          return alias;
+        }
+        signature = await mac(secret, subject + ":" + (trial + 1));
+      }
+      fail("QUEUE_SATURATED", 429);
+    };
+  }
+  // Drive each capacity check from the responder's inbox, never from every
+  // open question. The CROSS JOIN fixes the order for SQLite with cold stats.
+  async function dispatch(target = null, firstPass = false, direct = null) {
     const busy =
-      "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))";
+      "(select count(*) from assignments a cross join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))";
     const available = (seen, owner, lang) =>
-      `active=1 and mode='answer' and seen>=${seen} and id!=${owner} and instr(','||lang||',',','||${lang}||',')>0 and not exists(select 1 from blocks where (u=users.id and v=${owner}) or (v=users.id and u=${owner})) and ${busy}<cap`;
+      `active=1 and mode='answer' and seen>=${seen} and users.id!=${owner} and instr(','||lang||',',','||${lang}||',')>0 and not exists(select 1 from blocks where (u=users.id and v=${owner}) or (v=users.id and u=${owner})) and ${busy}<cap`;
     const eligible = available("?", "?", "?");
     // Filter before LIMIT. Skips release capacity but remain in the exclusion set.
-    const pool = await all(
-      `
+    const pool = direct
+      ? [direct]
+      : await all(
+          `
       with available_users as materialized (
         select id,lang from users where mode='answer' and active=1 and seen>=? and ${busy}<cap
       )
       select id,u,kind,tag,lang,length(body)<=140 brief,(select preferred from follow_routes where child=prompts.id) preferred, case when kind!='adaptive' then n
         when created > ?-15 then 3 when created > ?-45 then 6 else 10 end as wave,
-        (select count(*) from assignments where p=prompts.id and skip=0) as occupied
+        (select count(*) from assignments where p=prompts.id and skip=0) as occupied, ${takenAliases}
       from prompts where ${open} and kind!='follow' ${target ? "and id=?" : ""}
         and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))
         and occupied < wave
         ${
           target
             ? ""
-            : `and exists(select 1 from available_users c where c.id<>prompts.u and instr(','||c.lang||',',','||prompts.lang||',')>0
+            : `and exists(select 1 from available_users) and exists(select 1 from available_users c where c.id<>prompts.u and instr(','||c.lang||',',','||prompts.lang||',')>0
           and ${safeQuote("prompts.id", "c.id")} and not exists(select 1 from assignments where p=prompts.id and u=c.id)
           and not exists(select 1 from blocks where (u=c.id and v=prompts.u) or (v=c.id and u=prompts.u)))`
         }
       order by (occupied=0) desc, ${queueOrder} limit 12`,
-      now - 45,
-      now,
-      now,
-      ...(target ? [target] : []),
-    );
+          now - 45,
+          now,
+          now,
+          ...(target ? [target] : []),
+        );
     for (const p of pool) {
       // Spread first deliveries across the backlog before adding more recipients.
       const queued = pool.some(
@@ -843,16 +1025,77 @@ async function handle(req, env) {
             : affinity(JSON.parse(c.signals), p.tag, p.lang, p.brief)) +
           (slots >= 3 && rookie === c ? 2 : 0);
       let tx = [];
-      for (let c of candidates
-        .sort(
-          (a, b) =>
-            Number(b.id === p.preferred) - Number(a.id === p.preferred) ||
-            b.rank - a.rank,
-        )
-        .slice(0, firstPass && p.kind === "adaptive" ? 4 : slots)) {
-        let alias =
-          "Human #" +
-          (await mac(secret, p.id + ":" + c.id)).slice(0, 4).toUpperCase();
+      const aliasForUser = aliasFor(p);
+      const rankedCandidates = candidates.sort(
+        (a, b) =>
+          Number(b.id === p.preferred) - Number(a.id === p.preferred) ||
+          b.rank - a.rank,
+      );
+      const sorted = rankedCandidates.slice(
+        0,
+        firstPass && p.kind === "adaptive" ? 4 : slots,
+      );
+      if (firstPass && !p.preferred && wave === 1 && sorted.length) {
+        // Contention fallback: one ordered, guarded INSERT, with no capacity
+        // reservation between candidate scoring and commit.
+        const signingKey = await crypto.subtle.importKey(
+          "raw",
+          enc.encode(secret),
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"],
+        );
+        // Most writes succeed in the first four. If those slots have just
+        // filled, exhaust the remaining shortlist without waiting for a pulse.
+        for (const [from, to] of [
+          [0, 4],
+          [4, 16],
+          [16, 64],
+        ]) {
+          if (from >= rankedCandidates.length) break;
+          const ranked = await Promise.all(
+            rankedCandidates
+              .slice(from, to)
+              .map(async (c) => [
+                c.id,
+                await aliasForUser(
+                  c.id,
+                  hex(
+                    await crypto.subtle.sign(
+                      "HMAC",
+                      signingKey,
+                      enc.encode(p.id + ":" + c.id),
+                    ),
+                  ),
+                ),
+              ]),
+          );
+          const assigned = await sql(
+            `insert or ignore into assignments
+          select ?,users.id,json_extract(c.value,'$[1]'),?,0
+          from json_each(?) c cross join users where users.id=json_extract(c.value,'$[0]')
+          and ${eligible}
+          and not exists(select 1 from assignments where p=? and (skip=0 or u=users.id))
+          and exists(select 1 from prompts where id=? and ${open}
+            and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
+          order by c.key limit 1 returning p`,
+            p.id,
+            now,
+            JSON.stringify(ranked),
+            now - 45,
+            p.u,
+            p.lang,
+            p.u,
+            p.u,
+            p.id,
+            p.id,
+          ).first();
+          if (assigned) break;
+        }
+        continue;
+      }
+      for (const c of sorted) {
+        const alias = await aliasForUser(c.id);
         tx.push(
           sql(
             "insert or ignore into assignments select ?,id,?,?,0 from users where id=? and " +
@@ -891,7 +1134,7 @@ async function handle(req, env) {
       and prompts.kind='adaptive' and instr(','||viewer.lang||',',','||prompts.lang||',')>0
       and not exists(select 1 from responses where p=prompts.id)
       and not exists(select 1 from assignments where p=prompts.id and u=viewer.id)
-      and not exists(select 1 from assignments a join prompts z on z.id=a.p
+      and not exists(select 1 from assignments a cross join prompts z on z.id=a.p
          where a.u=viewer.id and a.skip=0 and z.closed=0 and z.expires>unixepoch()
          and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))
       and not exists(select 1 from blocks where (u=viewer.id and v=prompts.u) or (v=viewer.id and u=prompts.u))
@@ -899,7 +1142,7 @@ async function handle(req, env) {
       and (select count(*) from assignments where p=prompts.id and skip=0) <
        case when prompts.created>unixepoch()-15 then 3 when prompts.created>unixepoch()-45 then 6 else 10 end`;
     const candidates = await all(
-      `select prompts.id,prompts.tag,prompts.lang,length(prompts.body)<=140 brief,
+      `select prompts.id,prompts.tag,prompts.lang,length(prompts.body)<=140 brief,${takenAliases},
      exists(select 1 from follow_routes f where f.child=prompts.id and f.preferred=viewer.id) returningHere,
      ${queueTier("prompts.")} tier
      ${source} order by returningHere desc,tier,prompts.created limit 12`,
@@ -934,9 +1177,7 @@ async function handle(req, env) {
       );
     }
     const p = candidates[0],
-      alias =
-        "Human #" +
-        (await mac(secret, p.id + ":" + u)).slice(0, 4).toUpperCase();
+      alias = await aliasFor(p)(u);
     await sql(
       `insert or ignore into assignments select prompts.id,viewer.id,?,?,0 ${source} and prompts.id=?`,
       alias,
@@ -1098,16 +1339,44 @@ async function handle(req, env) {
       me.mode = "ask";
       me.seen = 0;
     }
-    const market = await sample(db, now, pressure);
+    const market = await prices();
     const waitFor = url.searchParams.get("wait");
     const waiting =
       me.mode === "ask" && id.safeParse(waitFor).success && pressure < 3;
     const working = url.searchParams.get("work") === "1";
+    const ack = Number(url.searchParams.get("cursor")) || 0;
+    const heartbeat =
+      me.seen <= now - (me.mode === "answer" || waiting || working ? 5 : 15);
+    // This checkpoint lives only on a single server-side socket. A revision
+    // supplied in request headers can never authorize this shortcut.
+    const checkpoint = env.stream;
+    const stamp =
+      checkpoint &&
+      JSON.stringify([
+        sid,
+        me.stream_rev,
+        me.mode,
+        me.cap,
+        me.tags,
+        me.lang,
+        me.erased,
+        me.incoming,
+        market.fee,
+        market.premium,
+        aged,
+        pressure,
+      ]);
     if (
-      me.seen <=
-      now - (me.mode === "answer" || waiting || working ? 5 : 15)
+      !heartbeat &&
+      checkpoint &&
+      checkpoint.stamp === stamp &&
+      checkpoint.waitFor === waitFor &&
+      checkpoint.cursor === ack &&
+      now < checkpoint.until
     ) {
-      const ack = Number(url.searchParams.get("cursor"));
+      return json({ unchanged: true, serverTime: Date.now() });
+    }
+    if (heartbeat) {
       // Events invalidate full authorized snapshots. Other devices reconstruct from source.
       const writes = [sql("update users set seen=? where id=?", now, u)];
       if (Number.isSafeInteger(ack) && ack > 0)
@@ -1132,17 +1401,21 @@ async function handle(req, env) {
             now,
           ),
         );
-      if (writes.length > 1) await db.batch(writes);
-      else await writes[0].run();
-      if (
-        await one(
+      writes.push(
+        sql(
           "insert into config values('gc',?) on conflict(k) do update set v=excluded.v where v<=? returning v",
           now + 900,
           now,
-        )
-      ) {
-        const usage =
-          (await sql("select 1 as ready").all()).meta?.size_after ?? null;
+        ),
+        sql(
+          `select 1 where exists(select 1 from users where mode='answer' and seen>=? and active=1)
+          and exists(select 1 from prompts where ${open} and kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))`,
+          now - 45,
+        ),
+      );
+      const pulse = await db.batch(writes);
+      if (pulse.at(-2).results.length) {
+        const usage = pulse.at(-2).meta?.size_after ?? preflightSize ?? null;
         await db.batch([
           sql(
             "delete from daily_scratch where d<date(?,'unixepoch','+9 hours')",
@@ -1168,6 +1441,7 @@ async function handle(req, env) {
             "delete from owner_daily where day_jst<date(?,'unixepoch','+9 hours','start of month','-3 months')",
             now,
           ),
+          sql("delete from waiting_first where until_ts<=?", now),
           refund("closed=1 or expires<=?", now),
           sql(
             "delete from dag_paths where child in(select id from prompts where expires<?)",
@@ -1224,14 +1498,17 @@ async function handle(req, env) {
         ]);
       }
       // Preserve global sweeps while avoiding a candidate scan on a drained queue.
-      if (
-        await one(
-          `select 1 from prompts where ${open} and kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)) limit 1`,
-        )
-      )
-        await dispatch();
-      if (waiting) await offerWhileWaiting(waitFor);
+      if (pulse.at(-1).results.length) await dispatch();
     }
+    // A confirmed first post and a switch to another unanswered prompt do not
+    // wait for the next presence tick. Both use the same guarded offer path.
+    if (
+      waiting &&
+      (heartbeat ||
+        (env.stream && env.stream.waitFor !== waitFor) ||
+        (!env.stream && req.headers.get("X-NE3XS-Offer") === "1"))
+    )
+      await offerWhileWaiting(waitFor);
     // One round trip and one authorized read snapshot for all independent rows.
     const [
       prompts,
@@ -1282,9 +1559,14 @@ async function handle(req, env) {
           u,
         ),
         sql(
-          `select available_micro_emp balance,reserved_micro_emp reserved,case when ? then 1 else ${earnedSQL} end unlocked from wallets where user_id=?`,
-          +aged,
+          `select coalesce((select sum(amount) from movements where dst=?),0)
+                  -coalesce((select sum(amount) from movements where src=?),0) balance,
+            coalesce((select sum(${escrow}) from prompts where u=?),0) reserved,
+            case when ? then 1 else ${earnedSQL} end unlocked`,
           u,
+          u,
+          u,
+          +aged,
           u,
         ),
         sql(
@@ -1319,7 +1601,24 @@ async function handle(req, env) {
     const selected = await lookup(
       paths.flatMap(([, refs, v]) => v.map(([i]) => refs[i])),
     );
-    for (const [p, refs, v] of paths) p.context = renderPath(refs, v, selected);
+    for (const [p, refs, v] of paths) {
+      // An erased quote must not prevent unrelated conversations from syncing.
+      // Preserve pairs and realign pin indices after removing missing turns.
+      const pins = JSON.parse(p.pinned || "[]"),
+        kept = [],
+        positions = [];
+      for (const [index, entry] of v.entries()) {
+        const r = selected.get(refs[entry[0]]);
+        if (!r?.q || !r.a) {
+          p.trimmed = 1;
+          continue;
+        }
+        if (pins.includes(index)) positions.push(kept.length);
+        kept.push(entry);
+      }
+      if (kept.length !== v.length) p.pinned = JSON.stringify(positions);
+      p.context = renderPath(refs, kept, selected);
+    }
     const state = {
       premium: market.premium,
       fee: waivers.length ? 0 : market.fee,
@@ -1341,6 +1640,16 @@ async function handle(req, env) {
       tags: me.tags,
       cap: me.cap,
     };
+    if (checkpoint) {
+      // Never reuse a checkpoint across cursor gaps, TTL or a new connection.
+      checkpoint.stamp = events.length < 100 ? stamp : null;
+      checkpoint.waitFor = waitFor;
+      checkpoint.cursor = events.at(-1)?.id || ack;
+      checkpoint.until = Math.min(
+        now + 5,
+        ...prompts.map((p) => (p.expires > now ? p.expires : p.expires + day)),
+      );
+    }
     if (req.headers.has("X-NE3XS-Revision")) {
       const tag = await hash(
         JSON.stringify({ ...state, serverTime: 0, events: [] }),
@@ -1366,9 +1675,12 @@ async function handle(req, env) {
     if (old && old.h !== h) fail("KEY_CONFLICT", 409);
     return old ? json(JSON.parse(old.result)) : null;
   };
-  let cached = await replay();
-  if (cached) return cached;
+  if (previous) {
+    if (previous.h !== h) fail("KEY_CONFLICT", 409);
+    return json(JSON.parse(previous.result));
+  }
   let result = { ok: true },
+    direct = null,
     tx = [];
   if (
     env.FF_EMP_MUTATIONS_PAUSED === "true" &&
@@ -1528,7 +1840,7 @@ async function handle(req, env) {
     let p = (result.id = uuid()),
       cost = target ? upgrade : quote(b);
     if (pressure >= 3) fail("BUDGET_PAUSE", 429);
-    const market = await sample(db, now, pressure);
+    const market = await prices();
     const fee = await userFee(market.fee);
     if (fee !== market.fee) tx.push(guard(introductory, u), clear);
 
@@ -1537,7 +1849,10 @@ async function handle(req, env) {
     if (charge && env.FF_EMP_MUTATIONS_PAUSED === "true")
       fail("EMP_MUTATIONS_PAUSED", 503);
     cost += charge;
-    const size = (await sql("select 1 as ready").all()).meta?.size_after || 0;
+    const size =
+      preflightSize ??
+      (await sql("select 1 as ready").all()).meta?.size_after ??
+      0;
     const fill = size / 10000000000;
     if (fill >= 0.9) fail("QUEUE_SATURATED", 429);
     if (fill >= 0.8 && enc.encode(b.context.join("")).length > 16384)
@@ -1548,16 +1863,23 @@ async function handle(req, env) {
       broadcast: b.n > 15 ? 30 : 15,
       multicast: b.n,
     }[b.kind];
-    if (
-      (
-        await one(
-          "select count(*) n from prompts where " +
-            open +
-            " and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))",
-        )
-      ).n >= 500
-    )
-      fail("QUEUE_SATURATED", 429);
+    // The queue_ceiling trigger guards the actual INSERT, including races.
+    // The immutable fields and initial wave are already known. Authorization,
+    // capacity, closure and early stop are rechecked inside each INSERT.
+    result.created = now;
+    result.expires =
+      now + (fill >= 0.7 && b.days === 1 ? day / 2 : b.days * day);
+    direct = {
+      id: p,
+      u,
+      kind: b.kind,
+      lang: b.lang,
+      tag: b.tag,
+      brief: +([...b.body].length <= 140),
+      preferred: target?.u,
+      occupied: 0,
+      wave: b.kind === "adaptive" ? 3 : n,
+    };
     tx.push(
       sql(
         "insert into prompts values(?,?,?,?,?,?,?,?,?,?,?,0)",
@@ -1571,7 +1893,7 @@ async function handle(req, env) {
         n,
         b.priority,
         now,
-        now + (fill >= 0.7 && b.days === 1 ? day / 2 : b.days * day),
+        result.expires,
       ),
     );
     if (b.parent) {
@@ -1626,14 +1948,17 @@ async function handle(req, env) {
   if (b.p || b.r) {
     let r = b.r ? await one("select * from responses where id=?", b.r) : null;
     if (b.r && (!r || (b.p && r.p !== b.p))) fail("NOT_FOUND", 404);
-    let p = await one(
-      "select * from prompts where id=? and " + access,
-      b.p || r.p,
-      u,
-      u,
-      u,
-      u,
-    );
+    let p =
+      path === "reply"
+        ? replyParent
+        : await one(
+            "select * from prompts where id=? and " + access,
+            b.p || r.p,
+            u,
+            u,
+            u,
+            u,
+          );
     if (!p) fail("NOT_FOUND", 404);
     let owner = p.u === u;
     if (!owner && r && r.u !== u) fail("NOT_FOUND", 404);
@@ -1670,7 +1995,9 @@ async function handle(req, env) {
           sql("update assignments set skip=1 where p=? and u=?", p.id, u),
           sql("update users set seen=0 where id=? and mode='ask'", u),
         );
-      else
+      else {
+        result.id = uuid();
+        result.at = now;
         tx.push(
           sql(
             "insert into responses select ?,?,?,?, ?,null,? from prompts where id=? and " +
@@ -1678,11 +2005,11 @@ async function handle(req, env) {
               " and " +
               access +
               " and (select count(*) from responses where p=? and u=?)<10 and not exists(select 1 from responses where p=? and u=? and at>?)",
-            uuid(),
+            result.id,
             p.id,
             u,
             b.body,
-            now,
+            result.at,
             b.ask,
             p.id,
             u,
@@ -1699,6 +2026,7 @@ async function handle(req, env) {
           clear,
           event(p.u, p.id),
         );
+      }
     } else {
       if (!owner) fail("FORBIDDEN", 403);
       if (path === "close")
@@ -1820,8 +2148,32 @@ async function handle(req, env) {
       now,
     ),
   );
+  // Check the next unserved question after inserting the reply. Bundle the
+  // read into its transaction so the acknowledgement needs no extra trip.
+  let next;
+  if (path === "reply") {
+    tx.push(
+      sql(
+        // Always start with undelivered IDs, even on a database without planner stats.
+        `select id from waiting_first cross join prompts on prompts.id=waiting_first.pending
+        where until_ts>unixepoch() and ${open}
+        and kind='adaptive' and not exists(select 1 from assignments where p=prompts.id and skip=0)
+        and not exists(select 1 from responses where p=prompts.id)
+        and u<>? and instr(','||?||',',','||lang||',')>0
+        and not exists(select 1 from assignments where p=prompts.id and u=?)
+        and ${blocked}
+        order by ${queueOrder} limit 1`,
+        u,
+        me.lang,
+        u,
+        u,
+        u,
+      ),
+    );
+  }
   try {
-    await db.batch(tx);
+    const saved = await db.batch(tx);
+    if (path === "reply") next = saved.at(-1).results[0];
   } catch (e) {
     let saved = await replay();
     if (saved) return saved;
@@ -1836,25 +2188,12 @@ async function handle(req, env) {
   }
   // Already committed. A later sync retries if immediate delivery fails.
   if (path === "prompt")
-    await dispatch(result.id, true).catch(() =>
+    await dispatch(result.id, true, direct).catch(() =>
       console.warn("First delivery deferred"),
     );
   if (path === "reply") {
     // Refill only a vacant first slot, never run the entire routing sweep on a reply.
     try {
-      const next = await one(
-        `select id from prompts where ${open}
-        and kind='adaptive' and u<>? and instr(','||?||',',','||lang||',')>0
-        and not exists(select 1 from assignments where p=prompts.id and (skip=0 or u=?))
-        and not exists(select 1 from responses where p=prompts.id)
-        and ${blocked}
-        order by ${queueOrder} limit 1`,
-        u,
-        me.lang,
-        u,
-        u,
-        u,
-      );
       if (next) await dispatch(next.id, true);
     } catch {
       console.warn("Queue delivery deferred");

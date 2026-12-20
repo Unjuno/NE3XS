@@ -40,6 +40,10 @@ with sync_playwright() as p:
  qa='海に何を持っていく？'
  qb='休日のおすすめの本は？'
  for page,text in [(a,qa),(b,qb)]:
+  page.evaluate("""()=>{
+    const send=window.fetch; window.apiCalls=[];
+    window.fetch=async function(url,opts){window.apiCalls.push(url.split('?')[0]);return send(url,opts)}
+  }""")
   page.fill('#composer textarea',text);page.click('#send')
   assert page.locator('#age').is_visible()
   page.click('#apply');assert page.is_visible('dialog')
@@ -49,6 +53,7 @@ with sync_playwright() as p:
   page.check('#age');page.click('#apply')
   page.locator('.bubble').filter(has_text=text).wait_for()
   assert not page.evaluate("!!window.waitedOnSocket")
+  assert page.evaluate("apiCalls.slice(0,3)")==['/api/options','/api/finish','/api/prompt']
   assert len([q for q in call(page,'sync/events')[1]['prompts'] if q['mine']])==1
   assert call(page,'admin')[0]==404
   for path in ['contact','moderate','resolve','receipt']:
@@ -58,6 +63,30 @@ with sync_playwright() as p:
  print('PASS first send, consent, cancel, policy return, exactly once, no review or support')
  b.click('.solo [data-a=open]');b.fill('#composer textarea','大きめのレジャーシートを持っていきます');b.click('#send')
  a.wait_for_selector('.replyText')
+ # Simulate an ambiguous receipt after commit. Same-mode navigation is local.
+ a.click('#menu');a.click('#new')
+ a.wait_for_selector('textarea:visible')
+ a.evaluate("""()=>{
+   const send=window.fetch;window.keys=[];
+   window.fetch=async function(url,opts){
+     const response=await send(url,opts);
+     if(url==='/api/prompt'){
+       window.keys.push(opts.headers['Idempotency-Key']);
+       if(keys.length===1)throw new TypeError('lost receipt');
+     }
+     return response;
+   };
+ }""")
+ again='配送確認が途中で切れたとき'
+ a.fill('textarea',again);a.click('#send')
+ a.locator('output').filter(has_text='送信を確認').wait_for()
+ assert a.input_value('textarea')==again
+ a.click('#send')
+ a.locator('.bubble').filter(has_text=again).wait_for()
+ assert a.evaluate('keys.length===2 && keys[0]===keys[1]')
+ assert len([q for q in call(a,'sync/events')[1]['prompts'] if q['mine'] and q['body']==again])==1
+ assert '/api/mode' not in a.evaluate("window.apiCalls")
+ print('PASS first send in three requests, local reset and lost-receipt retry exactly once')
  b.click('#account');b.click('[data-a=erase]');b.check('[name=sure]');b.click('#apply');b.wait_for_url('**/#deleted')
  b.wait_for_timeout(500);assert call(b,'sync/events')[0]==401
  print('PASS reciprocal, verified erasure')

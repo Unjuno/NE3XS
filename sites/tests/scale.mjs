@@ -76,6 +76,10 @@ assert.ok(sent.every((r) => r.status === 200));
 const covered = () =>
   q("select count(distinct p) n from assignments where skip=0").get().n;
 const before = covered();
+assert.ok(
+  before >= 495,
+  "At least 99% direct delivery in the balanced 500-question burst",
+);
 for (const user of team) {
   if (covered() === 500) break;
   q("update users set seen=0 where id=?").run(user.u);

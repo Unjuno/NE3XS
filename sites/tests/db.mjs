@@ -16,13 +16,15 @@ export function database() {
   raw.exec(readFileSync("drizzle/0014_owner_daily.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0015_monthly.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0016_support.sql", "utf8"));
+  raw.exec(readFileSync("drizzle/0017_sync_revisions.sql", "utf8"));
+  raw.exec(readFileSync("drizzle/0018_first_delivery.sql", "utf8"));
   return {
     raw,
     prepare(s) {
       let q = raw.prepare(s),
         a = [];
       return {
-        isRead: /^\s*select\b/i.test(s),
+        isRead: /^\s*(select|with)\b|\breturning\b/i.test(s),
         bind(...v) {
           a = v;
           return this;

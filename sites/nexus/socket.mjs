@@ -1,5 +1,5 @@
-// Connection-private fingerprints only. The authorized snapshot is recomputed
-// every time, even on a quiet cursor (expiry, blocks and routing may change).
+// Connection-private fingerprints. Fast validation is only allowed against a
+// matching acknowledged version, with a session and quota check on each tick.
 const encode = new TextEncoder();
 async function fingerprint(value) {
   const buf = await crypto.subtle.digest(
@@ -80,6 +80,17 @@ export function command(origin, headers, path, payload, token, client) {
     body: payload,
   });
 }
+export function expandRead(route, waitFor) {
+  if (Number.isSafeInteger(route) && route >= 0)
+    return "sync/events?cursor=" + route;
+  if (typeof route !== "string" || !/^[aw]\d{1,18}$/.test(route)) return route;
+  if (route[0] === "w" && !waitFor) return null;
+  return (
+    "sync/events?cursor=" +
+    route.slice(1) +
+    (route[0] === "w" ? "&wait=" + waitFor : "&work=1")
+  );
+}
 export async function socket(req, env) {
   const url = new URL(req.url);
   if (
@@ -112,8 +123,13 @@ export async function socket(req, env) {
     );
     checked = date.getTime();
   }
-  const read = (path) =>
-    api(new Request(url.origin + "/api/" + path, { headers }), env);
+  const read = (path, stream) =>
+    api(
+      new Request(url.origin + "/api/" + path, { headers }),
+      stream ? { ...env, stream } : env,
+    );
+  let stream = {},
+    sentVersion = 0;
   if (!(await read("live/check")).ok)
     return new Response(null, { status: 401 });
   const [client, server] = Object.values(new WebSocketPair());
@@ -134,10 +150,7 @@ export async function socket(req, env) {
       )
         return server.close(1000, "renew");
       const [key, route, base, token, clientFlag] = JSON.parse(data);
-      const path =
-        Number.isSafeInteger(route) && route >= 0
-          ? "sync/events?cursor=" + route
-          : route;
+      const path = expandRead(route, stream.waitFor);
       const write = token !== undefined;
       const request = write
         ? command(url.origin, headers, path, base, token, clientFlag)
@@ -159,10 +172,18 @@ export async function socket(req, env) {
       pending++;
       counted = true;
       if (Date.now() - checked >= 60000) await refreshPressure();
-      const response = request ? await api(request, env) : await read(path);
+      if (incremental && base !== sentVersion) stream = {};
+      const response = request
+        ? await api(request, env)
+        : await read(path, incremental ? stream : undefined);
       const body = await response.json();
       const message =
-        incremental && response.ok ? await diff(body, base) : body;
+        incremental && response.ok
+          ? body.unchanged
+            ? body.serverTime
+            : await diff(body, base)
+          : body;
+      if (incremental && response.ok && message.v) sentVersion = message.v;
       server.send(JSON.stringify([key, response.status, message]));
       if (response.status === 401 || response.status === 429)
         server.close(1000, "pause");

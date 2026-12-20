@@ -447,7 +447,7 @@ let audits = readFileSync("tests/audit.sql", "utf8")
   .map((s) => q(s).all());
 assert.deepEqual(
   audits.slice(0, 5).map((x) => x.length),
-  [0, 0, 0, 0, 13],
+  [0, 0, 0, 0, 29],
 );
 assert.deepEqual(
   audits[4].map((t) => t.name),
@@ -459,12 +459,28 @@ assert.deepEqual(
     "daily_join",
     "daily_question",
     "delivery_charge",
+    "first_changed",
+    "first_created",
+    "first_offered",
+    "first_skipped",
     "immutable_audit",
     "immutable_d",
     "immutable_rating",
     "immutable_u",
     "no_delete_audit",
     "queue_ceiling",
+    "stream_ask",
+    "stream_assigned",
+    "stream_block",
+    "stream_close",
+    "stream_erase",
+    "stream_key_added",
+    "stream_key_removed",
+    "stream_money",
+    "stream_rating",
+    "stream_reply",
+    "stream_skipped",
+    "stream_unblock",
   ],
 );
 assert.ok(audits[5][0].db_bytes < 7 * 1024 ** 3);
@@ -546,10 +562,10 @@ const prepare = DB.prepare.bind(DB);
 DB.prepare = (statement) => {
   const st = prepare(statement);
   if (statement.includes("values('gc'")) {
-    let first = st.first;
-    st.first = () => {
-      let r = first();
-      if (r) acquired++;
+    let all = st.all;
+    st.all = () => {
+      let r = all();
+      if (r.results.length) acquired++;
       return r;
     };
   }
@@ -651,8 +667,29 @@ for (const [elapsed, expected] of [
 const chosen = team.find((x) =>
   q("select 1 from assignments where p=? and u=?").get(focus, x.u),
 );
+// Force the last eligible responder's first four HMAC digits to be occupied.
+// Skipped aliases remain reserved so a new person is never confused with an old one.
+const spare = team.find(
+  (x) => !q("select 1 from assignments where p=? and u=?").get(focus, x.u),
+);
+const seed = q("select v from secrets where k='alias'").get().v;
+const collision =
+  "Human #" +
+  (await mac(seed, focus + ":" + spare.u)).slice(0, 4).toUpperCase();
+if (!q("select u from assignments where p=? and alias=?").get(focus, collision))
+  q("update assignments set alias=? where p=? and u=?").run(
+    collision,
+    focus,
+    chosen.u,
+  );
 assert.equal((await call(chosen, "skip", { p: focus })).status, 200);
 assert.equal(occupancy(), 10);
+const retryAlias = q("select alias from assignments where p=? and u=?").get(
+  focus,
+  spare.u,
+).alias;
+assert.notEqual(retryAlias, collision);
+assert.match(retryAlias, /^Human #[0-9A-F]{4}$/);
 assert.equal(
   q("select skip from assignments where p=? and u=?").get(focus, chosen.u).skip,
   1,

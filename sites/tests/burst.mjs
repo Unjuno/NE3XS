@@ -71,6 +71,7 @@ assert.ok(sent.every((r) => r.status === 200));
 const covered = () =>
   q("select count(distinct p) n from assignments where skip=0").get().n;
 const before = covered();
+assert.ok(before >= 100, "Most questions must arrive before any refill");
 for (const user of team) {
   if (covered() === 120) break;
   q("update users set seen=0 where id=?").run(user.u);
@@ -117,21 +118,19 @@ for (let i = 0; i < 499; i++)
     "insert into prompts values(?,?,'filled','[]','ja','','adaptive',10,0,unixepoch(),unixepoch()+600,0)",
   ).run(id(), askers[0].u);
 const race = await Promise.all(
-  askers
-    .slice(0, 12)
-    .map((u) =>
-      call(u, "prompt", {
-        body: "ceiling",
-        lang: u.lang,
-        context: [],
-        tag: "",
-        n: 3,
-        kind: "adaptive",
-        priority: 0,
-        bounty: 0,
-        days: 1,
-      }),
-    ),
+  askers.slice(0, 12).map((u) =>
+    call(u, "prompt", {
+      body: "ceiling",
+      lang: u.lang,
+      context: [],
+      tag: "",
+      n: 3,
+      kind: "adaptive",
+      priority: 0,
+      bounty: 0,
+      days: 1,
+    }),
+  ),
 );
 assert.equal(race.filter((r) => r.status === 200).length, 1);
 assert.equal(
