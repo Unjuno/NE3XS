@@ -241,9 +241,6 @@ p {
   margin: 8px 0;
   font-size: 14px;
 }
-#hero p {
-  font-size: 15px;
-}
 #composer {
   background: var(--paper);
   padding: 18px 17px 14px;
@@ -458,9 +455,6 @@ svg {
   }
   #workspace {
     padding: 10px 14px 5vh;
-  }
-  #hero p {
-    font-size: 13px;
   }
   #hero {
     margin-bottom: 24px;
@@ -703,9 +697,6 @@ svg {
   }
   .sample div {
     font-size: 13px;
-  }
-  #hero p {
-    font-size: 12px;
   }
 }
 body {
@@ -1135,9 +1126,6 @@ article {
   color: var(--green);
   background: var(--tint);
   border-radius: 30px;
-}
-#hero p {
-  text-wrap: balance;
 }
 #hero {
   position: relative;

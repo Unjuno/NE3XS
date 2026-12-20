@@ -564,10 +564,6 @@ function render() {
   $("#hero").hidden = thread;
   $("h1").textContent = t("誰かに、聞いてみよう。", "What’s on your mind?");
   $("#how").textContent = t("NE3XSの使い方を見る →", "How NE3XS works →");
-  $("#hero p").textContent = t(
-    "匿名で質問すると、ほかの参加者に届きます。",
-    "Your question goes anonymously to other people on NE3XS.",
-  );
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
     : selected.length
