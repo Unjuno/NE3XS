@@ -679,22 +679,22 @@ function signin(next = null) {
     t("NE3XSに参加", "Join NE3XS"),
     "<p>" +
       t(
-        "無料・18歳以上。人間に質問し、回答でEMPを獲得できます。",
-        "Free for adults. Ask people or earn EMP by answering.",
+        "初回はパスキーで無料登録。名前は相手に表示されません。",
+        "New here? Create a passkey to join for free. You appear anonymously.",
       ) +
       "</p>" +
       btn(
         "login",
         next?.mode === "ask"
-          ? t("ログインして送信", "Sign in and send")
+          ? t("登録済みの方はログインして送信", "Sign in and send")
           : t("パスキーでログイン", "Sign in with a passkey"),
       ) +
-      '<hr><label><input required id="age" type="checkbox"> ' +
+      '<label class="consent"><input required id="age" type="checkbox"><span>' +
       t(
         "18歳以上で、利用規約に同意し、プライバシーポリシーを確認しました",
-        "I am 18+ and accept the terms",
+        "I am 18 or older, agree to the Terms and have read the Privacy Policy.",
       ) +
-      "</label>" +
+      "</span></label>" +
       terms(),
     next?.mode === "ask"
       ? estimate(cfg)
@@ -843,6 +843,7 @@ let lastWork = -Infinity,
 draft.addEventListener("input", () => {
   editing = mode === "answer" && draft.value.trim() ? active : "";
   touched = performance.now();
+  updateSend();
 });
 function writingHint() {
   const now = performance.now();
@@ -1210,7 +1211,10 @@ function invitation(q, side = false, paused = false) {
     : q.returningToMe || q.kind === "follow"
       ? t("あなたへの続きの質問", "A follow-up for you")
       : side
-        ? t("あなたなら、どう答える？", "What would you say?")
+        ? t(
+            "返信を待つ間に、ひとつ答えてみる？",
+            "Want to answer while you wait?",
+          )
         : t("新しい質問", "New question");
   const meta = [
     e(q.tag),
@@ -1363,14 +1367,15 @@ function render() {
   $("#hero").hidden = thread;
   $("h1").textContent = t("誰かに、聞いてみよう。", "What’s on your mind?");
   $("#how").textContent = t(
-    "匿名の誰かが、あなたの質問に答えます。",
-    "Real people answer here.",
+    "匿名の誰かが答えます。使い方 →",
+    "Real people answer here. How it works →",
   );
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
     : selected.length
       ? t("引用してみんなに聞く…", "Ask everyone with this quote…")
       : t("聞いてみたいことを書く…", "Ask the network…");
+  draft.setAttribute("aria-label", draft.placeholder);
   $("#composer").hidden =
     (!a && p && !selected.length) ||
     (a && (!p || p.closed || p.expires < serverSeconds()));
@@ -1523,7 +1528,7 @@ function render() {
         out +=
           '<small id="waitHint" hidden>' +
           t(
-            "画面を閉じても、履歴から回答を確認できます。",
+            "この画面を閉じても、回答は履歴から読めます。",
             "Replies will be in your history.",
           ) +
           "</small>";
@@ -1533,7 +1538,7 @@ function render() {
             const hint = $("#waitHint");
             if (active === p.id && hint) hint.hidden = false;
           },
-          Math.max(0, 15000 - (serverSeconds() - p.created) * 1000),
+          Math.max(0, 6500 - (serverSeconds() - p.created) * 1000),
         );
       }
     }
@@ -2873,7 +2878,7 @@ function updateSend() {
       )
     : 0;
   const send = $("#send");
-  send.disabled = busy || limit || remaining > 0;
+  send.disabled = busy || limit || remaining > 0 || !draft.value.trim();
   draft.disabled = limit;
   if (mode === "answer") {
     $("#price").textContent = limit
@@ -2927,6 +2932,7 @@ async function submitDraft(path, payload) {
 }
 $("#composer").onsubmit = async (ev) => {
   ev.preventDefault();
+  if (!draft.value.trim()) return;
   if (!data) return signin({ mode: "ask", body: draft.value });
   if (busy || $("#send").disabled) return;
   let body = draft.value.trim();

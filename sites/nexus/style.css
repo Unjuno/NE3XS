@@ -1397,3 +1397,107 @@ dialog:has(.preferences) {
 #how:hover {
   color: var(--green);
 }
+
+#composer textarea {
+  field-sizing: content;
+  max-height: min(34dvh, 300px);
+  display: block;
+  line-height: 1.65;
+}
+@supports (field-sizing: content) {
+  #composer textarea {
+    resize: none;
+  }
+}
+#send:disabled {
+  background: var(--side);
+  color: var(--soft);
+  box-shadow: none;
+  opacity: 1;
+  cursor: default;
+}
+#fields [data-a="login"] {
+  width: 100%;
+  justify-content: center;
+  background: var(--side);
+  border: 1px solid var(--line);
+  margin: 6px 0 4px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.65;
+  margin: 16px 0 2px;
+  cursor: pointer;
+}
+#age {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  margin: 1px 0 0;
+}
+.consent + .policies {
+  margin: 0 0 0 24px;
+  padding: 0;
+  border: none;
+}
+.consent + .policies button {
+  min-height: 40px;
+}
+#sheet:has(#age) #apply {
+  min-height: 46px;
+}
+#waitHint {
+  display: block;
+  padding: 0 6px;
+  color: var(--soft);
+}
+@media (max-width: 760px) {
+  #send {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .actions button,
+  .solo .choices button,
+  #options,
+  #amount {
+    min-height: 42px;
+  }
+  #followBody {
+    font-size: 16px;
+  }
+}
+@media (max-height: 620px) {
+  main:not(.thread) #hero canvas {
+    width: min(28dvh, 150px);
+  }
+  main:not(.thread) #hero {
+    margin-bottom: 12px;
+  }
+  main:not(.thread)
+    #workspace:has(#composer textarea:not(:placeholder-shown))
+    #hero
+    canvas {
+    display: none;
+  }
+  #composer textarea {
+    max-height: 28dvh;
+  }
+}
+@media (max-height: 485px) {
+  main:not(.thread)
+    #workspace:has(#composer textarea:not(:placeholder-shown))
+    #hero {
+    display: none;
+  }
+  #sheet:has(#age) #fields {
+    margin: 6px 0;
+  }
+  dialog:has(#age) {
+    padding: 16px;
+    max-height: 95dvh;
+  }
+}

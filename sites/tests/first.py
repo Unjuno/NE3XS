@@ -34,6 +34,23 @@ with sync_playwright() as p:
   assert not page.is_visible('#amount')
   return page
  a=account(390)
+ for w,h in [(320,450),(375,550),(390,850)]:
+  a.set_viewport_size(dict(width=w,height=h))
+  a.fill('textarea','   ')
+  assert a.is_disabled('#send')
+  a.fill('textarea','海に何を持っていく？\n'*16)
+  assert a.is_enabled('#send')
+  assert a.evaluate("""() => {
+    const box=document.querySelector('#send').getBoundingClientRect();
+    return box.bottom <= document.querySelector('#scroll').getBoundingClientRect().bottom
+      && box.width>=44 && document.documentElement.scrollWidth<=innerWidth;
+  }""")
+  a.click('#send')
+  assert a.is_visible('#age') and a.is_visible('[data-a=login]')
+  a.click('#x')
+  assert a.input_value('textarea').startswith('海に')
+ a.fill('textarea','')
+ print("PASS small viewport, multiline compose, blank guard, draft-safe auth")
  b=account(1280)
  def call(page,path,body=None):
   return page.evaluate("""async ([p,b])=>{let r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json','X-NE3XS-Client':'1','Idempotency-Key':crypto.randomUUID()},body:b?JSON.stringify(b):undefined});return [r.status,await r.json()]}""",[path,body])
