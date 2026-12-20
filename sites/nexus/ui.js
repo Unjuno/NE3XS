@@ -64,29 +64,43 @@ function paint() {
     theme === "dark" ||
       (theme === "auto" && matchMedia("(prefers-color-scheme:dark)").matches),
   );
-  let ctx = $("canvas").getContext("2d");
+  const ctx = $("canvas").getContext("2d"),
+    night = document.body.classList.contains("dark");
   ctx.clearRect(0, 0, 640, 340);
-  let gradient = ctx.createLinearGradient(80, 70, 520, 230);
-  gradient.addColorStop(0, "#05a487");
-  gradient.addColorStop(
-    0.48,
-    document.body.classList.contains("dark") ? "#a2f9ce" : "#144e45",
-  );
-  gradient.addColorStop(1, "#75c88f");
-  ctx.strokeStyle = gradient;
-  for (let i = 0; i < 84; i++) {
-    let a = (i / 84) * 2 * Math.PI;
+  ctx.save();
+  const spectrum = ctx.createLinearGradient(40, 60, 594, 236);
+  (night
+    ? ["#9bdeff", "#25dad6", "#a9ffd7", "#6fe097", "#bafa59"]
+    : ["#335aca", "#00a0b0", "#007258", "#26b376", "#a8ce2e"]
+  ).forEach((c, i) => spectrum.addColorStop(i / 4, c));
+  ctx.strokeStyle = spectrum;
+  ctx.fillStyle = spectrum;
+  for (let i = 0; i < 126; i++) {
+    const u = i / 125;
     ctx.beginPath();
     for (let j = 0; j <= 250; j++) {
-      let b = (j / 250) * 2 * Math.PI,
-        r = 126 + 44 * Math.cos(3 * b + a),
-        x = 320 + 1.33 * r * Math.cos(b) + 42 * Math.cos(a),
-        y = 170 + 0.68 * r * Math.sin(b) + 36 * Math.sin(a + 2 * b);
+      const v = j / 250,
+        theta = 2 * Math.PI * v;
+      const x =
+        320 +
+        Math.cos(theta) * (192 + 74 * Math.sin(u * Math.PI)) +
+        Math.sin(2 * theta + u * 3) * 28;
+      const y =
+        170 +
+        Math.sin(2 * theta + u * 1.65 - 0.8) * (60 + 55 * u) +
+        Math.cos(theta) * 35 * (1 - 2 * u) +
+        16 * Math.sin(3 * theta + u * 6);
       ctx.lineTo(x, y);
+      if (j % 23 === 0 && i % 9 === 0) {
+        ctx.globalAlpha = 0.82;
+        ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      }
     }
-    ctx.globalAlpha = 0.61;
+    ctx.globalAlpha = 0.32 + 0.25 * Math.cos(2 * Math.PI * u) ** 2;
+    ctx.lineWidth = 1.35;
     ctx.stroke();
   }
+  ctx.restore();
 }
 function notice(s) {
   let o = $("output");
@@ -291,7 +305,7 @@ async function sync(force = false) {
     }
     cursor = v.events.at(-1)?.id || cursor;
     if (v.events.length && data && !force)
-      notice(t("回答または報酬が届きました", "A reply or reward arrived"));
+      notice(t("新しい更新があります", "New activity"));
     let changed =
       JSON.stringify({ ...v, events: [] }) !==
       JSON.stringify({ ...data, events: [] });
@@ -442,8 +456,8 @@ function render() {
   $("h1").textContent = t("みんなに、何を聞きますか？", "What’s on your mind?");
   $("#how").textContent = t("NE3XSの使い方を見る →", "How NE3XS works →");
   $("#hero p").textContent = t(
-    "生成AIのように聞く。答えるのは、匿名の人たち。",
-    "Ask like you would in an AI chat. Get answers from real people.",
+    "いまは Human モード。匿名の人たちが答えます。",
+    "Human mode · Hear from real people, anonymously.",
   );
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
@@ -451,7 +465,7 @@ function render() {
   $("#composer").hidden =
     mode === "idle" || (a && (!p || p.closed || p.expires < Date.now() / 1000));
   $("#note").textContent = t(
-    "回答するのは人間です。個人情報の入力はお控えください。",
+    "Human モードです。個人情報の入力はお控えください。",
     "People write the replies. Keep personal information private.",
   );
   $("#ideas").innerHTML = [
@@ -482,7 +496,10 @@ function render() {
       (queue
         .map(
           (q) =>
-            "<article>" +
+            '<article class="incoming"><div class="entryTag">' +
+            icon("ask") +
+            t("届いた質問", "Incoming question") +
+            "</div>" +
             askerLabel(q) +
             e(q.body) +
             "<p>" +
@@ -498,12 +515,16 @@ function render() {
             "</article>",
         )
         .join("") ||
-        "<p>" +
+        '<div class="standby"><div class="beacon">' +
+          icon("answer") +
+          "</div><strong>" +
+          t("質問を待っています", "Listening for questions") +
+          "</strong><p>" +
           t(
-            "条件に合う質問を待っています。",
-            "Waiting for a matching question.",
+            "言語や興味に合う質問が届くと、ここに表示されます。",
+            "Matching questions will appear here.",
           ) +
-          "</p>");
+          "</p></div>");
   if (p) {
     let live = data.prompts.some((x) => x.id === p.id),
       rs = (
@@ -579,7 +600,9 @@ function render() {
         "</p>";
     for (let r of rs)
       out +=
-        '<article><div class="row"><b class="green">' +
+        '<article class="response"><div class="row"><span class="humanMark" aria-hidden="true">' +
+        icon("answer") +
+        '</span><b class="green">' +
         e(r.alias) +
         "</b><small> · " +
         new Date(r.at * 1000).toLocaleTimeString() +
@@ -627,6 +650,7 @@ function render() {
           : "") +
         "</article>";
   }
+  $("#feed").classList.toggle("inbox", a && !p);
   $("#feed").innerHTML = out;
   price();
 }
@@ -917,8 +941,8 @@ function guide() {
     t("NE3XSの使い方", "How NE3XS works"),
     "<p>" +
       t(
-        "生成AIのように質問すると、匿名の人が答えます。NE3XSは回答をAIで生成していません。",
-        "Ask as you would in an AI chat. Anonymous people respond. NE3XS does not generate replies with AI.",
+        "生成AIのように質問すると、匿名の人が答えます。現在は Human モードで、AIによる回答はありません。",
+        "Ask as you would in an AI chat. Anonymous people respond. Only Human mode is available right now.",
       ) +
       '</p><div class="demo"><div class="demoTop"><b>' +
       t("会話の例", "Example conversation") +
