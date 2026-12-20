@@ -46,8 +46,7 @@ with sync_playwright() as p:
    for page in [a,b]:
     page.evaluate("""()=>{const orig=URL.createObjectURL;window.clips=new Map;URL.createObjectURL=function(f){let u=orig.call(URL,f);clips.set(u,f);return u}}""")
    b.click('nav [data-id=answer]');b.wait_for_selector('#feed h2')
-   a.click('#options');a.select_option('[name=lang]','other');a.fill('[name=code]','zxx');a.click('#options');assert a.inner_text('[data-clear=language]').startswith('zxx')
-   b.click('[data-a=prefs]');b.click('.preferences summary');b.fill('[name=extra]','zxx');b.uncheck('[name=accept][value=ja]');b.click('#apply');b.wait_for_selector('dialog',state='hidden')
+   assert not a.locator('#options').count()
    a.fill('textarea','画像と音声の送受信確認');a.click('#send')
    card=b.locator('article.incoming').filter(has_text='画像と音声の送受信確認')
    card.wait_for(timeout=45000);card.locator('[data-a=open]').click()

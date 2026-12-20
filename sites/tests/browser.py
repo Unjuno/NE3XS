@@ -83,17 +83,9 @@ with sync_playwright() as p:
  question=dict(body='One question',lang='ja',context=[],tag='',kind='adaptive',n=3,priority=1,days=1,bounty=5)
  api(a,'prompt',question,403)
  # Settings should not submit a question or silently apply a cleared fee.
- a.click('#options')
- assert a.locator('[name=n]').count()==0
- assert not a.locator('[name=kind],nav [data-id=idle]').count()
- assert not a.is_visible('[data-priority]')
- a.click('.extraDelivery summary')
- a.click('[data-priority="1"]')
- a.click('[data-day="1"]')
- assert '4 EMP' in a.inner_text('#price') and '期間' in a.inner_text('#costDetail')
- a.click('#options')
- assert a.inner_text('#price')=='4 EMP'
- a.click('[data-clear=priority]');a.click('[data-clear=days]')
+ assert not a.locator('#options,#deliveryOptions,[name=tag]').count()
+ a.click('#boost');assert a.inner_text('#price')=='2 EMP'
+ a.click('#boost')
  assert a.inner_text('#price')==''
  a.click('#settings')
  a.select_option('[name=shortcut]','mod')
@@ -105,16 +97,8 @@ with sync_playwright() as p:
  assert a.input_value('textarea')=='draft\n'
  a.fill('textarea','')
  a.click('#language')
- a.click('#options')
- assert a.is_visible('#composer #deliveryOptions') and not a.is_visible('dialog')
- a.select_option('[name=lang]','ko')
- a.click('#options')
  a.reload()
  a.wait_for_selector('#account:has-text("アカウント")')
- a.click('#options')
- assert a.input_value('[name=lang]')=='ko'
- a.select_option('[name=lang]','auto')
- a.click('#options')
  b.click('nav [data-id=answer]')
  b.click('[data-a=prefs]')
  b.uncheck('[name=accept][value=ja]')
@@ -129,15 +113,12 @@ with sync_playwright() as p:
  assert b.is_checked('[value=en]') and not b.locator('[name=cap]').count()
  b.click('#x')
  print('PASS route preview, cancel, locale, shortcut and mobile availability persistence')
- a.click('#options')
- assert not a.is_visible('[data-priority]')
- a.click('.extraDelivery summary')
- a.click('[data-priority="1"]')
- a.click('#options')
+ a.click('#boost')
  a.fill('textarea','How do I pick a book?')
  a.click('#send'); a.click('#apply')
  a.wait_for_selector('.bubble')
- assert a.evaluate("document.querySelector('#choices').hidden && !document.querySelector('#price').textContent")
+ assert a.get_attribute('#boost','aria-pressed')=='false' and not a.inner_text('#price')
+ assert (api(a)['prompts'][0]['lang'],api(a)['prompts'][0]['tag'])==('en','読書')
  b.wait_for_selector('#feed h2'); b.reload()
  b.wait_for_selector('article',timeout=22000)
  b.click('article [data-a=open]')
@@ -223,9 +204,9 @@ with sync_playwright() as p:
  assert api(third)['balance']==0
  assert not api(third)['prompts']
  third.wait_for_function("document.querySelector('#price').textContent.includes('無料')")
- third.click('#options');third.click('.extraDelivery summary');third.click('[data-priority="1"]')
- assert 'あと2 EMP' in third.inner_text('#costDetail')
- third.click('#options')
+ third.click('#boost')
+ assert 'あと2 EMP' in third.inner_text('#price')
+ third.click('#boost')
  assert api(b)['transferUnlocked']
  b.click('#menu')
  b.click('#wallet')
