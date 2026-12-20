@@ -54,8 +54,37 @@ export function pricing(
         );
   return { fee, factor };
 }
+// Demand is a bounded premium on eligible work. Never pay for presence.
+export function scarcity({
+  waiting,
+  slots,
+  minted = 0,
+  burned = 0,
+  awards = 0,
+}) {
+  // Fade the extra premium once daily issuance outpaces utility consumption.
+  // Starter grants and user transfers are deliberately outside this signal.
+  const room =
+    awards < 4
+      ? 1
+      : Math.max(
+          0,
+          Math.min(
+            1,
+            1 - (20 * Math.max(0, minted - burned)) / Math.max(1, burned),
+          ),
+        );
+
+  return waiting >= 3 && waiting > slots
+    ? Math.round((room * 20 * (waiting - slots)) / waiting)
+    : 0;
+}
 export async function sample(db, now, pressure) {
-  const old = await db.prepare("select * from market where id=1").first();
+  const old = await db
+    .prepare(
+      "select *,coalesce((select v from config where k='premium'),0) premium from market where id=1",
+    )
+    .first();
   if (old && old.sampled > now - 60) return old;
   const snapshot = await db
     .prepare(
@@ -74,14 +103,29 @@ export async function sample(db, now, pressure) {
     .bind(now, now - 45, now - 86400, now - 86400)
     .first();
   const { fee, factor: raw } = pricing(snapshot, pressure);
-  const factor = normalizeRewards(raw, snapshot.awards, snapshot.rescued);
-  await db
+  const premium = scarcity(snapshot);
+  const factor = Math.min(
+    3,
+    normalizeRewards(raw, snapshot.awards, snapshot.rescued) *
+      (1 + premium / 100),
+  );
+  await db.batch([
+    db
+      .prepare(
+        "insert or replace into config select 'premium',? where not exists(select 1 from market where id=1 and sampled>?)",
+      )
+      .bind(premium, now - 60),
+    db
+      .prepare(
+        "insert into market values(1,?,?,?) on conflict(id) do update set sampled=excluded.sampled,fee=excluded.fee,factor=excluded.factor where market.sampled<=excluded.sampled-60",
+      )
+      .bind(now, fee, factor),
+  ]);
+  return db
     .prepare(
-      "insert into market values(1,?,?,?) on conflict(id) do update set sampled=excluded.sampled,fee=excluded.fee,factor=excluded.factor where market.sampled<=excluded.sampled-60",
+      "select *,coalesce((select v from config where k='premium'),0) premium from market where id=1",
     )
-    .bind(now, fee, factor)
-    .run();
-  return db.prepare("select * from market where id=1").first();
+    .first();
 }
 export async function meter(db) {
   const date = new Date();

@@ -54,9 +54,32 @@ export function encoder() {
     return { ...patch, v: ++version, b: base };
   };
 }
+import { budget } from "./economy.mjs";
 import { api } from "./api.mjs";
 // Same authentication, revocation, visibility checks and rate limits as HTTPS.
-// No arbitrary URL, mutations, client cookie or user-supplied headers.
+// Only idempotent chat commands. Reuse the original cookie, origin and client IP.
+export function command(origin, headers, path, payload, token, client) {
+  if (
+    !["prompt", "reply", "mode", "skip", "rate", "close"].includes(path) ||
+    client !== 1 ||
+    headers.get("Origin") !== origin ||
+    typeof payload !== "string" ||
+    new TextEncoder().encode(payload).length > 180000 ||
+    typeof token !== "string" ||
+    !/^[0-9a-f-]{36}$/i.test(token)
+  )
+    return null;
+  const h = new Headers(headers);
+  h.set("Content-Type", "application/json");
+  h.set("Idempotency-Key", token);
+  h.set("X-NE3XS-Client", "1");
+  h.delete("Content-Length");
+  return new Request(origin + "/api/" + path, {
+    headers: h,
+    method: "POST",
+    body: payload,
+  });
+}
 export async function socket(req, env) {
   const url = new URL(req.url);
   if (
@@ -64,7 +87,7 @@ export async function socket(req, env) {
     req.method !== "GET" ||
     req.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
     req.headers.get("Origin") !== url.origin ||
-    env.pressure >= 2
+    env.pressure >= 3
   )
     return new Response(null, { status: 403 });
   const headers = new Headers(req.headers);
@@ -72,13 +95,30 @@ export async function socket(req, env) {
   headers.delete("Connection");
   headers.delete("X-NE3XS-Revision");
   headers.set("X-NE3XS-Client", "1");
+  // A long-lived connection must observe the same budget cutoff as HTTP.
+  env = { ...env };
+  let checked = Date.now();
+  async function refreshPressure() {
+    const date = new Date();
+    const row = await env.DB.prepare(
+      "select hits from request_meter where month=?",
+    )
+      .bind(date.toISOString().slice(0, 7))
+      .all();
+    env.pressure = budget(
+      row.results[0]?.hits ?? 0,
+      row.meta?.size_after ?? 0,
+      date,
+    );
+    checked = date.getTime();
+  }
   const read = (path) =>
     api(new Request(url.origin + "/api/" + path, { headers }), env);
   if (!(await read("live/check")).ok)
     return new Response(null, { status: 401 });
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
-  const end = Date.now() + 600000;
+  const end = Date.now() + 1200000;
   const diff = encoder();
   let reading = false;
   let pending = 0;
@@ -88,18 +128,28 @@ export async function socket(req, env) {
     try {
       if (
         typeof data !== "string" ||
-        data.length > 160 ||
+        data.length > 190000 ||
         Date.now() > end ||
         pending >= 2
       )
         return server.close(1000, "renew");
-      const [key, path, base] = JSON.parse(data);
+      const [key, route, base, token, clientFlag] = JSON.parse(data);
+      const path =
+        Number.isSafeInteger(route) && route >= 0
+          ? "sync/events?cursor=" + route
+          : route;
+      const write = token !== undefined;
+      const request = write
+        ? command(url.origin, headers, path, base, token, clientFlag)
+        : null;
+      if (write && !request) return server.close(1008, "invalid");
       if (
         !Number.isSafeInteger(key) ||
         typeof path !== "string" ||
-        !/^(sync\/events\?cursor=\d{1,18}|rtc\/list\?p=[a-f0-9-]{36})$/.test(
-          path,
-        )
+        (!write &&
+          !/^(sync\/events\?cursor=\d{1,18}|rtc\/list\?p=[a-f0-9-]{36})$/.test(
+            path,
+          ))
       )
         return server.close(1008, "invalid");
       const incremental =
@@ -108,7 +158,8 @@ export async function socket(req, env) {
       if (incremental) locked = reading = true;
       pending++;
       counted = true;
-      const response = await read(path);
+      if (Date.now() - checked >= 60000) await refreshPressure();
+      const response = request ? await api(request, env) : await read(path);
       const body = await response.json();
       const message =
         incremental && response.ok ? await diff(body, base) : body;

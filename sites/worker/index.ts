@@ -6,6 +6,24 @@ import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
 import js from "../nexus/ui.js?raw";
 import css from "../nexus/style.css?raw";
+// One nonce-bound document. Sources are trusted build inputs, never user data.
+function moduleBody(source: string, names: string) {
+  return (
+    "const {" +
+    names +
+    "}=(()=>{" +
+    source.replace(/^export /gm, "") +
+    "\nreturn {" +
+    names +
+    "}})();\n"
+  );
+}
+const clientSource =
+  moduleBody(contextSource, "planContext,levels") +
+  moduleBody(mediaSource, "digest,receive,send") +
+  js.replace(/^import .*;$/gm, "");
+const shell = html;
+let bundlePath: string | undefined;
 export default {
   async fetch(request: Request, env: Cloudflare.Env) {
     const url = new URL(request.url),
@@ -29,28 +47,61 @@ export default {
       ),
     };
     if (path === "/api/live") return socket(request, runtime);
-    const response = path.startsWith("/api/")
-      ? await api(request, runtime)
-      : path === "/"
-        ? new Response(html.replaceAll("NONCE", nonce), {
-            headers: { "Content-Type": "text/html;charset=utf-8" },
+    if (
+      !bundlePath &&
+      (path === "/" || path.startsWith("/client-") || path === "/style.css")
+    ) {
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(JSON.stringify([clientSource, css])),
+      );
+      bundlePath =
+        "/client-" +
+        Array.from(new Uint8Array(digest), (b) =>
+          b.toString(16).padStart(2, "0"),
+        ).join("") +
+        ".js";
+    }
+    const response =
+      path === bundlePath
+        ? new Response(clientSource, {
+            headers: { "Content-Type": "text/javascript;charset=utf-8" },
           })
-        : path === "/media.mjs" || path === "/context.mjs"
-          ? new Response(
-              path === "/context.mjs" ? contextSource : mediaSource,
-              {
-                headers: { "Content-Type": "text/javascript;charset=utf-8" },
-              },
-            )
-          : path === "/ui.js"
-            ? new Response(js, {
-                headers: { "Content-Type": "text/javascript;charset=utf-8" },
-              })
-            : path === "/style.css"
-              ? new Response(css, {
-                  headers: { "Content-Type": "text/css;charset=utf-8" },
-                })
-              : new Response("Not found", { status: 404 });
+        : path.startsWith("/api/")
+          ? await api(request, runtime)
+          : path === "/"
+            ? new Response(
+                shell
+                  .replace(
+                    "/style.css",
+                    "/style.css?v=" + bundlePath!.slice(8, -3),
+                  )
+                  .replace("/ui.js", bundlePath!)
+                  .replaceAll("NONCE", nonce),
+                {
+                  headers: { "Content-Type": "text/html;charset=utf-8" },
+                },
+              )
+            : path === "/media.mjs" || path === "/context.mjs"
+              ? new Response(
+                  path === "/context.mjs" ? contextSource : mediaSource,
+                  {
+                    headers: {
+                      "Content-Type": "text/javascript;charset=utf-8",
+                    },
+                  },
+                )
+              : path === "/ui.js"
+                ? new Response(js, {
+                    headers: {
+                      "Content-Type": "text/javascript;charset=utf-8",
+                    },
+                  })
+                : path === "/style.css"
+                  ? new Response(css, {
+                      headers: { "Content-Type": "text/css;charset=utf-8" },
+                    })
+                  : new Response("Not found", { status: 404 });
     response.headers.set(
       "Content-Security-Policy",
       `default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' https://ppng.io wss://${url.host}; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`,
@@ -64,9 +115,14 @@ export default {
     );
     response.headers.set(
       "Cache-Control",
-      ["/style.css", "/context.mjs", "/media.mjs", "/ui.js"].includes(path)
-        ? "private, max-age=300"
-        : "no-store",
+      path === bundlePath ||
+        (path === "/style.css" &&
+          bundlePath &&
+          url.searchParams.get("v") === bundlePath.slice(8, -3))
+        ? "private, max-age=31536000, immutable"
+        : ["/style.css", "/context.mjs", "/media.mjs", "/ui.js"].includes(path)
+          ? "private, max-age=300"
+          : "no-store",
     );
     return response;
   },

@@ -1,10 +1,10 @@
-// Synthetic 250 DAU; no production messages or user records. JST, 5s ticks.
+// Synthetic (default 250 DAU); no production messages or user records. JST, 5s ticks.
 // All questions adaptive, 24h TTL. Fixed daily user cohort, random visits.
 // Each visitor asks once and optionally spends the last 8 of 10 min answering.
 // Candidate ranking approximated by spare capacity + random ties. No blocks,
 // priorities or follow-up affinity. One active writer per person, cap 3.
 import assert from "node:assert/strict";
-import { pricing, normalizeRewards } from "../nexus/economy.mjs";
+import { pricing, normalizeRewards, scarcity } from "../nexus/economy.mjs";
 import { reward } from "../nexus/api.mjs";
 const weights = [
   3, 2, 1, 0.6, 0.5, 1, 2, 4, 5, 4, 4, 4, 7, 5, 4, 4, 4, 5, 6, 7, 8, 9, 8, 5,
@@ -28,7 +28,7 @@ function sim(
   unanswerable = 0,
 ) {
   const rng = rnd(seed),
-    N = 250;
+    N = +process.env.DAU || 250;
   const users = Array.from({ length: N }, (_, i) => ({
     i,
     lang: i % 10 ? 0 : 1,
@@ -128,7 +128,7 @@ function sim(
       }
     }
     for (const u of starts.get(t) || []) {
-      u.end = t + 96;
+      u.end = t + 12 * (+process.env.MINUTES || 8);
       live.add(u);
     }
     if (t >= T && t < (days + 1) * T) {
@@ -259,7 +259,13 @@ function sim(
       minted,
       burned,
     });
-    const d = adjust ? normalizeRewards(factor, awards, rescued) : factor;
+    const d = adjust
+      ? Math.min(
+          3,
+          normalizeRewards(factor, awards, rescued) *
+            (1 + scarcity({ waiting: 3, slots: 3 }) / 100),
+        )
+      : factor;
     const ordinary = reward(120, 5, d),
       extra = reward(120, 5, adjust ? Math.min(3, 1.2 * d) : d);
     minted = (ordinary * (awards - rescued) + extra * rescued) / 1e6;
@@ -289,13 +295,15 @@ function sim(
     hourly,
   };
 }
-for (const [share, a, s, hard] of [
-  [0.5, 0.6, 60, 0],
-  [0.3, 0.6, 60, 0],
-  [0.7, 0.6, 60, 0],
-  [0.5, 0.4, 90, 0],
-  [0.5, 0.6, 60, 0.05],
-])
+for (const [share, a, s, hard] of process.env.PROFILE
+  ? [[+process.env.PROFILE, 0.6, 60, 0]]
+  : [
+      [0.5, 0.6, 60, 0],
+      [0.3, 0.6, 60, 0],
+      [0.7, 0.6, 60, 0],
+      [0.5, 0.4, 90, 0],
+      [0.5, 0.6, 60, 0.05],
+    ])
   for (const adjust of [false, true]) {
     const result = sim(
       share,

@@ -19,6 +19,7 @@ export function database() {
       let q = raw.prepare(s),
         a = [];
       return {
+        isRead: /^\s*select\b/i.test(s),
         bind(...v) {
           a = v;
           return this;
@@ -37,7 +38,7 @@ export function database() {
     batch(tx) {
       raw.exec("BEGIN IMMEDIATE");
       try {
-        let r = tx.map((q) => q.run());
+        let r = tx.map((q) => (q.isRead ? q.all() : q.run()));
         raw.exec("COMMIT");
         return r;
       } catch (e) {

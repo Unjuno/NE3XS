@@ -313,6 +313,7 @@ function restoreFrame(frame) {
   wireVersion = frame.v;
   return { ...wire };
 }
+let postLogin = false;
 let streamSocket,
   retryLive = 0,
   seq = 0;
@@ -326,11 +327,11 @@ function stopLive() {
   if (s) s.close();
   for (const done of [...pendingReads.values()]) done(null);
 }
-function liveRead(path) {
+function liveRead(path, body, token) {
   if (
-    !data ||
+    (!data && !postLogin) ||
     document.hidden ||
-    data.pressure >= 2 ||
+    data?.pressure >= 3 ||
     (mode === "idle" && !streamSocket) ||
     Date.now() < retryLive ||
     !window.WebSocket
@@ -353,7 +354,15 @@ function liveRead(path) {
           const [key, status, body] = JSON.parse(e.data);
           const done = pendingReads.get(key);
           if (!done) return;
-          const v = status === 200 && done.sync ? restoreFrame(body) : body;
+          const v =
+            status === 200 && done.sync
+              ? typeof body === "number" &&
+                wire &&
+                wire.local === data?.local &&
+                wire.prompts === data.prompts
+                ? { unchanged: true, serverTime: body }
+                : restoreFrame(body)
+              : body;
           done({ ok: status === 200, json: async () => v });
         } catch {
           stopLive();
@@ -362,10 +371,46 @@ function liveRead(path) {
     } catch {
       retryLive = Date.now() + 60000;
     }
-    return null;
   }
-  if (!path) return null;
+  if (!path || !streamSocket) return null;
+  if (streamSocket.readyState === 0) {
+    if (postLogin) return null;
+    const s = streamSocket;
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        s.removeEventListener("open", done);
+        s.removeEventListener("close", done);
+        resolve(
+          s === streamSocket && s.readyState === 1
+            ? liveRead(path, body, token)
+            : null,
+        );
+      };
+      const timer = setTimeout(done, 2400);
+      s.addEventListener("open", done);
+      s.addEventListener("close", done);
+    });
+  }
   const syncPath = path.startsWith("sync/");
+  if (syncPath && readingLive && streamSocket.readyState === 1) {
+    // A write can finish while a previous refresh is still on the wire.
+    // Give that frame a short window to finish before falling back to HTTPS.
+    const s = streamSocket;
+    return new Promise((resolve) => {
+      const resume = () => {
+        if (readingLive && s === streamSocket) return;
+        clearTimeout(timer);
+        s.removeEventListener("message", resume);
+        resolve(s === streamSocket ? liveRead(path) : null);
+      };
+      const timer = setTimeout(() => {
+        s.removeEventListener("message", resume);
+        resolve(null);
+      }, 450);
+      s.addEventListener("message", resume);
+    });
+  }
   if (
     streamSocket.readyState !== 1 ||
     pendingReads.size >= 2 ||
@@ -388,7 +433,13 @@ function liveRead(path) {
     try {
       pendingReads.get(key).sync = syncPath;
       streamSocket.send(
-        JSON.stringify(syncPath ? [key, path, wireVersion] : [key, path]),
+        JSON.stringify(
+          body
+            ? [key, path, body, token, 1]
+            : syncPath
+              ? [key, Number(path.split("=")[1]), wireVersion]
+              : [key, path],
+        ),
       );
     } catch {
       stopLive();
@@ -398,7 +449,7 @@ function liveRead(path) {
 window.addEventListener("pagehide", stopLive);
 document.addEventListener("visibilitychange", () => {
   clearTimeout(hiddenTimer);
-  if (document.hidden) hiddenTimer = setTimeout(stopLive, 60000);
+  if (document.hidden) hiddenTimer = setTimeout(stopLive, 15000);
 });
 async function api(path, payload, requestKey) {
   let headers = { "X-NE3XS-Client": "1" },
@@ -415,6 +466,10 @@ async function api(path, payload, requestKey) {
   }
   if (path.startsWith("sync/")) headers["X-NE3XS-Revision"] = revision || "-";
   let res =
+      (payload &&
+        ["prompt", "reply", "mode", "skip", "rate", "close"].includes(path) &&
+        init.body.length < 85000 &&
+        (await liveRead(path, init.body, headers["Idempotency-Key"]))) ||
       (!payload &&
         /^(sync\/events|rtc\/list)\?/.test(path) &&
         (await liveRead(path))) ||
@@ -426,6 +481,7 @@ async function api(path, payload, requestKey) {
     if (v.error === "PRICE_CHANGED") setTimeout(() => sync(true), 0);
     throw err;
   }
+  if (path === "finish") postLogin = true;
   return v;
 }
 const btn = (action, label, id = "") =>
@@ -651,7 +707,7 @@ async function sync(force = false) {
       for (const r of v.replies)
         if (!r.mine && r.p === active && !known.has(r.id)) arrived.add(r.id);
     }
-    if (v.pressure >= 2 || (data && v.local !== data.local)) stopLive();
+    if (v.pressure >= 3 || (data && v.local !== data.local)) stopLive();
     blockedMonth =
       v.pressure === 3 ? new Date().toISOString().slice(0, 7) : null;
     if (v.pressure === 3 && data?.pressure !== 3) notice(errors().BUDGET_PAUSE);
@@ -660,11 +716,21 @@ async function sync(force = false) {
     if (!streamSocket) liveRead(null);
     if (!changed && !force) return;
     if (active && !promptBy(active)) reset();
+    let dirty = false;
     for (let p of v.prompts.filter((p) => p.mine).reverse()) {
       let item = { ...p, replies: v.replies.filter((r) => r.p === p.id) };
-      archive = [item, ...archive.filter((x) => x.id !== p.id)].slice(0, 150);
+      const i = archive.findIndex((x) => x.id === p.id);
+      if (i >= 0 && JSON.stringify(archive[i]) === JSON.stringify(item))
+        continue;
+      dirty = true;
+      if (i >= 0) archive[i] = item;
+      else archive.unshift(item);
+      archive = archive.slice(0, 150);
     }
-    await cache(true).catch(() => {});
+    if (dirty)
+      void cache(true).catch(() =>
+        notice(t("端末に履歴を保存できません", "Could not save local history")),
+      );
     if (generation !== syncGeneration) return;
     render();
     if (arrived.size)
@@ -690,7 +756,10 @@ async function sync(force = false) {
       if (force) notice(err.message);
     }
   } finally {
-    if (generation === syncGeneration) syncing = false;
+    if (generation === syncGeneration) {
+      syncing = false;
+      postLogin = false;
+    }
   }
 }
 const promptBy = (id) =>
@@ -965,6 +1034,9 @@ function render() {
             [
               e(q.tag),
               timeLeft(q.expires),
+              data.premium
+                ? t("需給加算あり（上限あり）", "Demand bonus (capped)")
+                : "",
               q.rescue
                 ? t(
                     "初回答の評価報酬 ×1.2（上限あり）",
@@ -1099,15 +1171,22 @@ function render() {
         "</div>" +
         '<small id="waitHint" hidden>' +
         t(
-          "画面を閉じても、履歴から回答を確認できます。",
-          "You can return to this question from your history.",
+          data.premium
+            ? t(
+                "回答者が不足中。評価報酬の係数が上昇中です。",
+                "More answers needed. Higher reward factor.",
+              )
+            : "画面を閉じても、履歴から回答を確認できます。",
+          data.premium
+            ? "More answers needed. Higher reward factor."
+            : "You can return to this question from your history.",
         ) +
         " " +
         btn("mode", t("待ちながら回答する", "Answer while waiting"), "answer") +
         "</small>";
       const remaining = Math.max(
         0,
-        15000 - (serverSeconds() - p.created) * 1000,
+        (data.premium ? 5000 : 15000) - (serverSeconds() - p.created) * 1000,
       );
       clearTimeout(waitTimer);
       waitTimer = setTimeout(() => {
@@ -3220,6 +3299,20 @@ async function loop() {
     setTimeout(loop, 250);
     return;
   }
+  if (
+    data &&
+    (document.hidden ||
+      (mode === "idle" &&
+        !active &&
+        !transfer &&
+        !data.prompts.some(
+          (p) => p.mine && !p.closed && p.expires > serverSeconds(),
+        )))
+  ) {
+    if (mode === "idle" && !document.hidden) stopLive();
+    setTimeout(loop, 1000);
+    return;
+  }
   const started = performance.now();
   if (
     data?.pressure !== 3 ||
@@ -3247,7 +3340,14 @@ async function loop() {
           (urgent ? 1600 : 2200) - (performance.now() - started),
         )
       : 5000;
-  const slow = data?.pressure === 2 ? 15000 : data?.pressure === 1 ? 7000 : 0;
+  const slow =
+    streamSocket?.readyState === 1
+      ? 0
+      : data?.pressure === 2
+        ? 15000
+        : data?.pressure === 1
+          ? 7000
+          : 0;
   const quiet =
     data &&
     mode === "ask" &&

@@ -11,6 +11,10 @@ import { z } from "zod";
 import ip from "ipaddr.js";
 const enc = new TextEncoder(),
   uuid = () => crypto.randomUUID(),
+  movementId = () =>
+    btoa(
+      String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
+    ).slice(0, 22),
   M = 1e6,
   day = 86400;
 const hex = (b) =>
@@ -291,14 +295,16 @@ async function handle(req, env) {
     secret = (await one("select v from secrets where k='alias'")).v;
   }
   let addr = ip.process(req.headers.get("CF-Connecting-IP") || "0.0.0.0"),
-    net = await mac(
-      secret,
-      "net:" +
-        addr
-          .toByteArray()
-          .slice(0, addr.kind() === "ipv4" ? 3 : 6)
-          .join("."),
-    );
+    net = auth
+      ? await mac(
+          secret,
+          "net:" +
+            addr
+              .toByteArray()
+              .slice(0, addr.kind() === "ipv4" ? 3 : 6)
+              .join("."),
+        )
+      : null;
   let limit =
     (auth ? net : u) +
     ":" +
@@ -322,7 +328,7 @@ async function handle(req, env) {
   const move = (src, dst, amount, kind, p = null, r = null) =>
     sql(
       "insert into movements values(?,?,?,?,?,?,?,?,?)",
-      uuid(),
+      movementId(),
       src,
       dst,
       amount,
@@ -425,7 +431,7 @@ async function handle(req, env) {
           ),
           sql(
             "insert into movements select ?,'mint',?,20000000,'grant',null,null,?,null where (select count(*) from users where net=? and created>?)<=2",
-            uuid(),
+            movementId(),
             user,
             now,
             net,
@@ -923,7 +929,19 @@ async function handle(req, env) {
     if (path !== "sync/events") fail("NOT_FOUND", 404);
     const market = await sample(db, now, pressure);
     if (me.seen <= now - (me.mode === "answer" ? 5 : 15)) {
-      await sql("update users set seen=? where id=?", now, u).run();
+      const ack = Number(url.searchParams.get("cursor"));
+      // Events invalidate full authorized snapshots. Other devices reconstruct from source.
+      if (Number.isSafeInteger(ack) && ack > 0)
+        await db.batch([
+          sql("update users set seen=? where id=?", now, u),
+          sql(
+            "delete from user_events where u=? and id<=? and at<=?",
+            u,
+            ack,
+            now - 60,
+          ),
+        ]);
+      else await sql("update users set seen=? where id=?", now, u).run();
       if (
         await one(
           "insert into config values('gc',?) on conflict(k) do update set v=excluded.v where v<=? returning v",
@@ -977,7 +995,7 @@ async function handle(req, env) {
           // Roll up only fully scrubbed, unreferenced threads, in the same atomic batch.
           sql(
             `insert into retirement select id from prompts where expires<? and body='' and not exists(select 1 from responses r where r.p=prompts.id and r.body!='') order by expires limit 500`,
-            now - 30 * day,
+            now - 8 * day,
           ),
           sql(`insert into retired_stats select a.u,count(r.rating),coalesce(sum(r.rating),0),count(distinct a.p),count(distinct r.p)
             from assignments a left join responses r on r.p=a.p and r.u=a.u where a.p in(select p from retirement) group by a.u
@@ -992,7 +1010,7 @@ async function handle(req, env) {
             "update users set net=null where net is not null and created<?",
             now - day,
           ),
-          sql("delete from user_events where at<?", now - 8 * day),
+          sql("delete from user_events where at<?", now - day),
           sql("delete from idempotency_keys where at<?", now - 2 * day),
         ]);
       }
@@ -1005,26 +1023,83 @@ async function handle(req, env) {
       )
         await dispatch();
     }
-    let prompts = await all(
-      "select id,body,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,(kind='adaptive' and exists(select 1 from assignments a where a.p=prompts.id and a.u=? and a.at>=prompts.created+120)) rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
-        escrow +
-        " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
-        access +
-        " and expires>? order by (closed=0 and expires>unixepoch() and u<>? and not exists(select 1 from responses already where already.p=prompts.id and (prompts.kind='adaptive' or already.u=?))) desc,created desc,rowid desc limit 40",
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      now - day,
-      u,
-      u,
-    );
+    // One round trip and one authorized read snapshot for all independent rows.
+    const [
+      prompts,
+      replies,
+      [wallet],
+      history,
+      events,
+      invitations,
+      keyRows,
+      waivers,
+    ] = (
+      await db.batch([
+        sql(
+          "select id,body,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,(kind='adaptive' and exists(select 1 from assignments a where a.p=prompts.id and a.u=? and a.at>=prompts.created+120)) rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+            escrow +
+            " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
+            access +
+            " and expires>? order by (closed=0 and expires>unixepoch() and u<>? and not exists(select 1 from responses already where already.p=prompts.id and (prompts.kind='adaptive' or already.u=?))) desc,created desc,rowid desc limit 40",
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          now - day,
+          u,
+          u,
+        ),
+        sql(
+          "select r.id,r.p,r.body,r.rating,r.ask,r.at,a.alias,exists(select 1 from follow_routes where child=r.p and preferred=r.u) previousRespondent,r.u=? mine from responses r join assignments a on a.u=r.u and a.p=r.p join prompts on prompts.id=r.p where prompts.expires>? and prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
+            access +
+            " and (prompts.u=? or r.u=?) and not exists(select 1 from blocks where (u=? and v=r.u) or (v=? and u=r.u)) order by r.at desc limit 300",
+          u,
+          now - day,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+          u,
+        ),
+        sql(
+          `select available_micro_emp balance,reserved_micro_emp reserved,case when ? then 1 else ${earnedSQL} end unlocked from wallets where user_id=?`,
+          +aged,
+          u,
+          u,
+        ),
+        sql(
+          "select kind,at,case when dst=? then amount else -amount end delta from movements where src=? or dst=? order by at desc limit 25",
+          u,
+          u,
+          u,
+        ),
+        sql(
+          "select id,p from user_events where u=? and id>? order by id limit 100",
+          u,
+          Number(url.searchParams.get("cursor")) || 0,
+        ),
+        sql(
+          "select 1 from peer_links where dst=? and expires>? and phase in ('invite','https_invite') limit 1",
+          u,
+          now,
+        ),
+        sql("select id from keys where u=?", u),
+        market.fee === 1 && !aged && !pressure
+          ? sql("select 1 where " + introductory, u, u)
+          : sql("select 1 where 0"),
+      ])
+    ).map((row) => row.results);
     const paths = [];
     for (const p of prompts) {
       if (p.dagRefs)
@@ -1036,47 +1111,10 @@ async function handle(req, env) {
       paths.flatMap(([, refs, v]) => v.map(([i]) => refs[i])),
     );
     for (const [p, refs, v] of paths) p.context = renderPath(refs, v, selected);
-    let replies = await all(
-      "select r.id,r.p,r.body,r.rating,r.ask,r.at,a.alias,exists(select 1 from follow_routes where child=r.p and preferred=r.u) previousRespondent,r.u=? mine from responses r join assignments a on a.u=r.u and a.p=r.p join prompts on prompts.id=r.p where prompts.expires>? and prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
-        access +
-        " and (prompts.u=? or r.u=?) and not exists(select 1 from blocks where (u=? and v=r.u) or (v=? and u=r.u)) order by r.at desc limit 300",
-      u,
-      now - day,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-      u,
-    );
-    let wallet = await one(
-      `select available_micro_emp balance,reserved_micro_emp reserved,case when ? then 1 else ${earnedSQL} end unlocked from wallets where user_id=?`,
-      +aged,
-      u,
-      u,
-    );
-    let history = await all(
-      "select kind,at,case when dst=? then amount else -amount end delta from movements where src=? or dst=? order by at desc limit 25",
-      u,
-      u,
-      u,
-    );
-    let events = await all(
-      "select id,p from user_events where u=? and id>? order by id limit 100",
-      u,
-      Number(url.searchParams.get("cursor")) || 0,
-    );
     const state = {
-      fee: await userFee(market.fee),
-      incoming: !!(await one(
-        "select 1 from peer_links where dst=? and expires>? and phase in ('invite','https_invite') limit 1",
-        u,
-        now,
-      )),
+      premium: market.premium,
+      fee: waivers.length ? 0 : market.fee,
+      incoming: !!invitations.length,
       pressure,
       serverTime: Date.now(),
       local: await mac(secret, "local:" + u),
@@ -1087,7 +1125,7 @@ async function handle(req, env) {
       reserved: wallet.reserved,
       transferUnlocked: !!wallet.unlocked,
       history,
-      keys: (await all("select id from keys where u=?", u)).map((k) => k.id),
+      keys: keyRows.map((k) => k.id),
       mode: me.mode,
       role: me.role,
       lang: me.lang,
@@ -1529,7 +1567,7 @@ async function handle(req, env) {
  count(*) filter(where issuer=? and dst=? and at>?) pair,
  count(*) filter(where issuer=? and dst=? and at>?) rev from movements where kind='mine' and (at>? or p=?)
  ) where amt>0 and burst<2 and pair<3 and (pair<2 or rev<2)`,
-                uuid(),
+                movementId(),
                 v,
                 p.id,
                 r.id,
