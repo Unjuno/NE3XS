@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="/style.css" />
     <script nonce="NONCE" type="module" src="/ui.js"></script>
   </head>
-  <body>
+  <body class="guest">
     <aside>
       <div class="brand">
         <svg
@@ -44,7 +44,6 @@
         >NE3XS <button id="hide" data-i="panel" aria-label="Close"></button>
       </div>
       <button id="new" class="outline"></button>
-      <nav></nav>
       <div class="eyebrow" id="histLabel"></div>
       <section id="hist"></section>
       <footer>
@@ -55,10 +54,10 @@
       <header>
         <button id="menu" data-i="panel" aria-label="Menu"></button
         ><span class="miniBrand">NE3XS</span>
-        <div id="model" role="group">
+        <nav id="model">
           <button type="button" data-a="mode" data-id="ask"></button
           ><button type="button" data-a="mode" data-id="answer"></button>
-        </div>
+        </nav>
         <div class="right">
           <button id="theme" data-i="moon" aria-label="Theme"></button
           ><button id="language"></button><button id="account"></button>

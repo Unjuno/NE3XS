@@ -1194,10 +1194,6 @@ async function sync(force = false, starter) {
 }
 const promptBy = (id) =>
   data?.prompts.find((x) => x.id === id) || archive.find((x) => x.id === id);
-const modes = () => ({
-  ask: t("質問する", "Ask"),
-  answer: t("回答する", "Answer"),
-});
 function estimate(v) {
   return (
     (data?.fee ?? 0) +
@@ -1232,7 +1228,7 @@ function price() {
           ? t("質問は無料", "Free to ask")
           : "";
   $("#context").textContent = selected.length
-    ? t("共有文脈 ", "Shared ") +
+    ? t("引用する回答 ", "Quoted replies ") +
       selected.length +
       "/" +
       (selected.length > 64 ||
@@ -1379,7 +1375,7 @@ function invitation(q, side = false, paused = false) {
       paused ? t("続きを書く", "Resume") : t("回答する", "Answer"),
       q.id,
     ) +
-    (paused ? "" : btn("skip", t("次の質問 →", "Next question →"), q.id)) +
+    (paused ? "" : btn("skip", t("スキップ", "Skip"), q.id)) +
     "</div></article>"
   );
 }
@@ -1451,11 +1447,6 @@ function render() {
   );
   if (document.title !== title) document.title = title;
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
-  $("nav").innerHTML = Object.entries(modes())
-
-    .map(([k, l]) => btn("mode", icon(k) + l, k))
-    .join("");
-  $("nav [data-id=" + mode + "]").className = "active";
   $("#wallet").innerHTML =
     icon("wallet") +
     t("ウォレット", "Wallet") +
@@ -1482,13 +1473,19 @@ function render() {
     : t("ログイン", "Sign in");
   $("#language").ariaLabel = en ? "日本語に切り替え" : "Switch to English";
   $("#x").ariaLabel = $("#hide").ariaLabel = t("閉じる", "Close");
-  $("#menu").ariaLabel = t("メニュー", "Menu");
+  document.body.classList.toggle("guest", !data);
+  if (!data && document.body.classList.contains("open")) closeDrawer();
+  $("#menu").ariaLabel = data
+    ? t("履歴と設定", "History and settings")
+    : t("設定", "Settings");
+  $("#menu").innerHTML = icon(data ? "panel" : "settings");
   $("#send").ariaLabel = t("送信", "Send");
-  $("#theme").ariaLabel = t("明暗を切り替え", "Toggle light and dark");
+
   $("#language").textContent = en ? "JA" : "EN";
   for (const item of all("#model button")) {
     item.textContent =
       item.dataset.id === "ask" ? t("質問", "Ask") : t("回答", "Answer");
+    item.classList.toggle("active", item.dataset.id === mode);
     item.setAttribute("aria-pressed", String(item.dataset.id === mode));
   }
   $("#model").ariaLabel = t(
@@ -1504,6 +1501,11 @@ function render() {
   $("#hist").innerHTML =
     historyButtons(hist, a) ||
     "<p>" + t("まだ履歴はありません", "Nothing here yet") + "</p>";
+  for (const item of all("#hist button"))
+    if (item.dataset.id === active) {
+      item.classList.add("current");
+      item.setAttribute("aria-current", "page");
+    }
   $("main").classList.toggle("thread", thread);
   $("#hero").hidden = thread;
   $("h1").textContent = t("誰かに、聞いてみよう。", "What’s on your mind?");
@@ -1531,7 +1533,10 @@ function render() {
       '<div class="row"><h2>' +
       t("あなたなら、どう答える？", "What would you say?") +
       "</h2>" +
-      btn("prefs", icon("settings") + t("詳細設定", "Preferences")) +
+      btn(
+        "prefs",
+        icon("settings") + t("言語・得意分野", "Languages & topics"),
+      ) +
       "</div>" +
       (queue.length
         ? invitation(queue[0])
@@ -1575,7 +1580,9 @@ function render() {
               ? t("● 回答を見る", "● View reply")
               : t("← 自分の質問", "← My question"),
           )
-        : btn("back", "← " + (a ? t("受信箱", "Inbox") : t("戻る", "Back")))) +
+        : a
+          ? btn("back", "← " + t("受信箱", "Inbox"))
+          : btn("back", icon("plus") + t("新しい質問", "New question"))) +
       (p.parent && promptBy(p.parent)
         ? btn("open", t("元の質問", "Original question"), p.parent)
         : "") +
@@ -1586,7 +1593,7 @@ function render() {
         ? answered.has(p.id)
           ? ""
           : btn("skip", t("スキップ", "Skip"))
-        : btn("back", icon("plus") + t("新しい質問", "New question"))) +
+        : "") +
       (live && (a || !closed) ? moreBtn("") : "") +
       "</div>";
     const ctx = JSON.parse(p.context);
@@ -1751,14 +1758,6 @@ function render() {
             : "") +
           moreBtn(r.id) +
           "</div>";
-        if (chosen)
-          out += btn(
-            "context",
-            "✓ " +
-              t("みんなへの質問に含める", "Included in next question") +
-              " ×",
-            r.id,
-          );
       } else if (r.rating)
         out += '<small class="score">★ ' + e(r.rating) + "</small>";
       out += "</article>";
@@ -1868,21 +1867,17 @@ function settings() {
         ],
         en ? "en" : "ja",
       ) +
-      select(
-        t("PCでの送信キー", "Desktop send shortcut"),
-        "shortcut",
-        [
-          ["enter", t("Enter で送信", "Enter to send")],
-          ["mod", t("Ctrl / ⌘ + Enter で送信", "Ctrl / ⌘ + Enter to send")],
-        ],
-        localStorage.shortcut || "enter",
-      ) +
-      "<small>" +
-      t(
-        "スマホでは改行キーで改行し、矢印で送信します。",
-        "On mobile, use Return for a new line and the arrow to send.",
-      ) +
-      "</small>" +
+      (innerWidth > 760
+        ? select(
+            t("送信キー", "Send shortcut"),
+            "shortcut",
+            [
+              ["enter", t("Enter で送信", "Enter to send")],
+              ["mod", t("Ctrl / ⌘ + Enter で送信", "Ctrl / ⌘ + Enter to send")],
+            ],
+            localStorage.shortcut || "enter",
+          )
+        : "") +
       (data
         ? select(
             t("回答待ちのとき", "While waiting"),
@@ -1920,7 +1915,7 @@ function settings() {
     t("完了", "Done"),
     (v) => {
       theme = localStorage.theme = v.theme;
-      localStorage.shortcut = v.shortcut;
+      if (v.shortcut) localStorage.shortcut = v.shortcut;
       if (data && v.offers)
         localStorage.setItem("whileWaiting:" + scope, v.offers);
       en = (localStorage.locale = v.locale) === "en";
@@ -2154,14 +2149,9 @@ $("#language").onclick = () => {
   closeDelivery();
   render();
 };
-$("#theme").onclick = () => {
-  theme = localStorage.theme = document.body.classList.contains("dark")
-    ? "light"
-    : "dark";
-  paint();
-};
 matchMedia("(prefers-color-scheme:dark)").onchange = paint;
 $("#menu").onclick = () => {
+  if (!data) return settings();
   document.body.classList.remove("collapsed");
   if (innerWidth <= 760) {
     document.body.classList.add("open");
@@ -2300,7 +2290,11 @@ function openDelivery() {
       "text",
       'required pattern="[a-z]{2,3}" maxlength=3 autocapitalize=none placeholder="it"',
     ) +
-    '</div><div class="dispatchRow"><span>' +
+    '</div><details class="extraDelivery" ' +
+    (cfg.priority || cfg.days > 1 ? "open" : "") +
+    "><summary>" +
+    t("優先度・受付期間", "Priority & duration") +
+    '<span></span></summary><div class="dispatchRow"><span>' +
     t("優先度", "Priority") +
     '</span><div class="segments">' +
     priorityLabels()
@@ -2321,8 +2315,8 @@ function openDelivery() {
     '">−</button><b></b><button type="button" data-day="1" aria-label="' +
     t("1日長く", "One day more") +
     '">+</button></div><button type="button" id="restoreDefaults">' +
-    t("リセット", "Reset") +
-    '</button></div><small id="costDetail" role="status"></small>';
+    t("標準に戻す", "Reset") +
+    '</button></div><small id="costDetail" role="status"></small></details>';
   const lang = box.querySelector("[name=lang]"),
     code = box.querySelector("[name=code]"),
     tag = box.querySelector("[name=tag]");
@@ -2339,18 +2333,21 @@ function openDelivery() {
         String(+el.dataset.priority === cfg.priority),
       );
     box.querySelector(".stepper b").textContent = durationLabel();
+    box.querySelector("summary span").textContent =
+      priorityLabels()[cfg.priority] + " · " + durationLabel();
     box.querySelector('[data-day="-1"]').disabled = cfg.days === 1;
     box.querySelector('[data-day="1"]').disabled = cfg.days === 7;
     price();
   }
+  box.querySelector("details").ontoggle = () => {
+    if (!box.hidden && box.querySelector("details")?.open)
+      box.scrollIntoView({ block: "nearest" });
+  };
   box.oninput = update;
   box.onclick = (ev) => {
     const b = ev.target.closest("button");
     if (!b || busy) return;
     if (b.id === "restoreDefaults") {
-      localStorage.removeItem("replyLanguage");
-      lang.value = "auto";
-      tag.value = code.value = "";
       cfg.priority = 0;
       cfg.days = 1;
     } else if (b.dataset.priority) cfg.priority = +b.dataset.priority;
@@ -2550,8 +2547,8 @@ async function action(a, id, q) {
   }
   if (
     a === "mode" &&
-    draft.value.trim() &&
-    !confirm(t("書きかけの内容を破棄しますか？", "Discard your draft?"))
+    (draft.value.trim() || selected.length) &&
+    !confirm(t("下書きや引用を破棄しますか？", "Discard draft and quotes?"))
   )
     return;
   if (!data && a === "mode" && id === "ask") {
@@ -2579,9 +2576,13 @@ async function action(a, id, q) {
     return;
   }
   if (a === "open" || a === "back") {
+    if (a === "open" && id && id === active && !sideRoot) {
+      if (document.body.classList.contains("open")) closeDrawer();
+      return;
+    }
     if (
-      draft.value.trim() &&
-      !confirm(t("書きかけの内容を破棄しますか？", "Discard your draft?"))
+      (draft.value.trim() || selected.length) &&
+      !confirm(t("下書きや引用を破棄しますか？", "Discard draft and quotes?"))
     )
       return;
     reset();
@@ -2600,7 +2601,7 @@ async function action(a, id, q) {
     const current = data.lang.split(","),
       other = current.filter((k) => !langs.some(([c]) => c === k));
     sheet(
-      t("詳細設定", "Preferences"),
+      t("言語・得意分野", "Languages & topics"),
       '<div class="preferences">' +
         "<fieldset><legend>" +
         t("回答できる言語", "Languages you can answer in") +

@@ -32,6 +32,10 @@ with sync_playwright() as p:
   assert page.locator('[data-a=terms]').count()==1
   page.click('#apply')
   assert page.get_attribute('#model [data-id=ask]','aria-pressed')=='true'
+  assert not page.is_visible('aside') and page.locator('[data-a=mode]').count()==2
+  page.click('#menu');assert page.is_visible('[name=theme]')
+  assert page.is_visible('[name=shortcut]')==(width>760)
+  page.click('#x')
   page.emulate_media(reduced_motion='no-preference')
   page.click('#account')
   page.check('#age')
@@ -82,6 +86,8 @@ with sync_playwright() as p:
  a.click('#options')
  assert a.locator('[name=n]').count()==0
  assert not a.locator('[name=kind],nav [data-id=idle]').count()
+ assert not a.is_visible('[data-priority]')
+ a.click('.extraDelivery summary')
  a.click('[data-priority="1"]')
  a.click('[data-day="1"]')
  assert '4 EMP' in a.inner_text('#price') and '期間' in a.inner_text('#costDetail')
@@ -109,7 +115,6 @@ with sync_playwright() as p:
  assert a.input_value('[name=lang]')=='ko'
  a.select_option('[name=lang]','auto')
  a.click('#options')
- b.click('#menu')
  b.click('nav [data-id=answer]')
  b.click('[data-a=prefs]')
  b.uncheck('[name=accept][value=ja]')
@@ -125,6 +130,8 @@ with sync_playwright() as p:
  b.click('#x')
  print('PASS route preview, cancel, locale, shortcut and mobile availability persistence')
  a.click('#options')
+ assert not a.is_visible('[data-priority]')
+ a.click('.extraDelivery summary')
  a.click('[data-priority="1"]')
  a.click('#options')
  a.fill('textarea','How do I pick a book?')
@@ -216,7 +223,7 @@ with sync_playwright() as p:
  assert api(third)['balance']==0
  assert not api(third)['prompts']
  third.wait_for_function("document.querySelector('#price').textContent.includes('無料')")
- third.click('#options');third.click('[data-priority="1"]')
+ third.click('#options');third.click('.extraDelivery summary');third.click('[data-priority="1"]')
  assert 'あと2 EMP' in third.inner_text('#costDetail')
  third.click('#options')
  assert api(b)['transferUnlocked']
