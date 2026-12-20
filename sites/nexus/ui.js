@@ -47,6 +47,85 @@ const emp = (n) =>
   Number(n / 1e6).toLocaleString(en ? "en" : "ja", {
     maximumFractionDigits: 6,
   }) + " EMP";
+function compactEmp(n) {
+  if (n % 10000 === 0) return emp(n);
+  return (
+    t("約", "≈") +
+    (n / 1e6).toLocaleString(en ? "en" : "ja", { maximumFractionDigits: 2 }) +
+    " EMP"
+  );
+}
+function ledgerName(kind) {
+  return (
+    {
+      mine: t("回答への評価報酬", "Answer reward"),
+      grant: t("初回付与", "Welcome credit"),
+      utility: t("配信・拡張", "Delivery and extras"),
+      reserve: t("懸賞の確保", "Bounty reserved"),
+      refund: t("懸賞の返還", "Bounty refund"),
+      release: t("懸賞の受取", "Bounty received"),
+      tip: t("チップ", "Tip"),
+    }[kind] || t("取引", "Transaction")
+  );
+}
+function whoLabel(r) {
+  return promptBy(r.p)?.kind === "follow"
+    ? t("先ほどの回答者", "Same respondent")
+    : r.alias;
+}
+function tipReason() {
+  if (!data) return "";
+  if (data.balance < 1e6)
+    return t(
+      "チップは1 EMPからです。回答に評価がつくと報酬を得られます。",
+      "Tips start at 1 EMP. Rated answers can earn EMP.",
+    );
+  if (!data.transferUnlocked)
+    return t(
+      "登録から24時間後、または最初の回答報酬を受け取ると贈れます。",
+      "Tips unlock after 24 hours or your first answer reward.",
+    );
+  return "";
+}
+function shortage(cost) {
+  if (!data || cost * 1e6 <= data.balance) return "";
+  return t(
+    "あと" + emp(cost * 1e6 - data.balance) + "必要です",
+    emp(cost * 1e6 - data.balance) + " more needed",
+  );
+}
+let readReplies = new Set();
+function historyButtons(hist, a) {
+  const unread = new Set();
+  let dirty = false;
+  for (const r of data?.replies || []) {
+    if (r.mine || readReplies.has(r.id)) continue;
+    if (!a && r.p === active && !document.hidden) {
+      readReplies.add(r.id);
+      dirty = true;
+    } else unread.add(r.p);
+  }
+  if (dirty)
+    try {
+      localStorage.setItem(
+        "read:" + scope,
+        JSON.stringify([...readReplies].slice(-600)),
+      );
+    } catch {}
+  return hist
+    .map((p) =>
+      btn(
+        "open",
+        (!a && unread.has(p.id)
+          ? '<span class="green" aria-label="' +
+            t("未読", "Unread") +
+            '">● </span>'
+          : "") + e(p.body),
+        p.id,
+      ),
+    )
+    .join("");
+}
 function replyLanguage() {
   const code = localStorage.replyLanguage;
   return code && /^[a-z]{2,3}$/.test(code) ? code : en ? "en" : "ja";
@@ -297,6 +376,8 @@ async function auth(kind) {
     challenge: a.challenge,
   });
   await sync(true);
+  if (kind !== "add" && draft.value.trim() && mode === "ask")
+    dialog.addEventListener("close", () => draft.focus(), { once: true });
 }
 function signin() {
   sheet(
@@ -372,6 +453,12 @@ async function sync(force = false) {
       archive = [];
       cursor = 0;
       scope = v.local;
+      readReplies = new Set();
+      try {
+        readReplies = new Set(
+          JSON.parse(localStorage.getItem("read:" + scope) || "[]"),
+        );
+      } catch {}
       // Only clear this account's retired device-local profile thumbnail.
       localStorage.removeItem("portrait:" + scope);
       await cache(false, generation).catch(() => {});
@@ -468,7 +555,14 @@ function estimate(v) {
 function price() {
   let bytes = new TextEncoder().encode(selected.join("")).length;
   const amount = estimate(cfg);
-  $("#price").textContent = mode === "answer" || !amount ? "" : amount + " EMP";
+  $("#price").textContent =
+    mode !== "ask"
+      ? ""
+      : amount
+        ? amount + " EMP"
+        : data?.balance === 0
+          ? t("質問は無料", "Free to ask")
+          : "";
   $("#context").textContent = selected.length
     ? t("共有文脈 ", "Shared ") +
       selected.length +
@@ -508,6 +602,7 @@ function moreBtn(id) {
     '">•••</button>'
   );
 }
+let waitTimer;
 function render() {
   if (
     previousPrompt !== active ||
@@ -546,7 +641,7 @@ function render() {
     icon("wallet") +
     t("ウォレット", "Wallet") +
     "<b>" +
-    (data ? emp(data.balance) : "— EMP") +
+    (data ? compactEmp(data.balance) : "— EMP") +
     "</b>";
   if (
     data &&
@@ -580,7 +675,7 @@ function render() {
     ? [...queue, ...inbox.filter((x) => answered.has(x.id))]
     : [...mine, ...archive.filter((x) => !mine.some((y) => y.id === x.id))];
   $("#hist").innerHTML =
-    hist.map((p) => btn("open", e(p.body), p.id)).join("") ||
+    historyButtons(hist, a) ||
     "<p>" + t("まだ履歴はありません", "Nothing here yet") + "</p>";
   $("main").classList.toggle("thread", thread);
   $("#hero").hidden = thread;
@@ -617,6 +712,14 @@ function render() {
       "</h2>" +
       btn("prefs", icon("settings") + t("受付設定", "Availability")) +
       "</div>" +
+      (queue.length && !localStorage.getItem("rewardHint:" + scope)
+        ? "<small>" +
+          t(
+            "回答に評価がつくと報酬を得られます。懸賞は別枠です。",
+            "Rated answers can earn EMP. Bounties are separate.",
+          ) +
+          "</small>"
+        : "") +
       (queue
         .map(
           (q) =>
@@ -737,23 +840,45 @@ function render() {
         "</select></div>";
     if (!rs.length && !a && !closed) {
       const waiting = p.delivered
-        ? t("届きました。返信を待っています", "Delivered. Waiting for a reply")
+        ? t(
+            "回答者に配信しました。返信待ちです",
+            "Sent to a respondent. Waiting for a reply",
+          )
         : p.kind === "follow"
           ? t("今は返信を受け付けていません", "Not accepting replies right now")
           : t("回答できる人を探しています", "Looking for someone to answer");
       out +=
         '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
         waiting +
-        "</div>";
+        "</div>" +
+        '<small id="waitHint" hidden>' +
+        t(
+          "画面を閉じても、履歴から回答を確認できます。",
+          "You can return to this question from your history.",
+        ) +
+        "</small>";
+      const remaining = Math.max(
+        0,
+        15000 - (serverSeconds() - p.created) * 1000,
+      );
+      clearTimeout(waitTimer);
+      waitTimer = setTimeout(() => {
+        const hint = $("#waitHint");
+        if (active === p.id && hint) hint.hidden = false;
+      }, remaining);
     }
     for (let r of rs) {
       const canTalk = !a && live && !closed;
       const chosen = selected.includes(r.body);
       out +=
         '<article class="response"><div class="row"><span class="humanMark" aria-hidden="true">' +
-        (a ? icon("answer") : sigil(r.alias)) +
+        (a
+          ? icon("answer")
+          : p.kind === "follow"
+            ? icon("follow")
+            : sigil(r.alias)) +
         '</span><b class="green">' +
-        (a ? t("あなた", "You") : e(r.alias)) +
+        (a ? t("あなた", "You") : e(whoLabel(r))) +
         "</b><small>" +
         new Date(r.at * 1000).toLocaleTimeString(en ? "en" : "ja", {
           hour: "2-digit",
@@ -778,7 +903,7 @@ function render() {
             ? (r.rating
                 ? '<small class="score">★ ' + e(r.rating) + "</small>"
                 : btn("stars", icon("star") + t("評価", "Rate"), r.id)) +
-              btn("tip", t("チップ", "Tip"), r.id)
+              (tipReason() ? "" : btn("tip", t("チップ", "Tip"), r.id))
             : "") +
           (canTalk && p.bounty
             ? btn("release", t("懸賞を渡す", "Award"), r.id)
@@ -1041,8 +1166,9 @@ $("#wallet").onclick = () =>
                 '<div class="row"><small>' +
                 new Date(h.at * 1000).toLocaleDateString() +
                 " · " +
-                e(h.kind) +
+                e(ledgerName(h.kind)) +
                 "</small>" +
+                (h.delta > 0 ? "+" : "") +
                 emp(h.delta) +
                 "</div>",
             )
@@ -1413,14 +1539,31 @@ $("#options").onclick = () => {
       t("送信時の合計  ", "Total on send  ") +
       cost +
       " EMP" +
-      (cfg.bounty ? t("（懸賞込み）", " incl. bounty") : "");
+      (cfg.bounty ? t("（懸賞込み）", " incl. bounty") : "") +
+      (shortage(cost) ? " · " + shortage(cost) : "");
   }
   $("#fields").oninput = update;
   update();
 };
 function amount(action, id) {
+  if (action === "tip" && tipReason())
+    return sheet(
+      t("チップ", "Tips"),
+      "<p>" +
+        t("残高 ", "Balance ") +
+        emp(data.balance) +
+        "</p><p>" +
+        tipReason() +
+        "</p>",
+    );
+
   let a = mode === "answer",
-    max = a || action === "tip" ? 200 : 500;
+    max =
+      action === "tip"
+        ? Math.min(200, Math.floor(data.balance / 1e6))
+        : a
+          ? 200
+          : 500;
   sheet(
     action === "tip"
       ? t("チップを贈る", "Send a tip")
@@ -1450,6 +1593,24 @@ function amount(action, id) {
       price();
     },
   );
+  if (!a && !action && data) {
+    const hint = document.createElement("small");
+    hint.setAttribute("aria-live", "polite");
+    $("#fields").append(hint);
+    const update = () => {
+      const bounty = Number($("[name=value]").value);
+      const cost = estimate({ ...cfg, bounty });
+      hint.textContent =
+        t("合計 ", "Total ") +
+        cost +
+        " EMP" +
+        (shortage(cost) ? " · " + shortage(cost) : "");
+      $("#apply").disabled =
+        !!bounty && (!data?.transferUnlocked || !!shortage(cost));
+    };
+    $("#fields").oninput = update;
+    update();
+  }
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
@@ -1606,6 +1767,8 @@ async function action(a, id, q) {
     if (!confirm(t("この端末の履歴を消去しますか？", "Clear device history?")))
       return;
     archive = [];
+    readReplies.clear();
+    localStorage.removeItem("read:" + scope);
     await cache(true);
     dialog.close();
     render();
@@ -1684,6 +1847,9 @@ async function action(a, id, q) {
       t("回答のメニュー", "Reply options"),
       '<div class="extras">' +
         peerButton(r) +
+        (data.replies.some((x) => x.id === id) && tipReason()
+          ? btn("tip", t("チップについて", "About tips"), id)
+          : "") +
         btn(
           "context",
           selected.includes(r.body)
@@ -1719,7 +1885,7 @@ async function action(a, id, q) {
     sheet(
       t("続きを聞く", "Follow up"),
       '<div class="quoteLine"><b>' +
-        e(r.alias) +
+        e(whoLabel(r)) +
         "</b><div>" +
         e(r.body) +
         "</div></div><label>" +
@@ -1919,6 +2085,9 @@ $("#composer").onsubmit = async (ev) => {
       if (mode === "answer") {
         await api("reply", { p: active, body, ask });
         ask = 0;
+        try {
+          localStorage.setItem("rewardHint:" + scope, "1");
+        } catch {}
       } else {
         let result = await api("prompt", {
           ...cfg,
@@ -1940,6 +2109,31 @@ $("#composer").onsubmit = async (ev) => {
     }
   };
   let cost = price();
+  if (
+    mode === "ask" &&
+    (shortage(cost) || (cfg.bounty && !data.transferUnlocked))
+  )
+    return sheet(
+      t("配信設定の確認", "Review settings"),
+      "<p>" +
+        (shortage(cost) ||
+          t(
+            "懸賞は登録から24時間後、または初報酬後に使えます。",
+            "Bounties unlock after 24 hours or your first reward.",
+          )) +
+        "</p><p>" +
+        t(
+          "標準の自動配信は無料です。",
+          "Standard automatic delivery is free.",
+        ) +
+        "</p>",
+      t("設定に戻る", "Back to settings"),
+      () => {
+        dialog.addEventListener("close", () => $("#options").click(), {
+          once: true,
+        });
+      },
+    );
   if (mode === "ask" && (cost || selected.length || cfg.kind === "broadcast"))
     return sheet(
       t("配信前の確認", "Review"),
@@ -2222,7 +2416,7 @@ function attachment(link) {
       ? t("画像・音声を送る", "Send image or audio")
       : t("受信の確認", "Review transfer"),
     "<strong>" +
-      e(who.mine ? t("質問した人", "Asker") : who.alias) +
+      e(who.mine ? t("質問した人", "Asker") : whoLabel(who)) +
       "</strong>" +
       (sending
         ? input(
@@ -2511,7 +2705,9 @@ async function peerPoll() {
         return;
       if (l)
         peerPanel(
-          (replyBy(l.r).mine ? t("質問した人", "Asker") : replyBy(l.r).alias) +
+          (replyBy(l.r).mine
+            ? t("質問した人", "Asker")
+            : whoLabel(replyBy(l.r))) +
             " · " +
             (l.mime.startsWith("image/")
               ? t("画像", "Image")
@@ -2575,16 +2771,27 @@ paint();
 render();
 sync(true);
 async function loop() {
+  const started = performance.now();
   await sync();
+  // Budget the round trip inside the interval. Only accelerate a live thread
+  // during the first 90 seconds after answering. Never overlap polls.
+  const recentAnswer =
+    mode === "answer" &&
+    active &&
+    data?.replies.some(
+      (r) => r.p === active && r.mine && r.at >= serverSeconds() - 90,
+    );
   const waiting =
+    recentAnswer ||
     (mode === "answer" && !active) ||
     (mode === "ask" && active && !data?.replies.some((r) => r.p === active));
-  setTimeout(
-    loop,
-    offline ? 20000 : mode === "idle" ? 30000 : waiting ? 2200 : 5000,
-  );
+  const interval =
+    waiting && !document.hidden && data && !busy && !syncing
+      ? Math.max(750, 2200 - (performance.now() - started))
+      : 5000;
+  setTimeout(loop, offline ? 20000 : mode === "idle" ? 30000 : interval);
 }
 setTimeout(loop, 2200);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) sync();
+  if (!document.hidden && data && !busy && !syncing) sync(true);
 });

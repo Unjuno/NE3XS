@@ -688,6 +688,9 @@ async function handle(req, env) {
       if (tx.length) await db.batch(tx);
     }
   }
+  const earnedSQL =
+    "exists(select 1 from movements where dst=? and kind='mine')";
+  const aged = me.created <= now - day;
   if (!post) {
     if (path === "admin") {
       if (!["admin", "owner", "moderator", "auditor"].includes(me.role))
@@ -800,7 +803,9 @@ async function handle(req, env) {
       u,
     );
     let wallet = await one(
-      "select available_micro_emp balance,reserved_micro_emp reserved from wallets where user_id=?",
+      `select available_micro_emp balance,reserved_micro_emp reserved,case when ? then 1 else ${earnedSQL} end unlocked from wallets where user_id=?`,
+      +aged,
+      u,
       u,
     );
     let history = await all(
@@ -820,7 +825,9 @@ async function handle(req, env) {
       prompts,
       replies,
       events,
-      ...wallet,
+      balance: wallet.balance,
+      reserved: wallet.reserved,
+      transferUnlocked: !!wallet.unlocked,
       history,
       keys: (await all("select id from keys where u=?", u)).map((k) => k.id),
       mode: me.mode,
@@ -929,10 +936,7 @@ async function handle(req, env) {
     );
   }
   if (["tip", "release"].includes(path) || b.bounty) {
-    if (
-      me.created > now - day &&
-      !(await one("select 1 from movements where dst=? and kind='mine'", u))
-    )
+    if (!aged && !(await one("select 1 where " + earnedSQL, u)))
       fail("TRANSFER_LOCKED", 403);
   }
   if (path === "prompt") {

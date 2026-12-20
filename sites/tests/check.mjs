@@ -61,6 +61,8 @@ async function call(
   return { ...v, status: r.status };
 }
 const sync = (w) => call(w, "sync/events");
+assert.equal((await sync(a)).transferUnlocked, true);
+assert.equal((await sync(d)).transferUnlocked, false);
 assert.equal((await call(a, "avatar", { icon: 2 })).status, 404);
 assert.ok(!("icon" in (await sync(a))));
 const p = {

@@ -186,6 +186,12 @@ with sync_playwright() as p:
  b.fill('#composer textarea','Try the chapter on building a reading habit.')
  b.click('#send')
  a.wait_for_selector('.replyText',timeout=16000)
+ assert '先ほどの回答者' in a.inner_text('article.response')
+ assert 'Human #' not in a.inner_text('article.response')
+ assert a.locator('article [data-a=tip]').count()==0
+ a.click('article [data-a=more]');a.click('[data-a=tip]')
+ assert a.locator('#apply').is_hidden() and '24時間' in a.inner_text('#fields')
+ a.click('#x')
  assert 'reading habit' in a.locator('.replyText').text_content()
  assert api(a)['balance']==18000000
  print('PASS direct conversation across accounts, reply menu and optional rating')
@@ -210,6 +216,16 @@ with sync_playwright() as p:
  third=account(1024)
  assert api(third)['balance']==0
  assert not api(third)['prompts']
+ third.wait_for_function("document.querySelector('#price').textContent.includes('無料')")
+ third.click('#options');third.select_option('[name=priority]','1')
+ assert 'あと2 EMP' in third.inner_text('#sheet > .estimate')
+ third.click('#x')
+ assert api(b)['transferUnlocked']
+ b.click('#menu')
+ b.click('#wallet')
+ assert '回答への評価報酬' in b.inner_text('#fields')
+ b.click('#x')
+ print('PASS follow-up label, locked tips, free tier, cost gap and reward history')
  print('Third passkey on same subnet receives zero EMP and no private prompts')
  print('PASS local role reversal, bounty, repeated replies, IndexedDB, block, report')
 proc.terminate()
