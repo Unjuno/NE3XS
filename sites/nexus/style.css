@@ -1224,3 +1224,137 @@ article {
     box-shadow: 0 0 8px var(--jade);
   }
 }
+dialog:has(.preferences) {
+  padding: 0;
+  overflow: hidden;
+}
+#sheet:has(.preferences) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(88dvh - 3px);
+  padding: 18px 20px 16px;
+}
+#sheet:has(.preferences) #fields {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 10px -5px;
+  padding: 0 5px;
+  scrollbar-width: thin;
+}
+#sheet:has(.preferences) :is(.title, #apply) {
+  flex: none;
+}
+#sheet:has(.preferences) #apply {
+  min-height: 44px;
+}
+.preferences label,
+.preferences legend,
+.preferences summary {
+  font-size: 14px;
+  font-weight: 550;
+}
+.preferences :is(input, select) {
+  font-weight: 400;
+  min-height: 42px;
+}
+.preferences :is(small, p) {
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.6;
+  display: block;
+}
+.preferences details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  margin: 8px 0 0;
+}
+.preferences summary {
+  cursor: pointer;
+}
+.preferences details button {
+  background: var(--tint);
+  color: var(--green);
+  margin: 4px 0;
+}
+.preferences [data-a="clear"] {
+  background: none;
+  color: light-dark(#aa3030, #ffadad);
+  display: block;
+  margin-top: 16px;
+}
+.preferences .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.preferences .pair label {
+  min-width: 0;
+  margin-top: 0;
+}
+#sheet > .estimate {
+  flex: none;
+  margin-bottom: 8px;
+  text-align: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+}
+.preferences fieldset {
+  padding: 0;
+  border: none;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.preferences legend {
+  margin-bottom: 8px;
+}
+.preferences fieldset label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 0 7px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.preferences fieldset label:has(:checked) {
+  background: var(--tint);
+  color: var(--green);
+  border-color: transparent;
+}
+.preferences fieldset input {
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+}
+.preferences input[type="range"] {
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+#capacity {
+  float: right;
+  color: var(--green);
+}
+#langError:empty {
+  display: none;
+}
+@media (max-width: 760px) {
+  #sheet:has(.preferences) {
+    padding: 14px 16px;
+  }
+  .preferences :is(input, select) {
+    font-size: 16px;
+  }
+  .preferences .pair select {
+    padding: 8px 4px;
+  }
+}

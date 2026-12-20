@@ -48,10 +48,14 @@ const emp = (n) =>
   Number(n / 1e6).toLocaleString(en ? "en" : "ja", {
     maximumFractionDigits: 6,
   }) + " EMP";
+function replyLanguage() {
+  const code = localStorage.replyLanguage;
+  return code && /^[a-z]{2,3}$/.test(code) ? code : en ? "en" : "ja";
+}
 let cfg = {
     kind: "adaptive",
     n: 3,
-    lang: en ? "en" : "ja",
+    lang: replyLanguage(),
     priority: 0,
     days: 1,
     bounty: 0,
@@ -236,6 +240,10 @@ const select = (label, n, arr, v) =>
     .join("") +
   "</select></label>";
 function sheet(title, body, submit, fn) {
+  $("#sheet > .estimate")?.remove();
+  $("#fields").oninput = null;
+  $("#fields").onchange = null;
+  $("#fields").scrollTop = 0;
   $("#sheet h2").textContent = title;
   $("#fields").innerHTML = body;
   $("#apply").disabled = false;
@@ -243,6 +251,7 @@ function sheet(title, body, submit, fn) {
   $("#apply").textContent = submit || "";
   cb = fn;
   dialog.showModal();
+  $("#fields").scrollTop = 0;
 }
 $("#x").onclick = () => dialog.close();
 $("#sheet").onsubmit = async (ev) => {
@@ -423,25 +432,32 @@ async function sync(force = false) {
 }
 const promptBy = (id) =>
   data?.prompts.find((x) => x.id === id) || archive.find((x) => x.id === id);
-const modes = {
+const modes = () => ({
   ask: t("質問する", "Ask"),
   answer: t("回答する", "Answer"),
   idle: t("受付停止", "Idle"),
-};
-function price() {
-  let bytes = new TextEncoder().encode(selected.join("")).length;
-  let amount =
-    cfg.bounty +
-    [0, 2, 5][cfg.priority] +
-    2 * (cfg.days - 1) +
-    (cfg.kind === "multicast"
-      ? Math.max(0, cfg.n - 3)
-      : cfg.kind === "broadcast"
-        ? cfg.n > 15
+});
+function estimate(v) {
+  return (
+    v.bounty +
+    [0, 2, 5][v.priority] +
+    2 * (v.days - 1) +
+    (v.kind === "multicast"
+      ? Math.max(0, v.n - 3)
+      : v.kind === "broadcast"
+        ? v.n > 15
           ? 20
           : 10
         : 0) +
-    (selected.length > 32 || bytes > 32768 ? 3 : 0);
+    (selected.length > 32 ||
+    new TextEncoder().encode(selected.join("")).length > 32768
+      ? 3
+      : 0)
+  );
+}
+function price() {
+  let bytes = new TextEncoder().encode(selected.join("")).length;
+  const amount = estimate(cfg);
   $("#price").textContent = mode === "answer" || !amount ? "" : amount + " EMP";
   $("#context").textContent = selected.length
     ? t("共有文脈 ", "Shared ") +
@@ -457,14 +473,7 @@ function price() {
     (mode === "answer"
       ? t("報酬希望", "Request") + (ask ? " " + ask : "")
       : t("懸賞", "Bounty") + (cfg.bounty ? " " + cfg.bounty : ""));
-  $("#options").innerHTML =
-    icon("route") +
-    {
-      adaptive: t("自動配信", "Adaptive"),
-      broadcast: "Broadcast",
-      unicast: "Unicast",
-      multicast: "Multicast",
-    }[cfg.kind];
+  $("#options").innerHTML = icon("route") + routeName(cfg.kind);
   $("#options").hidden = mode === "answer";
   return amount;
 }
@@ -500,7 +509,7 @@ function render() {
       ) || [];
   document.documentElement.lang = en ? "en" : "ja";
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
-  $("nav").innerHTML = Object.entries(modes)
+  $("nav").innerHTML = Object.entries(modes())
     .map(([k, l]) => btn("mode", icon(k) + l, k))
     .join("");
   $("nav [data-id=" + mode + "]").className = "active";
@@ -537,6 +546,11 @@ function render() {
   $("#account").ariaLabel = data
     ? t("アカウント", "Account")
     : t("ログイン", "Sign in");
+  $("#language").ariaLabel = en ? "日本語に切り替え" : "Switch to English";
+  $("#x").ariaLabel = $("#hide").ariaLabel = t("閉じる", "Close");
+  $("#menu").ariaLabel = t("メニュー", "Menu");
+  $("#send").ariaLabel = t("送信", "Send");
+  $("#theme").ariaLabel = t("明暗を切り替え", "Toggle light and dark");
   $("#language").textContent = en ? "JA" : "EN";
   $("#model").innerHTML = '<span class="dot"></span> Human ' + icon("down");
   $("#histLabel").textContent = a
@@ -790,59 +804,108 @@ function safety(id) {
     btn("block", t("ブロック", "Block"), id)
   );
 }
-const save = t("保存", "Save"),
-  confirmText = t("確定", "Confirm");
+const save = () => t("保存", "Save"),
+  confirmText = () => t("確定", "Confirm");
 function reset() {
   active = "";
   selected = [];
   ask = 0;
   draft.value = "";
   document.body.classList.remove("open");
+  $("main").inert = false;
 }
 function settings() {
   sheet(
     t("設定", "Settings"),
-    select(
-      t("外観", "Theme"),
-      "theme",
-      [
-        ["auto", "System"],
-        ["light", "Light"],
-        ["dark", "Dark"],
-      ],
-      theme,
-    ) +
-      terms() +
+    '<div class="preferences">' +
+      select(
+        t("外観", "Appearance"),
+        "theme",
+        [
+          ["auto", t("端末に合わせる", "System")],
+          ["light", t("ライト", "Light")],
+          ["dark", t("ダーク", "Dark")],
+        ],
+        theme,
+      ) +
+      select(
+        t("表示言語", "Display language"),
+        "locale",
+        [
+          ["ja", "日本語"],
+          ["en", "English"],
+        ],
+        en ? "en" : "ja",
+      ) +
+      select(
+        t("PCでの送信キー", "Desktop send shortcut"),
+        "shortcut",
+        [
+          ["enter", t("Enter で送信", "Enter to send")],
+          ["mod", t("Ctrl / ⌘ + Enter で送信", "Ctrl / ⌘ + Enter to send")],
+        ],
+        localStorage.shortcut || "enter",
+      ) +
+      "<small>" +
+      t(
+        "スマホでは改行キーで改行し、矢印で送信します。",
+        "On mobile, use Return for a new line and the arrow to send.",
+      ) +
+      "</small>" +
       (data
-        ? "<p>" +
+        ? "<details><summary>" +
+          t("この端末の履歴", "History on this device") +
+          "</summary><p>" +
           t(
-            "端末履歴はパスキー同期の対象外です。",
-            "History stays on this device.",
+            "履歴は端末間で同期されません。別の端末に移すには、同じアカウントで復元してください。",
+            "History stays on this device. Restore with the same account.",
           ) +
           "</p>" +
-          btn("export", "Export · AES-GCM") +
-          input("Import", "backup", "", "file", 'accept=".ne3xs"') +
-          btn("import", "Import") +
-          btn("clear", t("端末履歴を消去", "Clear local history"))
-        : ""),
-    save,
+          btn("export", t("暗号化して保存", "Download encrypted backup")) +
+          input(
+            t("復元するファイル（最大32 MB）", "Backup file (up to 32 MB)"),
+            "backup",
+            "",
+            "file",
+            'accept=".ne3xs"',
+          ) +
+          btn("import", t("ファイルから復元", "Restore from file")) +
+          btn("clear", t("端末の履歴を消去", "Clear local history")) +
+          "</details>"
+        : "") +
+      terms() +
+      "</div>",
+    save(),
     (v) => {
       theme = localStorage.theme = v.theme;
+      localStorage.shortcut = v.shortcut;
+      en = (localStorage.locale = v.locale) === "en";
+      cfg.lang = replyLanguage();
       paint();
+      render();
     },
   );
 }
 async function backup(importing) {
   let file = $("[name=backup]").files[0];
   if (importing && (!file || file.size > 32000000))
-    throw Error("Select a backup under 32 MB");
+    throw Error(
+      t(
+        "32 MB以下のバックアップを選んでください",
+        "Select a backup up to 32 MB",
+      ),
+    );
   let pass = prompt(
     t(
       "バックアップのパスフレーズ（12文字以上）",
       "Backup passphrase (12+ characters)",
     ),
   );
-  if (!pass || pass.length < 12) return;
+  if (pass === null) return;
+  if (pass.length < 12)
+    throw Error(
+      t("12文字以上で入力してください", "Enter at least 12 characters"),
+    );
   let raw = importing
     ? new Uint8Array(await file.arrayBuffer())
     : crypto.getRandomValues(new Uint8Array(28));
@@ -887,14 +950,16 @@ async function backup(importing) {
           !Array.isArray(JSON.parse(p.context)),
       )
     )
-      throw Error("Invalid archive");
+      throw Error(
+        t("ファイルまたはアカウントが異なります", "Invalid backup or account"),
+      );
     archive = [
       ...archive,
       ...v.archive.filter((p) => !archive.some((a) => a.id === p.id)),
     ].slice(0, 150);
     await cache(true);
     render();
-    notice("Imported");
+    notice(t("履歴を復元しました", "History restored"));
   } else {
     let encrypted = await crypto.subtle.encrypt(
         spec,
@@ -1122,6 +1187,7 @@ $("#settings").onclick = settings;
 $("#language").onclick = () => {
   en = !en;
   localStorage.locale = en ? "en" : "ja";
+  cfg.lang = replyLanguage();
   render();
 };
 $("#theme").onclick = () => {
@@ -1133,76 +1199,209 @@ $("#theme").onclick = () => {
 matchMedia("(prefers-color-scheme:dark)").onchange = paint;
 $("#menu").onclick = () => {
   document.body.classList.remove("collapsed");
-  document.body.classList.add("open");
+  if (innerWidth <= 760) {
+    document.body.classList.add("open");
+    $("main").inert = true;
+    $("#hide").focus();
+  }
 };
 $("#hide").onclick = () => {
   document.body.classList.remove("open");
+  $("main").inert = false;
   if (innerWidth > 760) document.body.classList.add("collapsed");
 };
-$("#options").onclick = () =>
+function closeDrawer() {
+  document.body.classList.remove("open");
+  $("main").inert = false;
+  $("#menu").focus();
+}
+document.addEventListener("keydown", (ev) => {
+  if (
+    ev.key === "Escape" &&
+    !dialog.open &&
+    document.body.classList.contains("open")
+  )
+    closeDrawer();
+});
+document.addEventListener(
+  "click",
+  (ev) => {
+    if (
+      document.body.classList.contains("open") &&
+      !dialog.open &&
+      !ev.target.closest("aside,dialog,#menu")
+    )
+      closeDrawer();
+  },
+  true,
+);
+matchMedia("(max-width: 760px)").onchange = () => {
+  if (document.body.classList.contains("open")) closeDrawer();
+};
+const langs = [
+  ["ja", "日本語"],
+  ["en", "English"],
+  ["zh", "中文"],
+  ["ko", "한국어"],
+  ["fr", "Français"],
+  ["es", "Español"],
+  ["de", "Deutsch"],
+  ["pt", "Português"],
+];
+function routeName(kind) {
+  return {
+    adaptive: t("自動配信", "Adaptive"),
+    unicast: t("1人に配信", "One person"),
+    multicast: t("人数を指定", "Choose group size"),
+    broadcast: t("一斉配信", "Broadcast"),
+  }[kind];
+}
+const languageName = (code) => langs.find(([k]) => code === k)?.[1] || code;
+$("#options").onclick = () => {
+  const custom = !langs.some(([k]) => k === cfg.lang);
   sheet(
-    t("配信設定", "Routing"),
-    select(
-      t("配信方式", "Route"),
-      "kind",
-      [
-        ["adaptive", "Adaptive · 3 → 6 → 10"],
-        ["unicast", "Unicast · 1"],
-        ["multicast", "Multicast · 2–10"],
-        ["broadcast", "Broadcast · 15 / 30"],
-      ],
-      cfg.kind,
-    ) +
-      input(
-        t("複数・一斉配信の人数", "Multicast / Broadcast size"),
-        "n",
-        cfg.n,
-        "number",
-        "min=2 max=30",
+    t("配信設定", "Delivery"),
+    '<div class="preferences">' +
+      select(
+        t("届け方", "Delivery mode"),
+        "kind",
+        ["adaptive", "unicast", "multicast", "broadcast"].map((k) => [
+          k,
+          routeName(k),
+        ]),
+        cfg.kind,
       ) +
-      input(
-        t("回答言語コード", "Language code"),
+      '<small id="routeHint"></small><div id="sizeChoice"></div>' +
+      select(
+        t("回答してほしい言語", "Reply language"),
         "lang",
-        cfg.lang,
-        "text",
-        'required pattern="[a-z]{2,3}"',
+        [
+          ["auto", t("表示言語に合わせる", "Match display language")],
+          ...langs,
+          ["other", t("その他", "Other")],
+        ],
+        !localStorage.replyLanguage ? "auto" : custom ? "other" : cfg.lang,
       ) +
-      input(t("分野タグ", "Topic"), "tag", cfg.tag, "text", "maxlength=40") +
+      input(
+        t("言語コード（例：it）", "Language code (e.g. it)"),
+        "code",
+        custom ? cfg.lang : "",
+        "text",
+        'required pattern="[a-z]{2,3}" maxlength=3 autocapitalize=none',
+      ) +
+      input(
+        t("分野タグ（任意）", "Topics (optional)"),
+        "tag",
+        cfg.tag,
+        "text",
+        'maxlength=40 placeholder="' +
+          t("例：旅行、写真", "Travel, photography") +
+          '"',
+      ) +
+      '<div class="pair">' +
       select(
         t("優先度", "Priority"),
         "priority",
         [
-          [0, "Standard"],
-          [1, "Priority · 2 EMP"],
-          [2, "Maximum · 5 EMP"],
+          [0, t("標準", "Standard")],
+          [1, t("優先", "Priority") + " +2 EMP"],
+          [2, t("最優先", "Highest") + " +5 EMP"],
         ],
         cfg.priority,
       ) +
-      input(
-        t("受付日数", "Days"),
+      select(
+        t("受付期間", "Duration"),
         "days",
+        Array.from({ length: 7 }, (_, i) => [
+          i + 1,
+          i +
+            1 +
+            t("日", i ? " days" : " day") +
+            (i ? " +" + i * 2 + " EMP" : ""),
+        ]),
         cfg.days,
-        "number",
-        "required min=1 max=7",
       ) +
-      "<p>" +
-      t(
-        "4人目以降は1人1 EMP。一斉配信は15人10 EMP、30人20 EMP。延長は1日2 EMP。",
-        "Multicast +1 EMP above 3. Broadcast 15/30 costs 10/20. Extra day 2 EMP.",
-      ) +
-      "</p>",
-    save,
+      "</div>" +
+      '<div class="estimate" aria-live="polite"></div></div>',
+    t("適用", "Apply"),
     (v) => {
-      cfg = {
-        ...cfg,
-        ...v,
-        n: v.kind === "multicast" ? Math.min(10, +v.n) : +v.n || 3,
-        priority: +v.priority,
-        days: +v.days,
-      };
+      cfg = read(v);
+      if (v.lang === "auto") localStorage.removeItem("replyLanguage");
+      else localStorage.replyLanguage = cfg.lang;
       price();
     },
   );
+  const read = (v) => ({
+    ...cfg,
+    kind: v.kind,
+    n: Number(v.n || 3),
+    lang:
+      v.lang === "auto"
+        ? en
+          ? "en"
+          : "ja"
+        : v.lang === "other"
+          ? v.code
+          : v.lang,
+    tag: v.tag.trim(),
+    priority: +v.priority,
+    days: +v.days,
+  });
+  $("#apply").before($(".estimate"));
+  const sizes = {
+    multicast: cfg.kind === "multicast" ? cfg.n : 3,
+    broadcast: cfg.kind === "broadcast" ? cfg.n : 15,
+  };
+  function update() {
+    const kind = $("[name=kind]").value,
+      code = $("[name=code]");
+    code.disabled = code.parentElement.hidden =
+      $("[name=lang]").value !== "other";
+    const box = $("#sizeChoice");
+    if (box.dataset.kind !== kind) {
+      box.dataset.kind = kind;
+      box.innerHTML = sizes[kind]
+        ? select(
+            t("配信人数", "Recipients"),
+            "n",
+            (kind === "broadcast"
+              ? [15, 30]
+              : [2, 3, 4, 5, 6, 7, 8, 9, 10]
+            ).map((n) => [n, n + t("人", " people")]),
+            sizes[kind],
+          )
+        : "";
+    }
+    if (sizes[kind]) sizes[kind] = +$("[name=n]").value;
+    $("#routeHint").textContent = {
+      adaptive: t(
+        "まず3人。回答がなければ15秒後に最大6人、45秒後に最大10人まで広げます。",
+        "Start with 3. Without a reply, expand to 6 after 15s and 10 after 45s.",
+      ),
+      unicast: t(
+        "一度に1人に届けます。スキップされると別の人を探します。",
+        "One at a time. A skip triggers a new match.",
+      ),
+      multicast: t(
+        "3人まで無料。4人目から1人につき1 EMP。",
+        "First 3 free, then 1 EMP per extra person.",
+      ),
+      broadcast: t(
+        "15人で10 EMP、30人で20 EMP。",
+        "15 people for 10 EMP, 30 for 20 EMP.",
+      ),
+    }[kind];
+    const v = read(Object.fromEntries(new FormData($("#sheet")))),
+      cost = estimate(v);
+    $(".estimate").textContent =
+      t("送信時の合計  ", "Total on send  ") +
+      cost +
+      " EMP" +
+      (cfg.bounty ? t("（懸賞込み）", " incl. bounty") : "");
+  }
+  $("#fields").oninput = update;
+  update();
+};
 function amount(action, id) {
   let a = mode === "answer",
     max = a || action === "tip" ? 200 : 500;
@@ -1225,7 +1424,7 @@ function amount(action, id) {
         "No cash value. Transfers unlock after 24h or your first award.",
       ) +
       "</p>",
-    action ? confirmText : save,
+    action ? confirmText() : save(),
     async (v) => {
       if (action) {
         await api(action, { r: id, amount: +v.value });
@@ -1239,6 +1438,11 @@ function amount(action, id) {
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
   if (a === "idea") {
+    if (
+      draft.value.trim() &&
+      !confirm(t("書きかけの内容を置き換えますか？", "Replace your draft?"))
+    )
+      return;
     if (id === "2") {
       const picks = en
         ? [
@@ -1272,6 +1476,12 @@ async function action(a, id, q) {
     dialog.close();
     return;
   }
+  if (
+    a === "mode" &&
+    draft.value.trim() &&
+    !confirm(t("書きかけの内容を破棄しますか？", "Discard your draft?"))
+  )
+    return;
   if (!data && a === "mode" && id === "ask") {
     reset();
     render();
@@ -1303,40 +1513,100 @@ async function action(a, id, q) {
     return;
   }
 
-  if (a === "prefs")
-    return sheet(
+  if (a === "prefs") {
+    const current = data.lang.split(","),
+      other = current.filter((k) => !langs.some(([c]) => c === k));
+    sheet(
       t("受付設定", "Availability"),
-      input(
-        t("同時受付数", "Capacity"),
-        "cap",
-        data.cap,
-        "range",
-        "min=1 max=10",
-      ) +
+      '<div class="preferences">' +
         input(
-          t("言語コード（カンマ区切り）", "Languages (comma-separated)"),
-          "lang",
-          data.lang,
+          t("同時に受け取る質問", "Concurrent questions") +
+            ' <b id="capacity"></b>',
+          "cap",
+          data.cap,
+          "range",
+          "min=1 max=10",
         ) +
+        "<fieldset><legend>" +
+        t("回答できる言語", "Languages you can answer in") +
+        "</legend>" +
+        langs
+          .map(
+            ([k, l]) =>
+              '<label><input type="checkbox" name="accept" value="' +
+              k +
+              '" ' +
+              (current.includes(k) ? "checked" : "") +
+              ">" +
+              l +
+              "</label>",
+          )
+          .join("") +
+        "</fieldset><details " +
+        (other.length ? "open" : "") +
+        "><summary>" +
+        t("その他の言語", "Other languages") +
+        "</summary>" +
         input(
-          t(
-            "得意分野（自己申告・公的資格ではありません）",
-            "Topics (self-declared, not certified)",
-          ),
+          t("言語コードをカンマで区切る", "Comma-separated language codes"),
+          "extra",
+          other.join(","),
+          "text",
+          'placeholder="it, th" maxlength=60',
+        ) +
+        "</details>" +
+        input(
+          t("得意分野（任意）", "Topics (optional)"),
           "tags",
           data.tags,
-        ),
-      save,
+          "text",
+          'maxlength=128 placeholder="' +
+            t("例：映画、音楽", "Film, music") +
+            '"',
+        ) +
+        "<small>" +
+        t(
+          "自己申告の分野です。公的資格ではありません。",
+          "Self-declared topics, not professional credentials.",
+        ) +
+        '</small><p id="langError" role="alert"></p></div>',
+      save(),
       async (v) => {
         await api("mode", {
           mode: "answer",
           cap: +v.cap,
-          tags: v.tags,
-          lang: v.lang.split(",").map((l) => l.trim()),
+          tags: v.tags.trim(),
+          lang: languages(),
         });
         await sync(true);
       },
     );
+    function languages() {
+      return [
+        ...new Set([
+          ...new FormData($("#sheet")).getAll("accept"),
+          ...$("[name=extra]")
+            .value.toLowerCase()
+            .split(/[,、\s]+/)
+            .filter(Boolean),
+        ]),
+      ];
+    }
+    function validate() {
+      const l = languages();
+      $("#capacity").textContent = $("[name=cap]").value + t("件", " / 10");
+      $("#langError").textContent =
+        !l.length || l.length > 10
+          ? t("言語を1〜10個選んでください。", "Select 1–10 languages.")
+          : l.some((x) => !/^[a-z]{2,3}$/.test(x))
+            ? t("言語コードは英字2〜3文字です。", "Use 2–3 letters per code.")
+            : "";
+      $("#apply").disabled = !!$("#langError").textContent;
+    }
+    $("#fields").oninput = validate;
+    validate();
+    return;
+  }
   if (a === "export" || a === "import") return backup(a === "import");
   if (a === "clear") {
     if (!confirm(t("この端末の履歴を消去しますか？", "Clear device history?")))
@@ -1553,7 +1823,7 @@ async function action(a, id, q) {
             "required maxlength=500",
           )
         : "",
-      confirmText,
+      confirmText(),
       async (v) => {
         await api(a, { p: active, ...(id ? { r: id } : {}), ...v });
         if (a === "block") reset();
@@ -1595,6 +1865,8 @@ draft.onkeydown = (ev) => {
     ev.key === "Enter" &&
     !ev.shiftKey &&
     !ev.isComposing &&
+    ev.keyCode !== 229 &&
+    (localStorage.shortcut !== "mod" || ev.ctrlKey || ev.metaKey) &&
     innerWidth > 760
   ) {
     ev.preventDefault();
@@ -1638,19 +1910,19 @@ $("#composer").onsubmit = async (ev) => {
     return sheet(
       t("配信前の確認", "Review"),
       "<p>" +
-        cfg.kind +
+        routeName(cfg.kind) +
         " · " +
-        e(cfg.lang) +
+        e(languageName(cfg.lang)) +
         " · " +
         cfg.days +
-        "d</p><p>" +
+        t("日</p><p>", "d</p><p>") +
         t("配信・拡張 ", "Routing & extras ") +
         (cost - cfg.bounty) +
         " EMP · " +
         t("懸賞 ", "Bounty ") +
         cfg.bounty +
         " EMP</p><p>" +
-        t("次の文脈も共有します", "Shared context") +
+        (selected.length ? t("次の文脈も共有します", "Shared context") : "") +
         "</p>" +
         selected.map((x) => "<article>" + e(x) + "</article>").join(""),
       t("送信", "Send") + " · " + cost + " EMP",
@@ -1762,7 +2034,7 @@ function editAvatar() {
       '</p><button type="button" id="erase">' +
       t("写真を削除", "Remove photo") +
       "</button>",
-    save,
+    save(),
     async () => {
       if (scope !== who || mode !== "ask") throw Error("Session changed");
       await api("avatar", { icon: val });

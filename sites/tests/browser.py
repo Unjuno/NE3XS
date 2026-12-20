@@ -83,8 +83,51 @@ with sync_playwright() as p:
  assert api(a)['icon']==3
  question=dict(body='One question',lang='ja',context=[],tag='',kind='adaptive',n=3,priority=1,days=1,bounty=5)
  api(a,'prompt',question,403)
+ # Settings should not submit a question or silently apply a cancelled fee.
+ a.click('#options')
+ assert a.locator('[name=n]').count()==0
+ a.select_option('[name=kind]','broadcast')
+ a.select_option('[name=n]','30')
+ a.select_option('[name=priority]','1')
+ a.select_option('[name=days]','2')
+ assert '24 EMP' in a.inner_text('#sheet > .estimate')
+ a.click('#x')
+ assert a.inner_text('#price')==''
+ a.click('#settings')
+ a.select_option('[name=shortcut]','mod')
+ a.select_option('[name=locale]','en')
+ a.click('#apply')
+ assert a.inner_text('nav [data-id=ask]').strip()=='Ask'
+ a.fill('textarea','draft')
+ a.press('textarea','Enter')
+ assert a.input_value('textarea')=='draft\n'
+ a.fill('textarea','')
+ a.click('#language')
+ a.click('#options')
+ a.select_option('[name=lang]','ko')
+ a.click('#apply')
+ a.reload()
+ a.wait_for_selector('#account:has-text("アカウント")')
+ a.click('#options')
+ assert a.input_value('[name=lang]')=='ko'
+ a.select_option('[name=lang]','auto')
+ a.click('#apply')
  b.click('#menu')
  b.click('nav [data-id=answer]')
+ b.click('[data-a=prefs]')
+ b.uncheck('[name=accept][value=ja]')
+ assert b.is_disabled('#apply')
+ b.check('[name=accept][value=ja]')
+ b.check('[name=accept][value=en]')
+ b.press('[name=cap]','End')
+ assert b.inner_text('#capacity')=='10件'
+ b.click('#apply')
+ b.wait_for_selector('dialog',state='hidden')
+ b.reload()
+ b.click('[data-a=prefs]')
+ assert b.is_checked('[value=en]') and b.input_value('[name=cap]')=='10'
+ b.click('#x')
+ print('PASS route preview, cancel, locale, shortcut and mobile availability persistence')
  a.click('#options')
  a.select_option('select[name=priority]','1')
  a.click('#apply')
