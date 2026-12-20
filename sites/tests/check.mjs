@@ -156,6 +156,34 @@ assert.equal((await call(b, "reply", reply)).status, 409);
 let ask = await sync(a),
   r = ask.replies[0].id;
 assert.match(ask.replies[0].alias, /^Human #[0-9A-F]{4}$/);
+
+const invite = { r, mime: "image/png", bytes: 200 };
+assert.equal((await call(c, "rtc/invite", invite)).status, 404);
+assert.equal(
+  (await call(a, "rtc/invite", { ...invite, mime: "image/svg+xml" })).status,
+  400,
+);
+const link = await call(a, "rtc/invite", invite);
+assert.equal(link.status, 200);
+const peer = { id: link.id };
+assert.equal((await call(a, "rtc/accept", peer)).status, 404);
+assert.equal((await call(c, "rtc/accept", peer)).status, 404);
+assert.equal((await call(c, "rtc/list?p=" + first.id)).status, 404);
+assert.equal((await call(b, "rtc/list?p=" + first.id)).links[0].sdp, null);
+assert.equal((await call(b, "rtc/accept", peer)).status, 200);
+assert.equal((await call(b, "rtc/accept", peer)).status, 404);
+assert.equal(
+  (await call(a, "rtc/describe", { ...peer, type: "offer", sdp: "bad" }))
+    .status,
+  400,
+);
+q("insert into blocks values(?,?)").run(a.u, b.u);
+assert.equal((await call(b, "rtc/list?p=" + first.id)).status, 404);
+q("delete from blocks where u=?").run(a.u);
+q("update peer_links set expires=0").run();
+assert.equal((await call(b, "rtc/list?p=" + first.id)).links.length, 0);
+assert.equal((await call(b, "rtc/end", peer)).status, 200);
+console.log("Peer authorization, consent, MIME, block and expiry OK");
 assert.ok(!JSON.stringify(ask).includes(b.u));
 assert.equal(ask.reserved, 3 * M);
 const follow = {
@@ -240,10 +268,10 @@ assert.equal(
 );
 assert.throws(() => q("delete from movements").run());
 console.log(
-  "age/origin/disabled RTC/transfer gate/bytes/isolation/replay/response/race 10 ratings/escrow/refund/20 spends/zero-sum/immutability OK",
+  "age/origin/disabled legacy RTC/transfer gate/bytes/isolation/replay/response/race 10 ratings/escrow/refund/20 spends/zero-sum/immutability OK",
 );
 import { frames, receive, digest, media } from "../nexus/media.mjs";
-assert.equal(Object.values(media).filter(Boolean).length, 0);
+assert.equal(Object.values(media).filter(Boolean).length, 2);
 let src = new Uint8Array(1048576).map((_, i) => i % 253),
   packets = [];
 for await (let packet of frames(src, "a")) packets.push(packet);

@@ -1,3 +1,4 @@
+import { digest, receive, send } from "/media.mjs";
 const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)],
   escapeHtml = (v) =>
@@ -433,7 +434,7 @@ const promptBy = (id) =>
 const modes = () => ({
   ask: t("質問する", "Ask"),
   answer: t("回答する", "Answer"),
-  idle: t("受付停止", "Idle"),
+  idle: t("受付停止", "Pause"),
 });
 function estimate(v) {
   return (
@@ -497,6 +498,16 @@ function moreBtn(id) {
   );
 }
 function render() {
+  if (
+    previousPrompt !== active ||
+    !data ||
+    !data.prompts.some(
+      (p) => p.id === active && !p.closed && p.expires > Date.now() / 1000,
+    )
+  ) {
+    resetPeer();
+    previousPrompt = active;
+  }
   let a = mode === "answer",
     p = promptBy(active),
     thread = !!p || mode !== "ask",
@@ -508,6 +519,7 @@ function render() {
   document.documentElement.lang = en ? "en" : "ja";
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
   $("nav").innerHTML = Object.entries(modes())
+    .filter(([k]) => k !== "idle" || mode === "idle" || mode === "answer")
     .map(([k, l]) => btn("mode", icon(k) + l, k))
     .join("");
   $("nav [data-id=" + mode + "]").className = "active";
@@ -1424,6 +1436,17 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
+  if (a === "attach") return attachment({ r: id });
+  if (a === "receivePeer" && pending?.id === id) return attachment(pending);
+  if (a === "denyPeer") {
+    await api("rtc/end", { id });
+    peerPanel("");
+    return;
+  }
+  if (a === "cancelPeer") {
+    endPeer(transfer);
+    return;
+  }
   if (a === "login") {
     await auth("login");
     dialog.close();
@@ -1625,7 +1648,10 @@ async function action(a, id, q) {
       if (mode === "answer")
         return sheet(
           t("質問の管理", "Question options"),
-          '<div class="extras">' + safety("") + "</div>",
+          '<div class="extras">' +
+            peerButton(data.replies.find((r) => r.p === active && r.mine)) +
+            safety("") +
+            "</div>",
         );
       return sheet(
         t("質問の管理", "Question options"),
@@ -1639,6 +1665,7 @@ async function action(a, id, q) {
     return sheet(
       t("回答のメニュー", "Reply options"),
       '<div class="extras">' +
+        peerButton(r) +
         btn(
           "context",
           selected.includes(r.body)
@@ -1887,6 +1914,393 @@ $("#composer").onsubmit = async (ev) => {
     notice(err.message);
   }
 };
+let transfer = null,
+  peerBusy = false,
+  previousPrompt = "",
+  itemUrl = "",
+  nextPoll = 0;
+const mimeList = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "audio/webm",
+  "audio/ogg",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+];
+function peerButton(r) {
+  return r &&
+    data?.prompts.some(
+      (p) => p.id === active && !p.closed && p.expires > Date.now() / 1000,
+    ) &&
+    window.RTCPeerConnection
+    ? btn("attach", t("画像・音声を送る", "Send image or audio"), r.id)
+    : "";
+}
+function peerPanel(message, actions = "") {
+  $("#peerStatus").innerHTML = message
+    ? '<div class="peerBar">' + e(message) + actions + "</div>"
+    : "";
+}
+function progress(message) {
+  peerPanel(message, btn("cancelPeer", t("中止", "Cancel")));
+}
+function endPeer(x, msg = "", signal = true) {
+  if (!x || transfer !== x) return;
+  transfer = null;
+  clearTimeout(x.timer);
+  x.pc?.close();
+  if (signal && (!x.complete || x.sending))
+    api("rtc/end", { id: x.id }).catch(() => {});
+  peerPanel(msg);
+  nextPoll = Date.now() + 3000;
+}
+function resetPeer() {
+  if (transfer) endPeer(transfer);
+  peerPanel("");
+  nextPoll = 0;
+  $("#peerPreview").replaceChildren();
+  if (itemUrl) URL.revokeObjectURL(itemUrl);
+  itemUrl = "";
+}
+function showClip(blob, own) {
+  if (itemUrl) URL.revokeObjectURL(itemUrl);
+  itemUrl = URL.createObjectURL(blob);
+  const picture = blob.type.startsWith("image/"),
+    node = document.createElement(picture ? "img" : "audio");
+  if (picture) node.alt = t("共有された画像", "Shared image");
+  else node.controls = true;
+  node.src = itemUrl;
+  const caption = document.createElement("small");
+  caption.textContent = own ? t("送信済み", "Sent") : t("受信済み", "Received");
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.textContent = t("閉じる", "Close");
+  clear.onclick = () => {
+    URL.revokeObjectURL(itemUrl);
+    itemUrl = "";
+    $("#peerPreview").replaceChildren();
+  };
+  $("#peerPreview").replaceChildren(node, caption, clear);
+  $("#peerPreview").scrollIntoView({ block: "nearest" });
+}
+function connectionOptions() {
+  return (
+    "<p>" +
+    t(
+      "両方がこの会話を開いている間だけ直接転送します。TURN中継がないため、相手にIPアドレスが伝わる場合があります。位置情報などのメタデータも含めて送られます。",
+      "Keep this conversation open. Without TURN, direct transfer may reveal your IP address to the other person. Files include their original metadata.",
+    ) +
+    "</p><small>" +
+    t(
+      "接続先の確認には標準でGoogleのSTUNを使います。ファイルは端末間だけで送ります。",
+      "Google STUN checks connectivity by default. Only the peers exchange file data.",
+    ) +
+    "</small>" +
+    "<details><summary>" +
+    t("接続設定", "Connection settings") +
+    "</summary>" +
+    input(
+      t("STUNサーバー", "STUN server"),
+      "stun",
+      sessionStorage.peerStun || "stun:stun.l.google.com:19302",
+      "text",
+      "required maxlength=180 autocapitalize=none spellcheck=false",
+    ) +
+    "</details>"
+  );
+}
+function attachment(link) {
+  const p = active,
+    sending = !link.id || !link.mime;
+  if (transfer) throw Error(t("転送中です", "Transfer in progress"));
+  const who = replyBy(link.r);
+  if (!who) return;
+  sheet(
+    sending
+      ? t("画像・音声を送る", "Send image or audio")
+      : t("直接受信", "Receive directly"),
+    "<strong>" +
+      e(who.mine ? t("質問した人", "Asker") : who.alias) +
+      "</strong>" +
+      (sending
+        ? input(
+            t(
+              "画像または音声ファイル（10 MiBまで）",
+              "Image or audio file (up to 10 MiB)",
+            ),
+            "clip",
+            "",
+            "file",
+            'required accept="' + mimeList.join(",") + '"',
+          )
+        : "<p>" +
+          e(link.mime) +
+          " · " +
+          Math.ceil(link.bytes / 1024) +
+          " KiB</p>") +
+      connectionOptions(),
+    sending
+      ? t("同意して送信を依頼", "Agree and request transfer")
+      : t("同意して受信", "Agree and receive"),
+    async (v) => {
+      if (transfer || p !== active) throw Error("Unavailable");
+      if (
+        !/^stun:[a-z0-9.-]+:[0-9]{1,5}$/i.test(v.stun) ||
+        +v.stun.split(":")[2] > 65535
+      )
+        throw Error(t("STUNの設定を確認してください", "Check STUN settings"));
+      sessionStorage.peerStun = v.stun;
+      let file = v.clip;
+      if (sending) {
+        const mime = file.type
+          .split(";")[0]
+          .replace("audio/x-wav", "audio/wav")
+          .replace("audio/x-m4a", "audio/mp4");
+        if (!mimeList.includes(mime) || !file.size || file.size > 10485760)
+          throw Error(
+            t(
+              "PNG・JPEG・WebPまたは対応音声を10 MiB以内で選択してください",
+              "Choose PNG, JPEG, WebP or supported audio up to 10 MiB",
+            ),
+          );
+        const request = { r: link.r, mime, bytes: file.size };
+        link = { ...request, ...(await api("rtc/invite", request)) };
+      } else await api("rtc/accept", { id: link.id });
+      if (p !== active) {
+        await api("rtc/end", { id: link.id });
+        return;
+      }
+      const x = (transfer = { ...link, p, file, sending, stun: v.stun });
+      x.timer = setTimeout(
+        () =>
+          endPeer(
+            x,
+            t(
+              "時間切れです。双方で会話を開いて再試行してください。",
+              "Timed out. Reopen the conversation on both sides.",
+            ),
+          ),
+        60000,
+      );
+      progress(
+        sending
+          ? t("相手の同意を待っています", "Waiting for consent")
+          : t("接続しています…", "Connecting…"),
+      );
+      nextPoll = 0;
+    },
+  );
+}
+const interrupted = () =>
+  t(
+    "直接接続できませんでした。別の回線でお試しください。",
+    "Direct connection failed. Try another network.",
+  );
+function attachChannel(x, ch) {
+  if (x !== transfer || x.channel || ch.label !== "ne3xs-media-v1") {
+    ch.close();
+    return;
+  }
+  x.channel = ch;
+  ch.binaryType = "arraybuffer";
+  const fail = () => {
+    if (!x.complete) endPeer(x, interrupted());
+  };
+  ch.onerror = fail;
+  ch.onclose = () => {
+    if (!x.complete) fail();
+  };
+  let packets = [],
+    hash,
+    finished = false;
+  ch.onopen = async () => {
+    try {
+      if (x !== transfer) return;
+      progress(t("転送中…", "Transferring…"));
+      if (!x.sending) return;
+      const bytes = new Uint8Array(await x.file.arrayBuffer());
+      hash = await digest(bytes);
+      ch.send(JSON.stringify([...hash]));
+      await send(ch, bytes, x.id, true);
+      x.sent = true;
+    } catch {
+      fail();
+    }
+  };
+  ch.onmessage = async ({ data: frame }) => {
+    try {
+      if (x !== transfer) return;
+      if (finished) throw Error();
+      if (x.sending) {
+        if (frame !== "verified" || !x.sent) throw Error();
+        x.complete = true;
+        showClip(x.file, true);
+        endPeer(x);
+        return;
+      }
+      if (!hash) {
+        if (typeof frame !== "string" || frame.length > 160) throw Error();
+        hash = JSON.parse(frame);
+        if (
+          !Array.isArray(hash) ||
+          hash.length !== 32 ||
+          !hash.every((n) => Number.isInteger(n) && n >= 0 && n < 256)
+        )
+          throw Error();
+        return;
+      }
+      if (
+        !(frame instanceof ArrayBuffer) ||
+        frame.byteLength !==
+          16 + Math.min(16384, x.bytes - packets.length * 16384)
+      )
+        throw Error();
+      packets.push(frame);
+      if (packets.length !== Math.ceil(x.bytes / 16384)) return;
+      finished = true;
+      const bytes = await receive(packets, x.id, hash, x.bytes, true);
+      if (transfer !== x) return;
+      const blob = new Blob([bytes], { type: x.mime });
+      if (x.mime.startsWith("image/")) {
+        const image = await createImageBitmap(blob);
+        image.close();
+      } else {
+        const audio = document.createElement("audio"),
+          src = URL.createObjectURL(blob);
+        try {
+          await new Promise((resolve, reject) => {
+            audio.onloadedmetadata = resolve;
+            audio.onerror = reject;
+            audio.src = src;
+            audio.preload = "metadata";
+            audio.load();
+          });
+        } finally {
+          URL.revokeObjectURL(src);
+        }
+      }
+      if (transfer !== x) return;
+      showClip(blob, false);
+      x.complete = true;
+      ch.send("verified");
+      peerPanel("");
+      setTimeout(() => endPeer(x, "", false), 2000);
+    } catch {
+      fail();
+    }
+  };
+}
+async function describe(x, offer) {
+  const pc = (x.pc = new RTCPeerConnection({ iceServers: [{ urls: x.stun }] }));
+  pc.onconnectionstatechange = () => {
+    if (!x.complete && pc.connectionState === "failed")
+      endPeer(x, interrupted());
+  };
+  if (offer) attachChannel(x, pc.createDataChannel("ne3xs-media-v1"));
+  else {
+    pc.ondatachannel = (ev) => attachChannel(x, ev.channel);
+    await pc.setRemoteDescription({ type: "offer", sdp: x.offer });
+  }
+  progress(t("接続先を確認しています…", "Finding a connection…"));
+  await pc.setLocalDescription(
+    offer ? await pc.createOffer() : await pc.createAnswer(),
+  );
+  await new Promise((resolve) => {
+    const timeout = setTimeout(resolve, 7500);
+    pc.onicegatheringstatechange = () => {
+      if (pc.iceGatheringState === "complete") {
+        clearTimeout(timeout);
+        resolve();
+      }
+    };
+    pc.onicegatheringstatechange();
+  });
+  if (transfer !== x) return;
+  const { type, sdp } = pc.localDescription;
+  if (!/^a=candidate:/m.test(sdp)) {
+    endPeer(
+      x,
+      t(
+        "接続候補がありません。回線とSTUN設定を確認してください。",
+        "No ICE candidates. Check network and STUN settings.",
+      ),
+    );
+    return;
+  }
+  await api("rtc/describe", { id: x.id, type, sdp });
+}
+let pending;
+async function peerPoll() {
+  const p = active,
+    x = transfer;
+  if (
+    peerBusy ||
+    !data ||
+    !p ||
+    Date.now() < nextPoll ||
+    document.hidden ||
+    !window.RTCPeerConnection ||
+    !data.prompts.some(
+      (q) => q.id === p && !q.closed && q.expires > Date.now() / 1000,
+    ) ||
+    !data.replies.some((r) => r.p === p)
+  )
+    return;
+  peerBusy = true;
+  try {
+    const { links } = await api("rtc/list?p=" + encodeURIComponent(p));
+    if (active !== p || x !== transfer) return;
+    if (!x) {
+      const l = (pending = links.find(
+        (l) => !l.mine && l.phase === "invite" && replyBy(l.r),
+      ));
+      if (l && $("#peerStatus [data-a=receivePeer]")?.dataset.id === l.id)
+        return;
+      if (l)
+        peerPanel(
+          (replyBy(l.r).mine ? t("質問した人", "Asker") : replyBy(l.r).alias) +
+            " · " +
+            (l.mime.startsWith("image/")
+              ? t("画像", "Image")
+              : t("音声", "Audio")) +
+            " · " +
+            Math.ceil(l.bytes / 1024) +
+            " KiB",
+          btn("receivePeer", t("確認", "Review"), l.id) +
+            btn("denyPeer", t("拒否", "Decline"), l.id),
+        );
+      else if ($("#peerStatus [data-a=receivePeer]")) peerPanel("");
+      return;
+    }
+    const link = links.find((l) => l.id === x.id);
+    if (!link) {
+      endPeer(
+        x,
+        x.complete ? "" : t("転送が終了しました", "Transfer ended"),
+        false,
+      );
+      return;
+    }
+    if (x.sending && link.phase === "accepted" && !x.pc)
+      await describe(x, true);
+    if (!x.sending && link.phase === "offer" && !x.pc) {
+      x.offer = link.sdp;
+      await describe(x, false);
+    }
+    if (x.sending && link.phase === "answer" && x.pc && !x.pc.remoteDescription)
+      await x.pc.setRemoteDescription({ type: "answer", sdp: link.sdp });
+  } catch (err) {
+    if (x && !x.complete) endPeer(x, interrupted());
+  } finally {
+    peerBusy = false;
+    nextPoll = Date.now() + (transfer ? 1300 : 4000);
+  }
+}
+setInterval(peerPoll, 800);
+window.addEventListener("pagehide", resetPeer);
+
 paint();
 render();
 sync(true);

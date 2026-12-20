@@ -1,8 +1,8 @@
 // No live activation without a matching server-side permission.
 export const media = Object.freeze({
-  FF_MEDIA_IMAGE_P2P: false,
+  FF_MEDIA_IMAGE_P2P: true,
   FF_MEDIA_FILE_P2P: false,
-  FF_MEDIA_AUDIO_CLIP_P2P: false,
+  FF_MEDIA_AUDIO_CLIP_P2P: true,
   FF_MEDIA_VIDEO_CLIP_P2P: false,
   FF_MEDIA_LIVE_AUDIO_CALL: false,
   FF_MEDIA_LIVE_VIDEO_CALL: false,
@@ -25,10 +25,10 @@ export async function* frames(data, id) {
 export async function send(channel, data, id, consent) {
   if (!consent || data.length > 16 * 1024 * 1024)
     throw Error("Transfer blocked");
-  channel.bufferedAmountLowThreshold = 128 * 1024;
+  channel.bufferedAmountLowThreshold = 256 * 1024;
   for await (let packet of frames(data, id)) {
     if (channel.readyState !== "open") throw Error("Disconnected");
-    if (channel.bufferedAmount > 512 * 1024)
+    if (channel.bufferedAmount > 1024 * 1024)
       await new Promise((resolve, reject) => {
         const controller = new AbortController();
         function finish(ok) {

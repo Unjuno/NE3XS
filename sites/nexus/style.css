@@ -1328,3 +1328,33 @@ dialog:has(.preferences) {
     padding: 8px 4px;
   }
 }
+.peerBar,
+#peerPreview:not(:empty) {
+  padding: 12px 14px;
+  margin: 10px 0;
+  border-radius: 16px;
+  background: var(--tint);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.peerBar button,
+#peerPreview button {
+  background: var(--paper);
+  color: var(--green);
+}
+#peerPreview img,
+#peerPreview audio {
+  display: block;
+  max-width: 100%;
+  max-height: 340px;
+  border-radius: 12px;
+}
+#peerPreview img {
+  object-fit: contain;
+}
+#peerPreview button {
+  margin-left: auto;
+}

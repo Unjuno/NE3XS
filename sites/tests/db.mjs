@@ -5,6 +5,7 @@ export function database() {
   raw.exec(readFileSync("drizzle/0001_nexus.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0002_branches.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0003_asker.sql", "utf8"));
+  raw.exec(readFileSync("drizzle/0006_peer.sql", "utf8"));
   return {
     raw,
     prepare(s) {

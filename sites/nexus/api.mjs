@@ -1,3 +1,4 @@
+import { media } from "./media.mjs";
 import {
   generateRegistrationOptions,
   generateAuthenticationOptions,
@@ -61,7 +62,29 @@ const str = z.string().trim().min(1),
   id = z.string().uuid(),
   int = (a, b) => z.number().int().min(a).max(b),
   lang = str.regex(/^[a-z]{2,3}$/);
+const formats = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "audio/webm",
+  "audio/ogg",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+];
+const enabled = (mime) =>
+  mime.startsWith("image/")
+    ? media.FF_MEDIA_IMAGE_P2P
+    : media.FF_MEDIA_AUDIO_CLIP_P2P;
 const schema = {
+  "rtc/invite": { r: id, mime: z.enum(formats), bytes: int(1, 10485760) },
+  "rtc/accept": { id },
+  "rtc/end": { id },
+  "rtc/describe": {
+    id,
+    type: z.enum(["offer", "answer"]),
+    sdp: str.max(16384),
+  },
   options: { kind: z.enum(["signup", "login", "add"]), age: z.boolean() },
   finish: { challenge: id, credential: z.record(z.string(), z.unknown()) },
   mode: {
@@ -148,7 +171,14 @@ export async function api(req, env) {
       return json({ error: "INSUFFICIENT_EMP" }, 409);
     if (/constraint|ALREADY_RATED/i.test(msg))
       return json({ error: "CONFLICT" }, 409);
-    console.error("NE3XS", e.name, msg.includes("D1") ? "database" : "request");
+    const category = msg.match(
+      /no such column|no such table|syntax error|foreign key mismatch|not authorized|SQLITE_[A-Z_]+|wrong number|too many|type mismatch|unsupported type|ambiguous column|readonly|not supported|invalid parameter/i,
+    )?.[0];
+    console.error(
+      "NE3XS",
+      e.name,
+      category || (msg.includes("D1") ? "database" : "request"),
+    );
     return json({ error: "UNAVAILABLE" }, 503);
   }
 }
@@ -164,14 +194,25 @@ async function handle(req, env) {
   if (path === "health")
     return json({
       ok: !!(await one("select count(*) n from config")),
-      media: false,
+      media: media.FF_MEDIA_IMAGE_P2P || media.FF_MEDIA_AUDIO_CLIP_P2P,
     });
   if (
     req.headers.get("X-NE3XS-Client") !== "1" ||
     (req.method === "POST" && req.headers.get("Origin") !== url.origin)
   )
     fail("FORBIDDEN", 403);
-  if (path.startsWith("rtc/")) fail("FEATURE_DISABLED", 403);
+  if (path === "config/flags" && req.method === "GET") return json(media);
+  if (
+    path.startsWith("rtc/") &&
+    ![
+      "rtc/invite",
+      "rtc/accept",
+      "rtc/describe",
+      "rtc/end",
+      "rtc/list",
+    ].includes(path)
+  )
+    fail("FEATURE_DISABLED", 403);
   const post = req.method === "POST";
   if (!post && req.method !== "GET") fail("METHOD", 405);
   let b;
@@ -227,13 +268,16 @@ async function handle(req, env) {
           .join("."),
     );
   let limit =
-    (auth ? net : u) + ":" + (post ? "w" : "r") + Math.floor(now / 60);
+    (auth ? net : u) +
+    ":" +
+    (path.startsWith("rtc/") && post ? "signal" : post ? "w" : "r") +
+    Math.floor(now / 60);
   if (
     !(await one(
       "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 WHERE n<? RETURNING n",
       limit,
       now + 120,
-      auth ? 40 : post ? 60 : 90,
+      auth ? 40 : post ? (path.startsWith("rtc/") ? 30 : 60) : 90,
     ))
   )
     fail("QUEUE_SATURATED", 429);
@@ -378,6 +422,105 @@ async function handle(req, env) {
     );
     await db.batch(tx);
     return json({ ok: true }, 200, cookie(token));
+  }
+  if (path.startsWith("rtc/")) {
+    // Both parties must belong to this exact response, not just the same prompt.
+    const pair = ` from responses r join prompts p on p.id=r.p
+      join assignments a on a.p=p.id and a.u=r.u
+      where a.skip=0 and p.closed=0 and p.expires>unixepoch()
+      and not exists(select 1 from blocks where (u=p.u and v=r.u) or (u=r.u and v=p.u))
+      and not exists(select 1 from users where id in (r.u,p.u) and active=0)`;
+    const live = `expires>unixepoch() and (src=? or dst=?) and exists(select 1 ${pair} and r.id=peer_links.r and src in(p.u,r.u) and dst in(p.u,r.u))`;
+    if (!post) {
+      const p = url.searchParams.get("p");
+      if (
+        path !== "rtc/list" ||
+        !id.safeParse(p).success ||
+        !(await one("select 1 " + pair + " and p.id=? and ? in(p.u,r.u)", p, u))
+      )
+        fail("NOT_FOUND", 404);
+      const links = await all(
+        `select id,r,src=? mine,mime,bytes,phase,case when (phase='offer' and dst=?) or (phase='answer' and src=?) then sdp end sdp from peer_links where ${live} and r in(select id from responses where p=?) order by expires desc limit 10`,
+        u,
+        u,
+        u,
+        u,
+        u,
+        p,
+      );
+      return json({ links: links.filter((x) => enabled(x.mime)) });
+    }
+    if (path === "rtc/invite") {
+      if (!enabled(b.mime)) fail("FEATURE_DISABLED", 403);
+      const key = uuid();
+      await sql("delete from peer_links where expires<=?", now).run();
+      const created = await one(
+        `insert or ignore into peer_links(id,r,src,dst,mime,bytes,phase,expires)
+         select ?,r.id,?,iif(p.u=?,r.u,p.u),?,?,'invite',? ${pair}
+         and r.id=? and ? in (p.u,r.u)
+         and not exists(select 1 from peer_links where src=? or dst=?) returning id`,
+        key,
+        u,
+        u,
+        b.mime,
+        b.bytes,
+        now + 60,
+        b.r,
+        u,
+        u,
+        u,
+      );
+      if (!created) fail("UNAVAILABLE", 404);
+      return json({ id: key });
+    }
+    if (path === "rtc/end") {
+      if (
+        !(await one(
+          "delete from peer_links where id=? and (src=? or dst=?) returning id",
+          b.id,
+          u,
+          u,
+        ))
+      )
+        fail("NOT_FOUND", 404);
+      return json({ ok: true });
+    }
+    const accept = path === "rtc/accept",
+      offer = b.type === "offer";
+    if (
+      !accept &&
+      (enc.encode(b.sdp).length + 128 > 16384 ||
+        !b.sdp.startsWith("v=0") ||
+        !/^m=application .*webrtc-datachannel/m.test(b.sdp) ||
+        (b.sdp.match(/^m=/gm) || []).length !== 1 ||
+        !/^a=candidate:/m.test(b.sdp) ||
+        !/^a=fingerprint:sha-256 /im.test(b.sdp) ||
+        b.sdp
+          .split(/\r?\n/)
+          .some(
+            (l) =>
+              !/^(v=0|o=|s=-|t=|c=|m=application |a=(group:|extmap-allow-mixed|msid-semantic:|ice-|fingerprint:|setup:|mid:|sctp|candidate:|end-of-candidates|max-message-size:|sendrecv|tls-id:))/.test(
+                l,
+              ),
+          ))
+    )
+      fail("INVALID_SDP");
+    const prior = accept ? "invite" : offer ? "accepted" : "offer";
+    const row = await one(
+      `update peer_links set phase=?,sdp=?,expires=unixepoch()+60 where id=? and phase=? and ${offer ? "src" : "dst"}=? and ${live}
+      and (case when mime like 'image/%' then ? else ? end)=1 returning id`,
+      accept ? "accepted" : b.type,
+      accept ? null : b.sdp + "\r\n",
+      b.id,
+      prior,
+      u,
+      u,
+      u,
+      +media.FF_MEDIA_IMAGE_P2P,
+      +media.FF_MEDIA_AUDIO_CLIP_P2P,
+    );
+    if (!row) fail("NOT_FOUND", 404);
+    return json({ ok: true });
   }
   const blocked =
     "not exists(select 1 from blocks where (u=prompts.u and v=?) or (v=prompts.u and u=?))";
@@ -524,7 +667,7 @@ async function handle(req, env) {
             "update responses set body='' where body!='' and p in(select id from prompts where expires<?)",
             now - day,
           ),
-          ...["sessions", "challenges", "limits"].map((t) =>
+          ...["sessions", "challenges", "limits", "peer_links"].map((t) =>
             sql("delete from " + t + " where expires<?", now),
           ),
           sql("delete from reports where at<?", now - 30 * day),

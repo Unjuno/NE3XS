@@ -43,6 +43,13 @@
       "when": 1797747000000,
       "tag": "0005_activity_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797750000000,
+      "tag": "0006_peer",
+      "breakpoints": true
     }
   ]
 }

@@ -11,8 +11,9 @@ Use Node 24, npm, Python 3 with Playwright, and a recent Chromium with CTAP2 sup
     CHROME=/absolute/path/to/chromium python3 tests/browser.py
     CHROME=/absolute/path/to/chromium python3 tests/opfs.py
     CHROME=/absolute/path/to/chromium python3 tests/rtc.py
+    CHROME=/absolute/path/to/chromium python3 tests/peer.py
 
-The browser test uses two disposable virtual authenticators, HTTPS requests intercepted in the test contexts and a SQLite adapter. It creates no production users. The RTC harness uses local signaling and requires host networking. It cannot certify cross-network TURN. Never connect tests/db.mjs or tests/stdio.mjs to a deployed Worker.
+The browser test uses two disposable virtual authenticators, HTTPS requests intercepted in the test contexts and a SQLite adapter. It creates no production users. The RTC and peer harnesses start a loopback-only STUN fixture. The peer test exercises two signed-in browser contexts against the bundled Worker, checks received PNG and WAV hashes, and verifies playback. It cannot certify cross-network TURN. Never connect tests/db.mjs or tests/stdio.mjs to a deployed Worker.
 
 ## Hosting
 
@@ -24,3 +25,9 @@ Owner-only until live gates are cleared. After registering the owner, set ADMIN_
 ## Hosted smoke test
 
 tests/hosted.py uses two virtual passkeys and real HTTPS requests. It writes accounts, ledger records, messages, a block and a report. Use a disposable, isolated deployment with synthetic data. Set NE3XS_TEST_ORIGIN to the full HTTPS origin, NE3XS_CREATE_TEST_ACCOUNTS to its bare hostname, and CHROME to a Chromium executable. Run python3 tests/hosted.py. It checks browser registration and calls the same-origin API for most actions. The harness expects a clean routing queue and demand sufficient to earn 5 EMP from its first long reply. Pre-existing traffic and grant restrictions affect the results. This test does not certify physical hardware or the full eight acceptance cases.
+
+## Direct transfers
+
+After a reply, both people open the same live question. The asker uses the reply menu and the respondent uses the question menu. Choose an image or audio clip up to 10 MiB. The recipient reviews and accepts before either browser starts ICE. TURN is unavailable. Direct peers may learn IP addresses, and original metadata can reveal location. The default STUN server is stun.l.google.com:19302. Only use trusted overrides. If direct connectivity fails, the transfer stops without uploading a file. The preview is temporary and clears on navigation.
+
+Migration 0006 stores invitation metadata and short-lived SDP only. Expired links are excluded at read time and purged on invitations and periodic maintenance. Completed transfers request immediate deletion. Image and audio clip flags are enabled in nexus/media.mjs, while calls, generic files, video and screen sharing remain disabled.

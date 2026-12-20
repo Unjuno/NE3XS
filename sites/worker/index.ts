@@ -1,3 +1,4 @@
+import mediaSource from "../nexus/media.mjs?raw";
 import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
 import js from "../nexus/ui.js?raw";
@@ -13,18 +14,22 @@ export default {
         ? new Response(html.replaceAll("NONCE", nonce), {
             headers: { "Content-Type": "text/html;charset=utf-8" },
           })
-        : path === "/ui.js"
-          ? new Response(js, {
+        : path === "/media.mjs"
+          ? new Response(mediaSource, {
               headers: { "Content-Type": "text/javascript;charset=utf-8" },
             })
-          : path === "/style.css"
-            ? new Response(css, {
-                headers: { "Content-Type": "text/css;charset=utf-8" },
+          : path === "/ui.js"
+            ? new Response(js, {
+                headers: { "Content-Type": "text/javascript;charset=utf-8" },
               })
-            : new Response("Not found", { status: 404 });
+            : path === "/style.css"
+              ? new Response(css, {
+                  headers: { "Content-Type": "text/css;charset=utf-8" },
+                })
+              : new Response("Not found", { status: 404 });
     response.headers.set(
       "Content-Security-Policy",
-      `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' wss://${url.host}; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`,
+      `default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' wss://${url.host}; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`,
     );
     response.headers.set("Strict-Transport-Security", "max-age=31536000");
     response.headers.set("X-Content-Type-Options", "nosniff");
