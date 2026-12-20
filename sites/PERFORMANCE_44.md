@@ -29,6 +29,10 @@ v44の独自ドメインでヘルスチェック、クライアントコード�
 
 各版の初回は2方向のみ。サイトを開く時間、同意の操作時間、人間が考えて入力する時間は含まない。測定環境の負荷や経路、認証器の差があるため、一般利用者の回答待ち時間やSLAをこの値から推定できない。共有サービス側でのカード表示や検索順位も保証しない。
 
+### 初回アクセスの切り分け
+
+最終版の試験ブラウザーで、ホームのリクエスト開始から最初のHTMLの受信完了まで約8.29–8.66秒だった。同時間帯にSitesのログで確認できたホームへのGET 5件のWorker処理は151–163ミリ秒、CPU時間は0–3ミリ秒だった。別途、同じ試験環境からcurlでトップを1回計測すると計2.126秒、うちTLS接続完了まで2.026秒だった。試験用プロキシを含む通信経路と実行環境の影響を分離できず、個々のリクエストを対応づけていない。スマートフォンからの初回表示性能は未確定。
+
 ## ローカル負荷試験
 
 Linux x86_64、共有 AMD EPYC 9V74、約2.596 GHz、Node 24.24.0、組み込みSQLiteのメモリDB、バンドルしたWorkerを使用。各試行で新しいDBを作成。v43からv44でサーバーの配信処理とDB定義は変更していない。異なる版で同一のシナリオを実行し、実ネットワークに大量の質問は送信していない。
@@ -107,6 +111,7 @@ bash /tmp/run_live_pair.sh /tmp/NE44Live
 python3 /tmp/compare42stats.py /tmp/NE41Live /tmp/NE42Live /tmp/NE43Live /tmp/NE44Live
 curl -fsSL https://ne3xs.com/
 curl -fsSL https://ne3xs.com/api/health
+curl -sSf -o /dev/null -w '%{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}' https://ne3xs.com/
 ```
 
 ## Inspection Sign-Off Record
