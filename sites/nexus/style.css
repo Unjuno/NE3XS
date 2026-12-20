@@ -272,7 +272,6 @@ textarea {
   gap: 4px;
 }
 .toolbar button:not(#send),
-#ideas button,
 .pill {
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -294,14 +293,6 @@ textarea {
   color: var(--soft);
   padding-right: 8px;
 }
-#ideas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-  justify-content: center;
-  margin: 22px 0;
-}
-#ideas svg,
 #options svg,
 .green {
   color: var(--green);
@@ -419,9 +410,6 @@ article button.star {
   position: sticky;
   bottom: 0;
 }
-.thread #ideas {
-  display: none;
-}
 #context {
   color: var(--green);
   font-size: 12px;
@@ -477,10 +465,6 @@ svg {
   #hero {
     margin-bottom: 24px;
   }
-  #ideas {
-    gap: 5px;
-  }
-  #ideas button,
   .toolbar button:not(#send) {
     font-size: 12px;
     padding: 7px 9px;
@@ -789,13 +773,11 @@ main.thread {
 .incoming [data-a="open"]:hover {
   filter: brightness(1.12);
 }
-#ideas button,
 #model {
   background: color-mix(in srgb, var(--paper) 78%, transparent);
   border: 1px solid var(--line);
   border-radius: 30px;
 }
-#ideas button:hover,
 #model:hover {
   background: var(--tint);
   border-color: transparent;

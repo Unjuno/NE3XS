@@ -35,9 +35,7 @@ const paths = {
   down: "M6 9L12 15L18 9",
   route:
     "M5 18V8Q5 5 8 5H17M14 2L17 5L14 8M5 11H13Q18 11 18 16V21M15 18L18 21L21 18",
-  bulb: "M9 21H15M9 17C9 13 5 13 5 9A7 7 0 0 1 19 9C19 13 15 13 15 17Z",
   code: "M7 7L2 12L7 17M17 7L22 12L17 17M14 4L10 20",
-  compare: "M4 6H20L16 2M20 18H4L8 22M4 6V11M20 18V13",
 };
 const icon = (k) =>
   '<svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
@@ -567,8 +565,8 @@ function render() {
   $("h1").textContent = t("誰かに、聞いてみよう。", "What’s on your mind?");
   $("#how").textContent = t("NE3XSの使い方を見る →", "How NE3XS works →");
   $("#hero p").textContent = t(
-    "匿名で質問。気になる答えには、その人だけに続きを聞けます。",
-    "Ask anonymously. Follow up with the person whose answer caught your eye.",
+    "匿名で質問すると、ほかの参加者に届きます。",
+    "Your question goes anonymously to other people on NE3XS.",
   );
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
@@ -583,13 +581,6 @@ function render() {
     "匿名でやりとりできます。個人情報は書かないでください。",
     "People write the replies. Keep personal information private.",
   );
-  $("#ideas").innerHTML = [
-    ["bulb", t("アイデアがほしい", "Brainstorm")],
-    ["compare", t("どっちがいい？", "Help me choose")],
-    ["ask", t("おまかせの一問", "Surprise me")],
-  ]
-    .map(([k, l], i) => btn("idea", icon(k) + l, i))
-    .join("");
   let out = "";
   if (mode === "idle")
     out =
@@ -1437,40 +1428,6 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
-  if (a === "idea") {
-    if (
-      draft.value.trim() &&
-      !confirm(t("書きかけの内容を置き換えますか？", "Replace your draft?"))
-    )
-      return;
-    if (id === "2") {
-      const picks = en
-        ? [
-            "What made you laugh today?",
-            "What would you do with one free hour?",
-            "What song makes a walk better?",
-          ]
-        : [
-            "今日、ちょっと笑ったことを教えて。",
-            "急に1時間空いたら、何をする？",
-            "夜の散歩にぴったりの曲を一つ教えて。",
-          ];
-      const choices = picks.filter((x) => x !== draft.value);
-      draft.value = choices[Math.floor(Math.random() * choices.length)];
-      draft.focus();
-      return;
-    }
-    draft.value = (
-      en
-        ? ["Help me brainstorm ideas for ", "What are the tradeoffs of "]
-        : [
-            "思いつかないので、アイデアを貸してください。\n",
-            "あなたならどっちを選ぶ？ 理由も教えて。\n",
-          ]
-    )[id];
-    draft.focus();
-    return;
-  }
   if (a === "login") {
     await auth("login");
     dialog.close();

@@ -23,6 +23,8 @@ with sync_playwright() as p:
   s.send('WebAuthn.addVirtualAuthenticator',{'options':{'protocol':'ctap2','transport':'internal','hasResidentKey':True,'hasUserVerification':True,'isUserVerified':True,'automaticPresenceSimulation':True}})
   page.goto('https://local.ne3xs.test/')
   page.wait_for_timeout(300)
+  assert page.locator('#ideas, [data-a=idea]').count()==0
+  assert page.locator('#composer textarea').is_visible() and page.locator('#how').is_visible()
   page.screenshot(path=f'/tmp/ux{width}.png')
   page.click('#how')
   page.wait_for_selector('.demo .typingText')
