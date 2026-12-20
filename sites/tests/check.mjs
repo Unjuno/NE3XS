@@ -61,6 +61,13 @@ async function call(
   return { ...v, status: r.status };
 }
 const sync = (w) => call(w, "sync/events");
+assert.equal((await call(b, "avatar", { icon: 2 })).status, 403);
+assert.equal((await call(a, "avatar", { icon: 9 })).status, 400);
+assert.equal((await call(a, "avatar", { icon: 2, photo: "bad" })).status, 400);
+assert.equal((await call(a, "avatar", { icon: 2 })).status, 200);
+assert.equal((await sync(a)).icon, 2);
+assert.equal((await call(a, "avatar", { icon: 0 })).status, 200);
+assert.equal((await sync(a)).icon, 0);
 const p = {
   body: "Example",
   lang: "ja",

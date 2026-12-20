@@ -169,6 +169,7 @@ const select = (label, n, arr, v) =>
 function sheet(title, body, submit, fn) {
   $("h2").textContent = title;
   $("#fields").innerHTML = body;
+  $("#apply").disabled = false;
   $("#apply").hidden = !submit;
   $("#apply").textContent = submit || "";
   cb = fn;
@@ -380,6 +381,18 @@ function render() {
   $("#account").textContent = data
     ? t("アカウント", "Account")
     : t("ログイン", "Sign in");
+  if (data && mode === "ask") {
+    const image = portrait(data.icon, true);
+    if (image)
+      $("#account").innerHTML =
+        image +
+        '<span class="accountName">' +
+        t("アカウント", "Account") +
+        "</span>";
+  }
+  $("#account").ariaLabel = data
+    ? t("アカウント", "Account")
+    : t("ログイン", "Sign in");
   $("#language").textContent = en ? "JA" : "EN";
   $("#model").innerHTML = '<span class="dot"></span> Human ' + icon("down");
   $("#histLabel").textContent = a
@@ -436,6 +449,7 @@ function render() {
         .map(
           (q) =>
             "<article>" +
+            askerLabel(q) +
             e(q.body) +
             "<p>" +
             e(q.tag) +
@@ -491,6 +505,7 @@ function render() {
       "</div>";
     out +=
       '<div class="bubble">' +
+      askerLabel(p) +
       e(p.body) +
       (p.context !== "[]"
         ? "<details><summary>" +
@@ -705,7 +720,14 @@ $("#account").onclick = () =>
   data
     ? sheet(
         t("アカウント", "Account"),
-        "<p>" +
+        (mode === "ask"
+          ? btn(
+              "avatar",
+              portrait(data.icon, true) +
+                t("質問者のプロフィール画像", "Asker picture"),
+            )
+          : "") +
+          "<p>" +
           t(
             "全ての鍵を失うと復旧できません。別の端末にも登録してください。",
             "Lost keys cannot be recovered. Register a second device.",
@@ -908,6 +930,7 @@ async function action(a, id, q) {
     return;
   }
   if (!data) return signin();
+  if (a === "avatar") return editAvatar();
   if (a === "mode") {
     await api("mode", {
       mode: id,
@@ -1178,3 +1201,181 @@ setTimeout(loop, 5000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) sync();
 });
+
+function portrait(value, self = false, preview = null) {
+  const photo =
+    preview ??
+    (self && scope ? localStorage.getItem("portrait:" + scope) : null);
+  if (
+    typeof photo === "string" &&
+    /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo)
+  )
+    return '<img alt="" class="portrait" src="' + photo + '">';
+  const item = ["", "🌱", "🪐", "🦊", "🐋", "🍋", "🌙", "🐙", "⛰️"][value];
+  return item
+    ? '<span class="portrait tone' +
+        Number(value) +
+        '" aria-hidden="true">' +
+        item +
+        "</span>"
+    : "";
+}
+function askerLabel(p) {
+  const image = portrait(
+    Number.isInteger(p.icon) ? p.icon : 0,
+    p.mine === 1 && mode === "ask",
+  );
+  return image
+    ? '<div class="asker">' + image + t("質問者", "Asker") + "</div>"
+    : "";
+}
+function editAvatar() {
+  const who = scope,
+    key = "portrait:" + who;
+  let val = data.icon,
+    photo = localStorage.getItem(key) || "",
+    generation = 0;
+  const names = en
+    ? [
+        "None",
+        "Sprout",
+        "Planet",
+        "Fox",
+        "Whale",
+        "Lemon",
+        "Moon",
+        "Octopus",
+        "Mountain",
+      ]
+    : [
+        "なし",
+        "新芽",
+        "惑星",
+        "キツネ",
+        "クジラ",
+        "レモン",
+        "月",
+        "タコ",
+        "山",
+      ];
+  sheet(
+    t("質問者のプロフィール画像", "Asker picture"),
+    '<div class="avatarHero"></div><b>' +
+      t("回答者に表示", "Visible to respondents") +
+      '</b><div class="picks">' +
+      names
+        .map(
+          (n, i) =>
+            '<button type="button" aria-label="' +
+            n +
+            '" data-icon="' +
+            i +
+            '">' +
+            (i ? portrait(i) : n) +
+            "</button>",
+        )
+        .join("") +
+      "</div><p>" +
+      t(
+        "設定したマークは過去の質問にも表示され、別の質問でも同じ人だと推測される可能性があります。回答するときは表示されません。",
+        "Your icon also appears on past questions. Reusing it can link questions. It never appears on your replies.",
+      ) +
+      "</p><hr><label>" +
+      t("自分の端末だけで使う写真", "Private photo on this device") +
+      '<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><p>' +
+      t(
+        "写真は相手に送信しません。JPEG・PNG・WebP、最大5 MB。",
+        "Photos stay on this device. JPEG, PNG or WebP up to 5 MB.",
+      ) +
+      '</p><button type="button" id="erase">' +
+      t("写真を削除", "Remove photo") +
+      "</button>",
+    save,
+    async () => {
+      if (scope !== who || mode !== "ask") throw Error("Session changed");
+      await api("avatar", { icon: val });
+      if (photo) localStorage.setItem(key, photo);
+      else localStorage.removeItem(key);
+      await sync(true);
+      render();
+    },
+  );
+  const draw = () => {
+    $(".avatarHero").innerHTML =
+      portrait(val, false, photo) || t("画像なし", "No picture");
+    all("[data-icon]").forEach((el) =>
+      el.setAttribute("aria-pressed", String(+el.dataset.icon === val)),
+    );
+    $("#erase").hidden = !photo;
+  };
+  all("[data-icon]").forEach(
+    (el) =>
+      (el.onclick = () => {
+        val = +el.dataset.icon;
+        draw();
+      }),
+  );
+  $("#erase").onclick = () => {
+    generation++;
+    photo = "";
+    $("#photo").value = "";
+    $("#apply").disabled = false;
+    draw();
+  };
+  const picker = $("#photo");
+  picker.onchange = async () => {
+    let file = picker.files[0];
+    if (!file) return;
+    const version = ++generation;
+    $("#apply").disabled = true;
+    try {
+      if (
+        !["image/png", "image/webp", "image/jpeg"].includes(file.type) ||
+        file.size > 5000000
+      )
+        throw Error();
+      let bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      if (!(
+        (bytes[0] === 255 && bytes[1] === 216) ||
+        (bytes[0] === 137 && bytes[1] === 80) ||
+        String.fromCharCode(...bytes.slice(8)) === "WEBP"
+      ))
+        throw Error();
+      const bitmap = await createImageBitmap(file, {
+        resizeWidth: 256,
+        resizeQuality: "high",
+      });
+      const size = Math.min(bitmap.width, bitmap.height),
+        canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 128;
+      let ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#e7efe9";
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.drawImage(
+        bitmap,
+        (bitmap.width - size) / 2,
+        (bitmap.height - size) / 2,
+        size,
+        size,
+        0,
+        0,
+        128,
+        128,
+      );
+      bitmap.close();
+      if (version === generation && picker.isConnected) {
+        photo = canvas.toDataURL("image/jpeg", 0.86);
+        draw();
+      }
+    } catch {
+      if (picker.isConnected) {
+        picker.value = "";
+        notice(t("この画像は読み込めません", "Could not read this image"));
+      }
+    } finally {
+      if (version === generation && picker.isConnected)
+        $("#apply").disabled = false;
+    }
+  };
+  draw();
+}

@@ -3,6 +3,7 @@ import json,os,subprocess,pathlib
 proc=subprocess.Popen(['node','tests/stdio.mjs'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 def route(r):
  req=r.request
+ assert "data:image" not in (req.post_data or "")
  if req.url.startswith('https://local.ne3xs.test/'):
   print(json.dumps(dict(url=req.url,method=req.method,headers=req.all_headers(),body=req.post_data)),file=proc.stdin,flush=True)
   response=json.loads(proc.stdout.readline())
@@ -43,6 +44,12 @@ with sync_playwright() as p:
   assert res[0]==status,(path,res[0],res[1].get('error'))
   return res[1]
  assert api(a)['balance']==api(b)['balance']==20000000
+ a.click('#account');a.click('[data-a=avatar]');a.click('[data-icon="3"]')
+ a.set_input_files('#photo','/tmp/ux390.png')
+ a.wait_for_selector('.avatarHero img');a.screenshot(path='/tmp/ne3xs-profile.png')
+ a.click('#apply');a.wait_for_selector('dialog',state='hidden')
+ a.reload();a.wait_for_selector('#account img')
+ assert api(a)['icon']==3
  question=dict(body='One question',lang='ja',context=[],tag='',kind='adaptive',n=3,priority=1,days=1,bounty=5)
  api(a,'prompt',question,403)
  b.click('#menu')
@@ -56,7 +63,12 @@ with sync_playwright() as p:
  b.wait_for_selector('#feed h2'); b.reload()
  b.wait_for_selector('article',timeout=22000)
  b.click('article [data-a=open]')
- b.fill('textarea','Read a chapter before committing to the whole book.')
+ b.wait_for_selector('.bubble .tone3')
+ assert b.locator('.bubble img').count()==0 and api(b)['prompts'][0]['icon']==3
+ api(b,'avatar',dict(icon=5),403)
+ b.click('#account');assert b.locator('[data-a=avatar]').count()==0
+ b.click('#x')
+ b.fill('textarea' ,'Read a chapter before committing to the whole book.')
  b.click('#send')
  a.wait_for_selector('article .star',timeout=10000)
  a.click('[data-q="5"]')
@@ -70,6 +82,12 @@ with sync_playwright() as p:
  answers=api(a)['replies']
  assert len(answers)==2 and answers[0]['alias']==answers[1]['alias']
  assert api(b)['balance']>20000000
+ assert all('icon' not in v for v in answers)
+ a.click('#account');a.click('[data-a=avatar]');a.click('#erase');a.click('[data-icon="0"]')
+ a.click('#apply');a.wait_for_selector('dialog',state='hidden')
+ a.reload();a.wait_for_selector('#hist button')
+ assert a.locator('#account .portrait').count()==0 and api(b)['prompts'][0]['icon']==0
+ print('PASS asker picture, local photo, role isolation and deletion')
  for page,mode in [(a,'answer'),(b,'ask')]:api(page,'mode',dict(mode=mode,lang=['ja'],tags='',cap=3))
  second=api(b,'prompt',question)['id']
  assert second in [x['id'] for x in api(a)['prompts']]

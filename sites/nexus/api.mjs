@@ -70,6 +70,7 @@ const schema = {
     lang: z.array(lang).min(1).max(10),
     tags: z.string().max(128),
   },
+  avatar: { icon: int(0, 8) },
   prompt: {
     body: str.max(6000),
     context: z.array(str.max(6000)).max(64),
@@ -541,7 +542,7 @@ async function handle(req, env) {
       }
     }
     let prompts = await all(
-      "select id,body,context,lang,tag,kind,expires,closed,created,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+      "select id,body,context,lang,tag,kind,expires,closed,created,coalesce((select icon from asker_icons where owner=prompts.u),0) icon,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
         " bounty from prompts where " +
         access +
@@ -585,6 +586,8 @@ async function handle(req, env) {
       Number(url.searchParams.get("cursor")) || 0,
     );
     return json({
+      icon:
+        (await one("select icon from asker_icons where owner=?", u))?.icon || 0,
       local: await mac(secret, "local:" + u),
       prompts,
       replies,
@@ -626,6 +629,23 @@ async function handle(req, env) {
     fail("EMP_MUTATIONS_PAUSED", 503);
   const event = (v, p) =>
     sql("insert into user_events(u,p,at) values(?,?,?)", v, p, now);
+  if (path === "avatar") {
+    if (me.mode !== "ask") fail("ASK_ONLY", 403);
+    tx.push(
+      guard(
+        "exists(select 1 from users where id=? and active=1 and mode='ask')",
+        u,
+      ),
+      clear,
+      b.icon
+        ? sql(
+            "insert into asker_icons values(?,?) on conflict(owner) do update set icon=excluded.icon",
+            u,
+            b.icon,
+          )
+        : sql("delete from asker_icons where owner=?", u),
+    );
+  }
   if (path === "mode")
     tx.push(
       sql(

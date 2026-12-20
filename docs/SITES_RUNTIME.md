@@ -37,3 +37,11 @@ Production cutover remains pending. Confirm legal gates, deployed security and r
 - python3 tests/rtc.py timed out waiting six seconds for ICE gathering. No peer transfer has been certified. All seven flags remain off. Local framing and SHA-256 verification are separate tests.
 - Wrangler local D1 accepted migrations 0000–0002. Running the first five statements of tests/audit.sql via wrangler d1 execute DB --local produced no violations and the expected six trigger names. The last query using page_count and page_size returned SQLITE_AUTH on D1. Use runtime D1 metadata for usage and verify the actual provider budget before enabling public writes. Do not count that audit as passed.
 - Remaining: unverified Sites authenticated flow, external checks, actual P2P activation and relay, scheduled cleanup and notifications, production moderation staffing, independent release review, hosted performance and complete live acceptance. No API bridge, Postgres credentials or external services were provisioned.
+
+## Asker picture release, 2026-12-20
+
+Private Sites deployment appgdep_6b2766fb1e3481919350737515c0b491 succeeded with source d55c7a6de8c4b2750442f812df1d7e69e8a83691. The hosted DB overview includes asker_icons. Domain validation and TLS remain pending. The public launch verdict above is unchanged.
+
+POST /api/avatar accepts a single icon number, 1 through 8, or 0 for removal. Ask mode is enforced in both the handler and the atomic batch. Prompt participants see the current icon even for older prompts. Reusing it could link prompts. Replies do not include a portrait. A personal JPEG, PNG or WebP up to 5 MB is cropped into a 128 px JPEG in account-scoped localStorage. It stays in that browser until erased or site data is cleared. This preference is outside the encrypted conversation backup. On a shared device remove the photo before leaving.
+
+Ran python3 scripts/verify_spec.py (0 errors), npm test, npm run build, python3 tests/browser.py, Sites build-site.mjs and Wrangler local migration 0003. Local browser checks passed for photo persistence, absence of image data URLs in API requests, icon display on the recipient, 403 when editing as a respondent and clearing both settings. Local tests used 1360 and 390 CSS pixel widths and virtual passkeys. No hosted multi-user test is claimed.
