@@ -411,3 +411,51 @@ for (let j = 0; j < 4; j++)
 console.log(
   "Reciprocal awards stop after two per direction while ratings persist OK",
 );
+
+// Four older questions whose author blocked every eligible recipient.
+q("update users set mode='idle'").run();
+q("update prompts set closed=1").run();
+const team = [];
+for (let i = 0; i < 11; i++) {
+  const u = id(),
+    token = id();
+  team.push({ u, token });
+  q(
+    "insert into users(id,created,age,mode,seen) values(?,?,1,'answer',unixepoch())",
+  ).run(u, now);
+  q("insert into sessions values(?,?,?)").run(
+    createHash("sha256").update(token).digest("hex"),
+    u,
+    now + 600,
+  );
+  q("insert into blocks values(?,?)").run(c.u, u);
+}
+const focus = id();
+for (let i = 0; i < 5; i++)
+  q(
+    "insert into prompts values(?,?,'route','[]','ja','','adaptive',10,0,unixepoch()-?,unixepoch()+600,0)",
+  ).run(i === 4 ? focus : id(), i === 4 ? a.u : c.u, 4 - i);
+const occupancy = () =>
+  q("select count(*) n from assignments where p=? and skip=0").get(focus).n;
+for (const [elapsed, expected] of [
+  [0, 3],
+  [15, 6],
+  [45, 10],
+]) {
+  q("update prompts set created=unixepoch()-? where id=?").run(elapsed, focus);
+  q("update users set seen=0 where id=?").run(d.u);
+  assert.equal((await sync(d)).status, 200);
+  assert.equal(occupancy(), expected);
+}
+const chosen = team.find((x) =>
+  q("select 1 from assignments where p=? and u=?").get(focus, x.u),
+);
+assert.equal((await call(chosen, "skip", { p: focus })).status, 200);
+assert.equal(occupancy(), 10);
+assert.equal(
+  q("select skip from assignments where p=? and u=?").get(focus, chosen.u).skip,
+  1,
+);
+console.log(
+  "Blocked head bypass, 3/6/10 at 0/15/45s and immediate skip replacement OK",
+);

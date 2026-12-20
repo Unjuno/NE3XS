@@ -60,6 +60,22 @@ let cfg = {
   ask = 0,
   draft = $("textarea"),
   dialog = $("dialog");
+function sigil(alias) {
+  const bits = parseInt(alias.slice(-4), 16);
+  let dots = "";
+  for (let i = 0; i < 25; i++) {
+    const x = i % 5,
+      y = Math.floor(i / 5);
+    if (i === 12 || bits & (1 << (y * 3 + Math.min(x, 4 - x))))
+      dots += `<circle cx="${2 + x * 4}" cy="${2 + y * 4}" r="1.65"/>`;
+  }
+  return (
+    '<svg viewBox="0 0 20 20" fill="currentColor" stroke="none">' +
+    dots +
+    "</svg>"
+  );
+}
+let previousBalance;
 function paint() {
   document.body.classList.toggle(
     "dark",
@@ -77,30 +93,59 @@ function paint() {
   ).forEach((c, i) => spectrum.addColorStop(i / 4, c));
   ctx.strokeStyle = spectrum;
   ctx.fillStyle = spectrum;
-  for (let i = 0; i < 126; i++) {
-    const u = i / 125;
+  // Three strands meet at the center. Draw once per palette change.
+  for (let i = 0; i < 84; i++) {
+    const u = i / 83,
+      phase = (u - 0.5) * 1.24;
     ctx.beginPath();
-    for (let j = 0; j <= 250; j++) {
-      const v = j / 250,
-        theta = 2 * Math.PI * v;
+    for (let j = 0; j <= 240; j++) {
+      const v = (j * Math.PI) / 120;
       const x =
         320 +
-        Math.cos(theta) * (192 + 74 * Math.sin(u * Math.PI)) +
-        Math.sin(2 * theta + u * 3) * 28;
+        (210 + 42 * Math.cos(phase * 4)) * Math.cos(v) +
+        26 * Math.sin(v * 2 + phase);
       const y =
         170 +
-        Math.sin(2 * theta + u * 1.65 - 0.8) * (60 + 55 * u) +
-        Math.cos(theta) * 35 * (1 - 2 * u) +
-        16 * Math.sin(3 * theta + u * 6);
+        (90 + 18 * Math.cos(phase * 5)) * Math.sin(2 * v + phase) -
+        25 * Math.cos(v);
       ctx.lineTo(x, y);
-      if (j % 23 === 0 && i % 9 === 0) {
-        ctx.globalAlpha = 0.82;
-        ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-      }
     }
-    ctx.globalAlpha = 0.32 + 0.25 * Math.cos(2 * Math.PI * u) ** 2;
-    ctx.lineWidth = 1.35;
+    ctx.lineWidth = 1.6;
+    ctx.globalAlpha = 0.18 + 0.54 * Math.cos(u * Math.PI * 2) ** 6;
     ctx.stroke();
+  }
+  for (const chain of [
+    [
+      [17, 192],
+      [48, 99],
+      [128, 121],
+      [195, 45],
+      [255, 73],
+    ],
+    [
+      [385, 258],
+      [462, 304],
+      [525, 236],
+      [597, 254],
+      [626, 143],
+    ],
+    [
+      [364, 63],
+      [422, 23],
+      [540, 51],
+      [576, 108],
+    ],
+  ]) {
+    ctx.beginPath();
+    for (const [x, y] of chain) ctx.lineTo(x, y);
+    ctx.globalAlpha = 0.32;
+    ctx.stroke();
+    chain.forEach(([x, y], i) => {
+      ctx.beginPath();
+      ctx.arc(x, y, i % 2 ? 5 : 3, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.8;
+      ctx.fill();
+    });
   }
   ctx.restore();
 }
@@ -465,6 +510,17 @@ function render() {
     "<b>" +
     (data ? emp(data.balance) : "— EMP") +
     "</b>";
+  if (
+    data &&
+    previousBalance != null &&
+    previousBalance !== data.balance &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    $("#wallet").animate(
+      [{ backgroundColor: "var(--tint)" }, { backgroundColor: "transparent" }],
+      850,
+    );
+  previousBalance = data?.balance;
   $("#settings").innerHTML = icon("settings") + t("設定", "Settings");
   $("#account").textContent = data
     ? t("アカウント", "Account")
@@ -651,7 +707,7 @@ function render() {
           ? t("今は返信を受け付けていません", "Not accepting replies right now")
           : t("回答できる人を探しています", "Looking for someone to answer");
       out +=
-        '<div class="delivery" role="status"><span class="waiting" aria-hidden="true">•••</span>' +
+        '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
         waiting +
         "</div>";
     }
@@ -660,7 +716,7 @@ function render() {
       const chosen = selected.includes(r.body);
       out +=
         '<article class="response"><div class="row"><span class="humanMark" aria-hidden="true">' +
-        icon("answer") +
+        (a ? icon("answer") : sigil(r.alias)) +
         '</span><b class="green">' +
         (a ? t("あなた", "You") : e(r.alias)) +
         "</b><small>" +

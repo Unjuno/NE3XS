@@ -400,6 +400,82 @@ async function handle(req, env) {
       ...args,
     );
   const open = "closed=0 and expires>unixepoch()";
+  async function dispatch(target = null) {
+    const busy =
+      "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.u=a.u and r.p=a.p))";
+    const available = (seen, owner, lang) =>
+      `active=1 and mode='answer' and seen>=${seen} and id!=${owner} and instr(','||lang||',',','||${lang}||',')>0 and not exists(select 1 from blocks where (u=users.id and v=${owner}) or (v=users.id and u=${owner})) and ${busy}<cap`;
+    const eligible = available("?", "?", "?");
+    // Filter before LIMIT. Skips release capacity but remain in the exclusion set.
+    const pool = await all(
+      `
+      select *, case when kind!='adaptive' then n
+        when created > ?-15 then 3 when created > ?-45 then 6 else 10 end as wave,
+        (select count(*) from assignments where p=prompts.id and skip=0) as occupied
+      from prompts where ${open} and kind!='follow' ${target ? "and id=?" : ""}
+        and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))
+        and occupied < wave
+        and exists(select 1 from users where ${available("?", "prompts.u", "prompts.lang")}
+          and not exists(select 1 from assignments where p=prompts.id and u=users.id))
+      order by created-case priority when 2 then 300 when 1 then 120 else 0 end, id limit 4`,
+      now,
+      now,
+      ...(target ? [target] : []),
+      now - 45,
+    );
+    for (const p of pool) {
+      const wave = p.wave;
+      let slots = wave - p.occupied;
+      let candidates = await all(
+        "select id,tags,cap," +
+          busy +
+          " busy,(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select sum(rating) from responses where u=users.id),0) total,(select count(*) from assignments where u=users.id) received,(select count(distinct p) from responses where u=users.id) answered from users where " +
+          eligible +
+          " and not exists(select 1 from assignments where u=users.id and p=?) order by random() limit 64",
+        now - 45,
+        p.u,
+        p.lang,
+        p.u,
+        p.u,
+        p.id,
+      );
+      let rookie = candidates.find((c) => c.count < 10);
+      if (candidates.length >= 20)
+        slots = Math.min(slots, Math.ceil(candidates.length / 4));
+      for (let c of candidates)
+        c.rank = score(c, p.tag) + (slots >= 3 && rookie === c ? 2 : 0);
+      let tx = [];
+      for (let c of candidates
+        .sort((a, b) => b.rank - a.rank)
+        .slice(0, slots)) {
+        let alias =
+          "Human #" +
+          (await mac(secret, p.id + ":" + c.id)).slice(0, 4).toUpperCase();
+        tx.push(
+          sql(
+            "insert or ignore into assignments select ?,id,?,?,0 from users where id=? and " +
+              eligible +
+              " and (select count(*) from assignments where p=? and skip=0)<? and exists(select 1 from prompts where id=? and " +
+              open +
+              " and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))",
+            p.id,
+            alias,
+            now,
+            c.id,
+            now - 45,
+            p.u,
+            p.lang,
+            p.u,
+            p.u,
+            p.id,
+            wave,
+            p.id,
+          ),
+        );
+      }
+      if (tx.length) await db.batch(tx);
+    }
+  }
   if (!post) {
     if (path === "admin") {
       if (!["admin", "owner", "moderator", "auditor"].includes(me.role))
@@ -467,80 +543,7 @@ async function handle(req, env) {
           ),
         ]);
       }
-      // Dispatch only to eligible users. Recheck capacity and early stop in the INSERT.
-      let pool = await all(
-        "select * from prompts where " +
-          open +
-          " and kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)) and (select count(*) from assignments where p=prompts.id)<n and exists(select 1 from users candidate where candidate.active=1 and candidate.mode='answer' and candidate.seen>=unixepoch()-45 and candidate.id!=prompts.u and instr(','||candidate.lang||',',','||prompts.lang||',')>0 and not exists(select 1 from assignments where p=prompts.id and u=candidate.id)) order by created-case priority when 2 then 300 when 1 then 120 else 0 end limit 4",
-      );
-      for (let p of pool) {
-        let wave =
-          p.kind !== "adaptive"
-            ? p.n
-            : now - p.created < 45
-              ? 3
-              : now - p.created < 120
-                ? 6
-                : 10;
-        let slots =
-          wave -
-          (await one("select count(*) n from assignments where p=?", p.id)).n;
-        if (slots <= 0) continue;
-        let busy =
-          "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.u=a.u and r.p=a.p))";
-        let eligible =
-          "active=1 and mode='answer' and seen>=? and id!=? and instr(','||lang||',',','||?||',')>0 and not exists(select 1 from blocks where (u=users.id and v=?) or (v=users.id and u=?)) and " +
-          busy +
-          "<cap";
-        let candidates = await all(
-          "select id,tags,cap," +
-            busy +
-            " busy,(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select sum(rating) from responses where u=users.id),0) total,(select count(*) from assignments where u=users.id) received,(select count(distinct p) from responses where u=users.id) answered from users where " +
-            eligible +
-            " and not exists(select 1 from assignments where u=users.id and p=?) order by random() limit 64",
-          now - 45,
-          p.u,
-          p.lang,
-          p.u,
-          p.u,
-          p.id,
-        );
-        let rookie = candidates.find((c) => c.count < 10);
-        if (candidates.length >= 20)
-          slots = Math.min(slots, Math.ceil(candidates.length / 4));
-        for (let c of candidates)
-          c.rank = score(c, p.tag) + (slots >= 3 && rookie === c ? 2 : 0);
-        let tx = [];
-        for (let c of candidates
-          .sort((a, b) => b.rank - a.rank)
-          .slice(0, slots)) {
-          let alias =
-            "Human #" +
-            (await mac(secret, p.id + ":" + c.id)).slice(0, 4).toUpperCase();
-          tx.push(
-            sql(
-              "insert or ignore into assignments select ?,id,?,?,0 from users where id=? and " +
-                eligible +
-                " and (select count(*) from assignments where p=?)<? and exists(select 1 from prompts where id=? and " +
-                open +
-                " and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))",
-              p.id,
-              alias,
-              now,
-              c.id,
-              now - 45,
-              p.u,
-              p.lang,
-              p.u,
-              p.u,
-              p.id,
-              wave,
-              p.id,
-            ),
-          );
-        }
-        if (tx.length) await db.batch(tx);
-      }
+      await dispatch();
     }
     let prompts = await all(
       "select id,body,context,lang,tag,kind,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,coalesce((select icon from asker_icons where owner=prompts.u),0) icon,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
@@ -1021,5 +1024,8 @@ async function handle(req, env) {
       fail("FOLLOW_UNAVAILABLE", 409);
     throw e;
   }
+  // Already committed. A later sync retries if immediate delivery fails.
+  if (path === "skip")
+    await dispatch(b.p).catch(() => console.warn("Redispatch deferred"));
   return json(result);
 }
