@@ -9,6 +9,7 @@ Use Node 24, npm, Python 3 with Playwright, and a recent Chromium with CTAP2 sup
     npm test
     npm run build
     CHROME=/absolute/path/to/chromium python3 tests/browser.py
+    CHROME=/absolute/path/to/chromium python3 tests/opfs.py
     CHROME=/absolute/path/to/chromium python3 tests/rtc.py
 
 The browser test uses two disposable virtual authenticators, HTTPS requests intercepted in the test contexts and a SQLite adapter. It creates no production users. The RTC harness uses local signaling and requires host networking. It cannot certify cross-network TURN. Never connect tests/db.mjs or tests/stdio.mjs to a deployed Worker.

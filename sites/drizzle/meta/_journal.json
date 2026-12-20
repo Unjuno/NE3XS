@@ -29,6 +29,13 @@
       "when": 1797746500000,
       "tag": "0003_asker",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797746900000,
+      "tag": "0004_release_checks",
+      "breakpoints": true
     }
   ]
 }

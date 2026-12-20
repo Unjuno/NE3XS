@@ -15,11 +15,11 @@
 | Field | Evidence |
 | --- | --- |
 | Inspector / reviewer | Codex, automated checks only |
-| Target commit and environment | Unjuno/NE3XS main e8e656537ead68bf53d445f029416fa971df4d7a as baseline. Private Sites cff99592199d3f072feebdf43e3eb5a6c5e3b545 |
+| Target commit and environment | Unjuno/NE3XS main e8e656537ead68bf53d445f029416fa971df4d7a as baseline. Private Sites f93f4dd3ecb0660bfbef91c77d54bc02974a845e |
 | Specification verifier | Run python3 scripts/verify_spec.py from root. Counts the original PostgreSQL reference schema. Excludes only generated sites dependencies and build output from the added path filter. |
 | ChatGPT Sites PoC | Partial. D1 binding and app tables confirmed after deployment. No live restart read across accounts, passkey login, 20-way spend or SSE certification. Polling selected. SDP/ICE and host-to-host 1 MiB SHA transfer not certified. Local RTC ICE gathering timed out. No cross-network STUN or TURN result. Domain health originally returned HTTP 302. |
 | INV-01 to INV-10 | UNCERTAIN on deployed environment. No production users or payments. Synthetic data only in local tests. |
-| SQL audits 1 to 6 | PostgreSQL 17 isolated schema smoke test: 0/0/0/0 violations, 4 enabled triggers, about 0.01 GiB. SQLite revised tests/audit.sql: 0/0/0/0, six triggers, under 7 GiB. D1 live audit pending. |
+| SQL audits 1 to 6 | PostgreSQL 17 isolated schema smoke test: 0/0/0/0 violations, 4 enabled triggers, about 0.01 GiB. SQLite revised tests/audit.sql: 0/0/0/0, six triggers, under 7 GiB. D1 release snapshot #1–4 zero violations on an empty DB, #5 six triggers, #6 size pending. |
 | Two-user live Passkey 1 to 8 | UNCERTAIN. Local browser runs use virtual authenticators. They are not hosted E2E. |
 | External legal / trademark | Telecommunications Business Act, Payment Services Act, APPI and NE3XS trademark each UNCERTAIN. |
 | Final verdict | FAIL for public launch. Owner-only test deployment. |
@@ -45,3 +45,9 @@ Private Sites deployment appgdep_6b2766fb1e3481919350737515c0b491 succeeded with
 POST /api/avatar accepts a single icon number, 1 through 8, or 0 for removal. Ask mode is enforced in both the handler and the atomic batch. Prompt participants see the current icon even for older prompts. Reusing it could link prompts. Replies do not include a portrait. A personal JPEG, PNG or WebP up to 5 MB is cropped into a 128 px JPEG in account-scoped localStorage. It stays in that browser until erased or site data is cleared. This preference is outside the encrypted conversation backup. On a shared device remove the photo before leaving.
 
 Ran python3 scripts/verify_spec.py (0 errors), npm test, npm run build, python3 tests/browser.py, Sites build-site.mjs and Wrangler local migration 0003. Local browser checks passed for photo persistence, absence of image data URLs in API requests, icon display on the recipient, 403 when editing as a respondent and clearing both settings. Local tests used 1360 and 390 CSS pixel widths and virtual passkeys. No hosted multi-user test is claimed.
+
+## Live aggregate checks and browser storage
+
+Sites deployment appgdep_6b2767a1c020819183891ec1249a7f95 succeeded. Migration 0004 materialized a single aggregate snapshot of the first five read-only checks. Sites read_database_table_rows on release_checks returned checked_at 1797744552, violations 0/0/0/0, triggers balance, immutable_audit, immutable_d, immutable_rating, immutable_u and no_delete_audit. Both account_count and movement_count were zero. This establishes schema presence only. Repeat the audit after realistic transactions. This table does not refresh automatically.
+
+python3 tests/opfs.py passed in Chromium for 1 MiB split into 64 frames, a SHA-256 comparison after reload, rejection of a damaged frame without writing an extra file and removal of the test file. Retrying local RTC with a longer ICE window still failed to open a channel. Diagnostic run found no local candidates. No network transfer pass is claimed.
