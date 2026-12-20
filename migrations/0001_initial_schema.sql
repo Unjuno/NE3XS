@@ -76,6 +76,9 @@ CREATE TABLE user_settings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX idx_user_settings_languages_gin ON user_settings USING GIN (languages);
+CREATE INDEX idx_user_settings_tags_gin ON user_settings USING GIN (expertise_tags);
+
 CREATE TABLE terms_acceptances (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -116,6 +119,9 @@ CREATE TABLE prompts (
 CREATE INDEX idx_prompts_asker_created ON prompts(asker_id, created_at DESC);
 CREATE INDEX idx_prompts_status_expires ON prompts(status, expires_at);
 CREATE INDEX idx_prompts_wave_schedule ON prompts(status, expansion_stopped, next_wave_at) WHERE status IN ('queued', 'open');
+CREATE INDEX idx_prompts_conversation ON prompts(conversation_id, created_at ASC);
+CREATE INDEX idx_prompts_queued_priority ON prompts(priority_tier DESC, created_at ASC) WHERE status = 'queued';
+CREATE INDEX idx_prompts_purge_due ON prompts(expires_at ASC) WHERE purged_at IS NULL;
 
 CREATE TABLE prompt_assignments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -240,7 +246,11 @@ CREATE TABLE mining_awards (
   cap_reason TEXT CHECK (cap_reason IS NULL OR cap_reason IN ('RESPONSE_CAP', 'USER_DAILY_CAP', 'GLOBAL_DAILY_CAP', 'PAIRWISE_CAP_REACHED', 'BURST_CAP_REACHED', 'NEW_ACCOUNT_CAP', 'MIN_SUBSTANCE_NOT_MET', 'RESPONDER_INACTIVE')),
   ledger_tx_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  CHECK (asker_id <> responder_id)
+  CHECK (asker_id <> responder_id),
+  CHECK (
+    (awarded_micro_emp > 0 AND ledger_tx_id IS NOT NULL) OR
+    (awarded_micro_emp = 0 AND ledger_tx_id IS NULL AND cap_reason IS NOT NULL)
+  )
 );
 
 CREATE INDEX idx_mining_responder_created ON mining_awards(responder_id, created_at DESC);
@@ -282,6 +292,8 @@ CREATE TABLE bounty_escrows (
   )
 );
 
+CREATE INDEX idx_bounty_escrows_asker_id ON bounty_escrows(asker_id);
+
 -- Concurrent-safe Stripe-grade idempotency lock + response cache
 CREATE TABLE idempotency_keys (
   idempotency_key UUID NOT NULL,
@@ -293,7 +305,11 @@ CREATE TABLE idempotency_keys (
   response_body JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL,
-  PRIMARY KEY (user_id, idempotency_key)
+  PRIMARY KEY (user_id, idempotency_key),
+  CHECK (
+    (status = 'in_progress' AND response_status IS NULL AND response_body IS NULL) OR
+    (status = 'completed' AND response_status IS NOT NULL AND response_body IS NOT NULL)
+  )
 );
 
 CREATE INDEX idx_idempotency_expires ON idempotency_keys(expires_at);
@@ -366,7 +382,11 @@ CREATE TABLE reports (
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewing', 'resolved_action_taken', 'resolved_dismissed')),
   resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
   resolved_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (
+    (status IN ('open', 'reviewing') AND resolved_at IS NULL) OR
+    (status IN ('resolved_action_taken', 'resolved_dismissed') AND resolved_at IS NOT NULL)
+  )
 );
 
 CREATE INDEX idx_reports_status_created ON reports(status, created_at ASC);

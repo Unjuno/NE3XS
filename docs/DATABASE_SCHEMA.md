@@ -26,17 +26,17 @@ Reconciled from the initial v1.0 17-table draft and hardened for zero-Redis serv
 2. **Exact Double-Entry Zero-Sum Conservation (`ledger_entries`):**
    - Every transaction (`tx_id`) writes balanced rows summing strictly to `0`.
    - Escrow reserves move between `(user:<id>, 'available')` and `(user:<id>, 'reserved')` buckets—never double-counted against a separate system escrow account.
-   - Application role MUST NOT execute `UPDATE` or `DELETE` on `ledger_entries`.
-3. **Single-Mint Guarantee (`mining_awards`):**
-   - `UNIQUE (response_id)` and `CHECK (awarded_micro_emp BETWEEN 0 AND 50000000)`.
+   - Physically guarded against `UPDATE`/`DELETE` via `trg_ledger_entries_immutable`, with strict `account_id <-> bucket` regex/enum `CHECK` preventing malformed account IDs or bucket mismatches.
+3. **Single-Mint & Rating Immutability (`mining_awards`, `responses`):**
+   - `UNIQUE (response_id)`, `CHECK (awarded_micro_emp BETWEEN 0 AND 50000000)`, `awarded_micro_emp <-> ledger_tx_id/cap_reason` consistency `CHECK`, plus `trg_mining_awards_immutable` and `trg_responses_rating_immutable`.
 4. **Soft-Delete Account Preservation (`users`):**
    - Accounts are **soft-deleted** (`users.status = 'deleted'`, revoking all `sessions` and `passkey_credentials`, refunding open escrows, clearing `user_settings`) rather than hard-deleted, preserving referential integrity on `wallets`, `ledger_entries`, `mining_awards`, and `reports`.
 5. **Participant, Alias & Burst Caps (`prompt_assignments`, `responses`, `prompts`):**
    - `UNIQUE (prompt_id, responder_id)` and `UNIQUE (prompt_id, ephemeral_alias)` on `prompt_assignments`.
    - `UNIQUE (prompt_id, ephemeral_alias, sequence_no)` on `responses` with `sequence_no BETWEEN 1 AND 10` (caps consecutive burst replies at 10 per responder per prompt) and `octet_length(body_text) <= 16384`.
    - `prompts.body_text` capped at `16,384` UTF-8 bytes.
-6. **Online Presence Index (`users`):**
-   - Partial index `idx_users_answer_online` enables sub-millisecond filtering of active responders with `last_seen_at >= NOW() - INTERVAL '45 seconds'`.
+6. **Hot-Path Performance Indexes (`users`, `user_settings`, `prompts`, `bounty_escrows`):**
+   - Partial index `idx_users_answer_online` for 45s presence filtering, GIN indexes `idx_user_settings_languages_gin` & `idx_user_settings_tags_gin` for Human-MoE candidate matching, `idx_prompts_conversation` for DAG hydration, `idx_prompts_queued_priority` for priority-queue dequeue, `idx_prompts_purge_due` for O(log N) 15-minute GC, and `idx_bounty_escrows_asker_id` for escrow reconciliation & suspension/deletion refunds.
 7. **Zero Persistent Media in Chat Tables:**
    - `prompts` and `responses` contain text and metadata only. Only isolated `report_evidence` holds optional user-submitted moderation snapshots (`<= 2 MiB`).
 

@@ -30,6 +30,15 @@ REQUIRED_TRIGGERS = (
     "trg_audit_logs_no_update",
     "trg_responses_rating_immutable",
 )
+REQUIRED_INDEXES = (
+    "idx_users_answer_online",
+    "idx_user_settings_languages_gin",
+    "idx_user_settings_tags_gin",
+    "idx_prompts_conversation",
+    "idx_prompts_queued_priority",
+    "idx_prompts_purge_due",
+    "idx_bounty_escrows_asker_id",
+)
 REQUIRED_ENV_VARS = (
     "ALIAS_HMAC_SECRET",
     "SUBNET_HASH_SALT",
@@ -110,6 +119,17 @@ def main() -> int:
     for required_trigger in REQUIRED_TRIGGERS:
         if required_trigger not in sql:
             errors.append(f"Missing immutability trigger in SQL: {required_trigger}")
+    for required_index in REQUIRED_INDEXES:
+        if required_index not in sql:
+            errors.append(f"Missing required performance index in SQL: {required_index}")
+    for required_check_fragment in (
+        "^user:[0-9a-f]{8}-",
+        "awarded_micro_emp > 0 AND ledger_tx_id IS NOT NULL",
+        "status = 'completed' AND response_status IS NOT NULL AND response_body IS NOT NULL",
+        "status IN ('resolved_action_taken', 'resolved_dismissed') AND resolved_at IS NOT NULL",
+    ):
+        if required_check_fragment not in sql:
+            errors.append(f"Missing critical SQL CHECK invariant fragment: {required_check_fragment}")
 
     # 2. DATABASE_SCHEMA.md 1:1 parity
     db_doc = read_file("docs/DATABASE_SCHEMA.md")
@@ -165,6 +185,15 @@ def main() -> int:
             if re.search(secret_pat, content):
                 errors.append(f"Potential secret pattern '{secret_pat}' detected in {rel_path}")
 
+    # 6. Inspection checklist completeness (INV-01..10 & REQ-01..24)
+    checklist_doc = read_file("docs/SPEC_INSPECTION_CHECKLIST.md")
+    for inv_idx in range(1, 11):
+        if f"`INV-{inv_idx:02d}`" not in checklist_doc:
+            errors.append(f"Missing `INV-{inv_idx:02d}` in docs/SPEC_INSPECTION_CHECKLIST.md")
+    for req_idx in range(1, 25):
+        if f"`REQ-{req_idx:02d}`" not in checklist_doc:
+            errors.append(f"Missing `REQ-{req_idx:02d}` in docs/SPEC_INSPECTION_CHECKLIST.md")
+
     if errors:
         print("NE3XS SPEC VERIFICATION FAILED:")
         for err in errors:
@@ -173,7 +202,8 @@ def main() -> int:
 
     print(
         f"PASS: Verified {len(all_files)} files, {len(sql_tables)} SQL tables, "
-        f"{len(sql_flags)} feature flags, {len(REQUIRED_TRIGGERS)} immutability triggers, "
+        f"{len(REQUIRED_INDEXES)} critical indexes, {len(sql_flags)} feature flags, "
+        f"{len(REQUIRED_TRIGGERS)} immutability triggers, 10 INV + 24 REQ rows, "
         f"{len(EXPECTED_VECTORS)} EMP math vectors, and {len(EXPECTED_TOKEN_VECTORS)} token vectors with 0 errors."
     )
     return 0
