@@ -1,4 +1,4 @@
-import { windowFor } from "./context.mjs";
+import { windowFor, planContext, levels } from "./context.mjs";
 import { media } from "./media.mjs";
 import {
   generateRegistrationOptions,
@@ -105,10 +105,19 @@ const schema = {
   },
   prompt: {
     body: str.max(6000),
-    context: z.array(str.max(6000)).max(64),
+    context: z.array(str.max(6000)).max(128),
+    ultra: z.literal(true).optional(),
     parent: id.optional(),
     follow: id.optional(),
     inherit: z.literal(true).optional(),
+    plan: z
+      .object({
+        tier: int(0, 2),
+        pins: z.array(int(0, 64)).max(64),
+        price: int(0, 8),
+      })
+      .strict()
+      .optional(),
     lang,
     tag: z.string().max(40),
     kind: z.enum(["adaptive", "unicast", "multicast", "broadcast"]),
@@ -141,9 +150,11 @@ export function quote(b) {
       : b.kind === "multicast"
         ? Math.max(0, b.n - 3)
         : 0) +
-    (b.context.length > 32 || enc.encode(b.context.join("")).length > 32768
-      ? 3
-      : 0)
+    (b.context.length > 64 || enc.encode(b.context.join("")).length > 65536
+      ? 8
+      : b.context.length > 32 || enc.encode(b.context.join("")).length > 32768
+        ? 3
+        : 0)
   );
 }
 export function score(c, tag) {
@@ -242,7 +253,7 @@ async function handle(req, env) {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      if ((bytes += value.length) > 150000) fail("TOO_LARGE", 413);
+      if ((bytes += value.length) > 180000) fail("TOO_LARGE", 413);
       raw += dec.decode(value, { stream: true });
     }
     try {
@@ -717,6 +728,45 @@ async function handle(req, env) {
   const earnedSQL =
     "exists(select 1 from movements where dst=? and kind='mine')";
   const aged = me.created <= now - day;
+  async function branch(rid, parent) {
+    const row = await one(
+      `select r.u,r.body reply,p.body question,p.lang,p.tag,p.context,f.preferred,fc.authors,fc.trimmed,
+ cp.tier,cp.pins,cp.overflow,cp.lost
+ from responses r join prompts p on p.id=r.p
+ left join follow_routes f on f.child=p.id left join follow_context fc on fc.child=p.id
+ left join context_plans cp on cp.child=p.id
+ where r.id=? and p.id=? and p.u=? and p.kind!='follow' and p.closed=0 and p.expires>unixepoch()
+ and not exists(select 1 from blocks where (u=p.u and v=r.u) or (v=p.u and u=r.u))`,
+      rid,
+      parent,
+      u,
+    );
+    if (!row) fail("NOT_FOUND", 404);
+    const entries = row.preferred ? JSON.parse(row.context) : [];
+    const sources = row.preferred
+      ? row.authors
+        ? JSON.parse(row.authors)
+        : [row.preferred]
+      : [];
+    if (entries.length !== sources.length * 2) fail("INVALID_INPUT");
+    const turns = sources.map((_, i) => entries.slice(i * 2, i * 2 + 2));
+    for (const [pos, pair, author, replace] of JSON.parse(
+      row.overflow || "[]",
+    )) {
+      turns.splice(pos, replace ? 1 : 0, pair);
+      sources.splice(pos, replace ? 1 : 0, author);
+    }
+    turns.push([row.question, row.reply]);
+    sources.push(row.u);
+    return {
+      row,
+      turns,
+      sources,
+      tier: row.tier ?? 0,
+      pins: JSON.parse(row.pins || "[]"),
+      lost: !!(row.lost ?? row.trimmed),
+    };
+  }
   if (!post) {
     if (path === "admin") {
       if (!["admin", "owner", "moderator", "auditor"].includes(me.role))
@@ -734,6 +784,13 @@ async function handle(req, env) {
               ),
             },
       );
+    }
+    if (path === "context/path") {
+      const { turns, pins, tier, lost } = await branch(
+        id.parse(url.searchParams.get("r")),
+        id.parse(url.searchParams.get("p")),
+      );
+      return json({ turns, pins, tier, lost });
     }
     if (path === "blocks") {
       const list = await all("select v from blocks where u=?", u);
@@ -772,6 +829,10 @@ async function handle(req, env) {
             "delete from follow_context where child in (select id from prompts where expires<?)",
             now - day,
           ),
+          sql(
+            "delete from context_plans where child in (select id from prompts where expires<?)",
+            now - day,
+          ),
           sql("delete from reports where at<?", now - 30 * day),
           sql(
             "update users set net=null where net is not null and created<?",
@@ -798,7 +859,7 @@ async function handle(req, env) {
         await dispatch();
     }
     let prompts = await all(
-      "select id,body,context,lang,tag,kind,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+      "select id,body,context,lang,tag,kind,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
         " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
         access +
@@ -972,11 +1033,17 @@ async function handle(req, env) {
   }
   if (path === "prompt") {
     if (
-      enc.encode(b.context.join("")).length > 65536 ||
+      (!b.ultra &&
+        (b.context.length > 64 ||
+          enc.encode(b.context.join("")).length > 65536)) ||
+      enc.encode(b.context.join("")).length > 131072 ||
       (b.kind === "multicast" && b.n > 10)
     )
       fail("CONTEXT_OR_FANOUT");
     // Reject legacy exclusive clients. Their send dialog promised a single recipient.
+    let savedPlan = null,
+      upgrade = 0;
+    if (b.plan && (!b.follow || !b.inherit)) fail("INVALID_INPUT");
     let target = null,
       authors = [],
       trimmed = false;
@@ -991,41 +1058,60 @@ async function handle(req, env) {
         b.n !== 3
       )
         fail("INVALID_INPUT");
-      target = await one(
-        `SELECT r.u,r.body reply,p.body question,p.lang,p.tag,p.context,f.preferred,fc.authors,fc.trimmed
-        FROM responses r JOIN prompts p ON p.id=r.p
-        LEFT JOIN follow_routes f ON f.child=p.id LEFT JOIN follow_context fc ON fc.child=p.id
-        WHERE r.id=? AND p.id=? AND p.u=? AND p.kind!='follow' AND p.closed=0 AND p.expires>unixepoch()
-        AND NOT EXISTS(select 1 from blocks where (u=p.u and v=r.u) or (v=p.u and u=r.u))`,
-        b.follow,
-        b.parent,
-        u,
-      );
-      if (!target) fail("NOT_FOUND", 404);
-      // Older dialogs promised to share only the immediate pair.
-      const inherit = b.inherit && target.preferred;
-      const previous = inherit ? JSON.parse(target.context) : [];
-      const sources = inherit
-        ? target.authors
-          ? JSON.parse(target.authors)
-          : [target.preferred]
-        : [];
-      if (previous.length !== sources.length * 2) fail("INVALID_INPUT");
-      const window = windowFor(
-        previous,
-        target.question,
-        target.reply,
-        !!(inherit && target.trimmed),
-      );
-      sources.push(target.u);
-      authors = window.pairs.map((i) => sources[i]);
-      b.context = window.items;
-      trimmed = window.trimmed;
+      const pathData = await branch(b.follow, b.parent);
+      target = pathData.row;
+      if (b.plan) {
+        const { turns, sources, tier, lost } = pathData;
+        const requested = b.plan.tier;
+        upgrade = levels[requested].cost - levels[tier].cost;
+        if (upgrade < 0 || upgrade !== b.plan.price) fail("INVALID_INPUT");
+        if (upgrade && env.FF_EMP_MUTATIONS_PAUSED === "true")
+          fail("EMP_MUTATIONS_PAUSED", 503);
+        const chosen = planContext(turns, b.plan.pins, requested);
+        if (!chosen) fail("PIN_LIMIT");
+        authors = chosen.indices.map((i) => sources[i]);
+        b.context = chosen.items;
+        trimmed = lost || chosen.trimmed;
+        const extra = chosen.extra.map(({ pos, i }) => [
+          pos,
+          turns[i],
+          sources[i],
+          chosen.indices.includes(i),
+        ]);
+        savedPlan = [
+          requested,
+          JSON.stringify(chosen.storedPins),
+          JSON.stringify(chosen.visiblePins),
+          JSON.stringify(extra),
+          +(lost || chosen.stored.length < turns.length),
+        ];
+      } else {
+        if (target.tier || pathData.pins.length) fail("REFRESH_CONTEXT", 409);
+        // Older dialogs promised to share only the immediate pair.
+        const inherit = b.inherit && target.preferred;
+        const previous = inherit ? JSON.parse(target.context) : [];
+        const sources = inherit
+          ? target.authors
+            ? JSON.parse(target.authors)
+            : [target.preferred]
+          : [];
+        if (previous.length !== sources.length * 2) fail("INVALID_INPUT");
+        const window = windowFor(
+          previous,
+          target.question,
+          target.reply,
+          !!(inherit && target.trimmed),
+        );
+        sources.push(target.u);
+        authors = window.pairs.map((i) => sources[i]);
+        b.context = window.items;
+        trimmed = window.trimmed;
+      }
       b.lang = target.lang;
       b.tag = target.tag;
     }
     let p = (result.id = uuid()),
-      cost = target ? 0 : quote(b);
+      cost = target ? upgrade : quote(b);
     const size = (await sql("select 1 as ready").all()).meta?.size_after || 0;
     const fill = size / 10737418240;
     if (fill >= 0.9) fail("QUEUE_SATURATED", 429);
@@ -1090,6 +1176,14 @@ async function handle(req, env) {
         clear,
       );
     }
+    if (savedPlan)
+      tx.push(
+        sql(
+          "insert into context_plans(child,tier,pins,visible_pins,overflow,lost) values(?,?,?,?,?,?)",
+          p,
+          ...savedPlan,
+        ),
+      );
     if (cost) tx.push(move(u, "sink", cost * M, "utility", p));
     if (b.bounty) tx.push(move(u, "esc:" + p, b.bounty * M, "reserve", p));
     tx.push(event(u, p));
@@ -1282,6 +1376,7 @@ async function handle(req, env) {
     if (
       path === "prompt" &&
       b.follow &&
+      !String(e.cause || e).includes("INSUFFICIENT_EMP") &&
       /constraint/i.test(String(e.cause || e))
     )
       fail("FOLLOW_UNAVAILABLE", 409);

@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS context_plans (
+ child TEXT PRIMARY KEY REFERENCES prompts(id) ON DELETE CASCADE,
+ tier INTEGER NOT NULL CHECK(tier BETWEEN 0 AND 2),
+ pins TEXT NOT NULL,
+ visible_pins TEXT NOT NULL,
+ overflow TEXT NOT NULL,
+ lost INTEGER NOT NULL CHECK(lost IN (0,1))
+);

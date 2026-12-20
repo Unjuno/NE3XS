@@ -10,6 +10,7 @@ export function database() {
   raw.exec(readFileSync("drizzle/0008_access.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0009_follow_routes.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0010_context.sql", "utf8"));
+  raw.exec(readFileSync("drizzle/0011_context_plans.sql", "utf8"));
   return {
     raw,
     prepare(s) {

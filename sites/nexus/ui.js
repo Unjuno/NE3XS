@@ -1,4 +1,4 @@
-import { windowFor } from "/context.mjs";
+import { planContext, levels } from "/context.mjs";
 import { digest, receive, send } from "/media.mjs";
 const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)],
@@ -253,6 +253,11 @@ const errors = () => ({
     "送金は登録24時間後、または初報酬後に可能です",
     "Transfers unlock after 24 hours or your first award",
   ),
+  PIN_LIMIT: t("固定が上限を超えています", "Too many pins"),
+  REFRESH_CONTEXT: t(
+    "再読み込みして共有範囲を確認してください",
+    "Refresh to review your shared history",
+  ),
   INSUFFICIENT_EMP: t("EMPが不足しています", "Insufficient EMP"),
   CONFLICT: t(
     "操作できません。連投は5秒間隔、評価は1回までです。",
@@ -265,12 +270,12 @@ const errors = () => ({
   ),
   LOGIN: t("再ログインしてください", "Sign in again"),
 });
-async function api(path, payload) {
+async function api(path, payload, requestKey) {
   let headers = { "X-NE3XS-Client": "1" },
     init = { headers };
   if (payload) {
     headers["Content-Type"] = "application/json";
-    headers["Idempotency-Key"] = crypto.randomUUID();
+    headers["Idempotency-Key"] = requestKey || crypto.randomUUID();
     init.method = "POST";
     init.body = JSON.stringify(payload);
   }
@@ -547,10 +552,13 @@ function estimate(v) {
           ? 20
           : 10
         : 0) +
-    (selected.length > 32 ||
-    new TextEncoder().encode(selected.join("")).length > 32768
-      ? 3
-      : 0)
+    (selected.length > 64 ||
+    new TextEncoder().encode(selected.join("")).length > 65536
+      ? 8
+      : selected.length > 32 ||
+          new TextEncoder().encode(selected.join("")).length > 32768
+        ? 3
+        : 0)
   );
 }
 function price() {
@@ -568,7 +576,12 @@ function price() {
     ? t("共有文脈 ", "Shared ") +
       selected.length +
       "/" +
-      (selected.length > 32 || bytes > 32768 ? 64 : 32) +
+      (selected.length > 64 ||
+      new TextEncoder().encode(selected.join("")).length > 65536
+        ? 8
+        : selected.length > 32 || bytes > 32768
+          ? 64
+          : 32) +
       " · " +
       bytes +
       " B"
@@ -603,7 +616,7 @@ function moreBtn(id) {
     '">•••</button>'
   );
 }
-function threadHistory(items, trimmed, expanded = false, id = "") {
+function threadHistory(items, trimmed, expanded = false, id = "", pinned = []) {
   const count = items.length / 2;
   const summary =
     t(
@@ -619,12 +632,24 @@ function threadHistory(items, trimmed, expanded = false, id = "") {
     (expanded ? "open" : "") +
     "><summary>" +
     summary +
+    pinned
+      .map(
+        (i) =>
+          '<span class="pinSummary">' +
+          t("固定 · ", "Pinned · ") +
+          e(items[2 * i]) +
+          "</span>",
+      )
+      .join("") +
     root +
     "</summary>" +
     items
       .map(
         (text, i) =>
           "<div><strong>" +
+          (pinned.includes(Math.floor(i / 2))
+            ? t("固定 · ", "Pinned · ")
+            : "") +
           (i % 2 ? t("回答", "Answer") : t("質問", "Question")) +
           "</strong><span>" +
           e(text) +
@@ -843,6 +868,7 @@ function render() {
         p.trimmed,
         previous?.dataset.thread === p.id ? previous.open : ctx.length === 2,
         p.id,
+        JSON.parse(p.pinned || "[]"),
       );
     } else if (ctx.length)
       out +=
@@ -1281,7 +1307,7 @@ function guide() {
         ],
         [
           "Pick up the conversation",
-          "Follow-ups prioritize the previous respondent and share the selected conversation path with others, up to 16 exchanges or 32 KiB.",
+          "Follow-ups prioritize the previous respondent and share the selected conversation path with others, 16 exchanges or 32 KiB by default, up to 64 or 128 KiB with upgrades.",
         ],
         [
           "Take a turn answering",
@@ -1299,7 +1325,7 @@ function guide() {
         ],
         [
           "気になる答えから、次の質問へ",
-          "「続きを聞く」では、選んだ回答をたどって最大16往復・32 KiBの会話をほかの人にも届けます。前の回答者を優先します。",
+          "「続きを聞く」では、選んだ回答をたどって通常16往復・32 KiB、拡張時は最大64往復・128 KiBの会話をほかの人にも届けます。前の回答者を優先します。",
         ],
         [
           "今度はあなたが回答者に",
@@ -1911,8 +1937,8 @@ async function action(a, id, q) {
       ? selected.filter((x) => x !== r.body)
       : [...selected, r.body];
     if (
-      next.length > 64 ||
-      new TextEncoder().encode(next.join("")).length > 65536
+      next.length > 128 ||
+      new TextEncoder().encode(next.join("")).length > 131072
     )
       return notice(t("引用できる上限に達しました", "Context is full"));
     selected = next;
@@ -1926,22 +1952,73 @@ async function action(a, id, q) {
       parent = active;
     const base = promptBy(parent);
     if (!r || !base) return;
-    const preview = windowFor(
-      base.continuation ? JSON.parse(base.context) : [],
-      base.body,
-      r.body,
-      !!base.trimmed,
-    );
+    // A trimmed prompt needs its owner-only omitted pairs; normal turns open instantly.
+    const pathData = base.trimmed
+      ? await api("context/path?p=" + parent + "&r=" + id)
+      : null;
+    if (active !== parent || !data) return;
+    const prev = base.continuation ? JSON.parse(base.context) : [];
+    const turns = pathData?.turns || [
+      ...Array.from({ length: prev.length / 2 }, (_, i) =>
+        prev.slice(i * 2, i * 2 + 2),
+      ),
+      [base.body, r.body],
+    ];
+    const current = pathData?.tier ?? base.level ?? 0;
+    const pins = new Set(pathData?.pins ?? JSON.parse(base.pinned || "[]"));
+    let tier = current,
+      plan,
+      priceNow,
+      submitKey = crypto.randomUUID(),
+      lastRequest = "";
+    const gap = (i) => levels[i].cost - levels[current].cost;
     sheet(
       t("続きを聞く", "Follow up"),
-      '<div class="quoteLine"><b>' +
-        e(whoLabel(r)) +
-        "</b><div>" +
-        e(r.body) +
-        "</div></div>" +
-        threadHistory(preview.items, preview.trimmed) +
+      '<details class="pathOptions"><summary id="pathLabel"></summary>' +
+        '<div id="levelList">' +
+        levels
+          .map((l, i) =>
+            i < current
+              ? ""
+              : '<button type="button" data-level="' +
+                i +
+                '">' +
+                l.name +
+                " · " +
+                l.count +
+                t("往復", " turns") +
+                " / " +
+                l.bytes / 1024 +
+                " KiB · " +
+                (gap(i) ? "+" + gap(i) + " EMP" : t("現在", "Current")) +
+                "</button>",
+          )
+          .join("") +
+        "</div>" +
+        "<small>" +
+        t(
+          "固定は質問と回答の組ごと。拡張分はこの先の会話に引き継がれ、送信時に一度だけ消費します。",
+          "Pin a question and its answer together. Upgrades carry forward on this branch and are charged once on send.",
+        ) +
+        "</small>" +
+        '<div class="pinList">' +
+        turns
+          .map(
+            ([q, a], i) =>
+              '<button type="button" data-pin="' +
+              i +
+              '"><span></span><b>' +
+              e(q) +
+              "</b><small>" +
+              e(a) +
+              "</small></button>",
+          )
+          .join("") +
+        "</div></details>" +
+        '<div id="sharePreview"></div><small id="pathStatus" role="status"></small>' +
         "<label>" +
-        t("続きの質問", "Your follow-up") +
+        e(whoLabel(r)) +
+        t(" への続きの質問", " · Follow-up") +
         '<textarea id="followBody" name="question" required maxlength="6000" rows="3" placeholder="' +
         t("もう少し教えてほしいことは？", "What else would you like to know?") +
         '"></textarea></label><small>' +
@@ -1954,10 +2031,15 @@ async function action(a, id, q) {
       async (v) => {
         if (!v.question.trim())
           throw Error(t("質問を入力してください", "Enter your question"));
-        const res = await api("prompt", {
+        if (!plan || shortage(priceNow))
+          throw Error(
+            t("共有範囲と残高を確認してください", "Check context and balance"),
+          );
+        const payload = {
           parent,
           follow: id,
           inherit: true,
+          plan: { tier, pins: [...pins], price: priceNow },
           body: v.question.trim(),
           context: [],
           lang: en ? "en" : "ja",
@@ -1967,13 +2049,108 @@ async function action(a, id, q) {
           priority: 0,
           bounty: 0,
           tag: "",
-        });
+        };
+        const signature = JSON.stringify(payload);
+        if (lastRequest !== signature) {
+          submitKey = crypto.randomUUID();
+          lastRequest = signature;
+        }
+        const options = $("#fields .pathOptions");
+        options.inert = true;
+        let res;
+        try {
+          res = await api("prompt", payload, submitKey);
+        } finally {
+          options.inert = false;
+        }
         reset();
         active = res.id;
         await sync(true);
         $("#scroll").scrollTop = 0;
       },
     );
+    function updatePath() {
+      plan = planContext(turns, [...pins], tier);
+      priceNow = gap(tier);
+      const capacity = levels[tier];
+      $("#pathLabel").textContent =
+        t("固定・拡張", "Pins & capacity") +
+        " · " +
+        capacity.name +
+        (pins.size
+          ? t(" · 固定 " + pins.size, " · " + pins.size + " pinned")
+          : "");
+      for (const node of all("#fields [data-level]"))
+        node.setAttribute("aria-pressed", String(+node.dataset.level === tier));
+      for (const node of all("#fields [data-pin]")) {
+        const i = +node.dataset.pin,
+          held = pins.has(i);
+        node.setAttribute("aria-pressed", String(held));
+        node.querySelector("span").textContent =
+          i +
+          1 +
+          " · " +
+          (held
+            ? t("固定中", "Pinned")
+            : plan?.indices.includes(i)
+              ? t("固定", "Pin")
+              : t("省略 · 固定", "Omitted · Pin"));
+      }
+      const status = $("#pathStatus");
+      status.textContent = !plan
+        ? t(
+            "固定分が上限を超えます。固定を外すか拡張してください。",
+            "Unpin a turn or increase capacity.",
+          )
+        : shortage(priceNow) ||
+          (pathData?.lost
+            ? t(
+                "以前に失われた部分は復元できません。",
+                "Some older turns are no longer available.",
+              )
+            : plan.trimmed
+              ? t(
+                  "一部省略。固定・拡張で共有範囲を変更できます。",
+                  "Shortened. Adjust pins or capacity.",
+                )
+              : pathData
+                ? t(
+                    "省略されていた会話を復元しました。",
+                    "Omitted turns restored.",
+                  )
+                : tier < 2 &&
+                    (turns.length >= capacity.count - 1 ||
+                      plan.used >= capacity.bytes * 0.9)
+                  ? t(
+                      "まもなく上限です。大事な条件を固定できます。",
+                      "Near capacity. Pin important details.",
+                    )
+                  : "");
+      $("#sharePreview").innerHTML = plan
+        ? threadHistory(
+            plan.items,
+            plan.trimmed || pathData?.lost,
+            false,
+            "",
+            plan.visiblePins,
+          )
+        : "";
+      $("#apply").textContent =
+        t("送信", "Send") + (priceNow ? " · " + priceNow + " EMP" : "");
+      $("#apply").disabled = !plan || !!shortage(priceNow);
+    }
+    $("#fields .pathOptions").onclick = (ev) => {
+      const button = ev.target.closest("button");
+      if (!button) return;
+      if (button.hasAttribute("data-level")) tier = +button.dataset.level;
+      else {
+        const i = +button.dataset.pin;
+        if (pins.has(i)) pins.delete(i);
+        else pins.add(i);
+      }
+      updatePath();
+    };
+    updatePath();
     $("#followBody").focus();
     return;
   }
@@ -2146,6 +2323,10 @@ $("#composer").onsubmit = async (ev) => {
           ...cfg,
           body,
           context: selected,
+          ...(selected.length > 64 ||
+          new TextEncoder().encode(selected.join("")).length > 65536
+            ? { ultra: true }
+            : {}),
           ...(active && selected.length ? { parent: active } : {}),
         });
         active = result.id;
