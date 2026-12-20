@@ -1,7 +1,9 @@
 // Synthetic users on the local SQLite adapter only. No production writes.
-const api = process.env.BUNDLE
-  ? (await import("../dist/worker.mjs")).default.fetch
-  : (await import("../nexus/api.mjs")).api;
+const api = process.env.BASELINE
+  ? (await import(process.env.BASELINE)).default.fetch
+  : process.env.BUNDLE
+    ? (await import("../dist/worker.mjs")).default.fetch
+    : (await import("../nexus/api.mjs")).api;
 const timings = {};
 import { database } from "./db.mjs";
 import assert from "node:assert/strict";
@@ -54,17 +56,20 @@ function account(mode, i) {
   ).run(id(), u, now);
   return { u, token, lang };
 }
-const askers = Array.from({ length: 500 }, (_, i) => account("ask", i)),
-  team = Array.from({ length: 100 }, (_, i) => account("answer", i));
+const senders = Number(process.argv[2] || 100),
+  count = 500;
+assert([100, 300, 500].includes(senders));
+const askers = Array.from({ length: count }, (_, i) => account("ask", i)),
+  team = Array.from({ length: senders }, (_, i) => account("answer", i));
 
-for (let i = 0; i < 500; i++) {
+for (let i = 0; i < count; i++) {
   const p = id();
   q(
     "insert into prompts values(?,?,?,'[]',?,'books','adaptive',3,0,unixepoch(),unixepoch()+600,0)",
   ).run(p, askers[i].u, "Question " + i, askers[i].lang);
   q("insert into assignments values(?,?,?,unixepoch(),0)").run(
     p,
-    team[i % 100].u,
+    team[i % senders].u,
     "#1234",
   );
 }
@@ -91,11 +96,15 @@ await Promise.all(
 const ms = Math.round(performance.now() - started);
 const used = process.cpuUsage(cpu);
 let vals = timings.reply.sort((a, b) => a - b);
+assert.equal(q("select count(*) n from responses").get().n, count);
 console.log(
-  "500 preassigned replies, 100 senders. Wall, CPU, p50, p95 in ms",
-  ms,
-  Math.round((used.user + used.system) / 1000),
-  Math.round(vals[249]),
-  Math.round(vals[474]),
+  JSON.stringify({
+    senders,
+    count,
+    ms,
+    cpu: Math.round((used.user + used.system) / 1000),
+    p50: vals[count / 2 - 1],
+    p95: vals[Math.ceil(count * 0.95) - 1],
+  }),
 );
-assert.equal(q("select count(*) n from responses").get().n, 500);
+DB.raw.close();

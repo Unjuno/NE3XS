@@ -27,6 +27,20 @@ function hex(b) {
 }
 const hash = async (s) =>
   hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+// Only reuse a non-extractable key, never another request's in-flight I/O.
+let lastRoutingKey;
+async function routingKey(secret) {
+  if (lastRoutingKey?.secret === secret) return lastRoutingKey.key;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  lastRoutingKey = { secret, key };
+  return key;
+}
 export async function mac(secret, s) {
   let k = await crypto.subtle.importKey(
     "raw",
@@ -356,11 +370,19 @@ async function handle(req, env, usage) {
       fail("INVALID_INPUT");
     }
   }
-  const sid = await hash(
+  const sessionHash = hash(
     req.headers
       .get("cookie")
       ?.match(/(?:^|; *)__Host-ne3xs=([a-f0-9-]+)/)?.[1] || "",
   );
+  // Both digests use the validated, immutable request. No database work
+  // or identity checks are skipped, and no digest is shared across requests.
+  const [sid, writeHash] = await Promise.all([
+    sessionHash,
+    post && (path === "prompt" || path === "reply")
+      ? hash(path + JSON.stringify(b))
+      : null,
+  ]);
   const auth = post && ["options", "finish"].includes(path);
   let pressure = env.pressure ?? 0;
   const preflight = async (checks) => {
@@ -382,8 +404,9 @@ async function handle(req, env, usage) {
   const watching = syncRequest && url.searchParams.get("wait");
   const signalLive = composing && id.safeParse(composing).success;
   const watchLive = watching && id.safeParse(watching).success;
-  const account =
-    " from sessions s join users a on a.id=s.u where s.id=? and s.expires>? and a.active=1";
+  const sessionJoin = " from sessions s join users a on a.id=s.u";
+  const validSession = " where s.id=? and s.expires>? and a.active=1";
+  const account = sessionJoin + validSession;
   const minute = Math.floor(now / 60);
   const command =
     post && !auth && !path.startsWith("rtc/") && path !== "logout";
@@ -423,7 +446,7 @@ async function handle(req, env, usage) {
     const parent =
       path === "reply"
         ? `,(select p.u from assignments i join prompts p on p.id=i.p where i.p=? and i.u=a.id and i.skip=0
-        and not exists(select 1 from blocks where (u=p.u and v=i.u) or (v=p.u and u=i.u))) replyOwner`
+        and not exists(select 1 from blocks where (u=p.u and v=i.u) or (v=p.u and u=i.u))) replyOwner,exists(select 1 from waiting_first where until_ts>unixepoch()) hasWaiting`
         : "";
     const check = await preflight([
       sql(
@@ -434,9 +457,15 @@ async function handle(req, env, usage) {
             ? `,exists(select 1 from composing t join prompts h on h.id=t.p join assignments i on i.p=t.p and i.u=t.u where t.p=? and h.u=a.id and i.skip=0 and t.until_ts>unixepoch() and not exists(select 1 from blocks where (u=t.u and v=a.id) or (v=t.u and u=a.id))) writing`
             : "") +
           parent +
-          account,
+          (command
+            ? ",ik.h cachedHash,ik.result cachedResult" +
+              sessionJoin +
+              " left join idempotency_keys ik on ik.u=a.id and ik.k=?" +
+              validSession
+            : account),
         ...(watchLive ? [watching] : []),
         ...(parent ? [b.p] : []),
+        ...(command ? [requestId] : []),
         sid,
         now,
       ),
@@ -465,25 +494,16 @@ async function handle(req, env, usage) {
             ),
           ]
         : []),
-      ...(command
-        ? [
-            sql(
-              "select h,result from idempotency_keys where k=? and u=(select s.u" +
-                account +
-                ")",
-              requestId,
-              sid,
-              now,
-            ),
-          ]
-        : []),
     ]);
     me = check[0].results[0];
     if (!me) fail("LOGIN", 401);
     if (!check[1].results.length) fail("QUEUE_SATURATED", 429);
     secret = me.secret;
     preflightSize = check[1].meta?.size_after;
-    previous = command ? check[2].results[0] : undefined;
+    // The indexed lookup is scoped to the authenticated account. The
+    // unique write and conflict replay below still serialize concurrent retries.
+    if (command && me.cachedHash != null)
+      previous = { h: me.cachedHash, result: me.cachedResult };
     if (me.replyOwner) replyParent = { id: b.p, u: me.replyOwner };
   }
   const u = me?.id;
@@ -1007,12 +1027,43 @@ async function handle(req, env, usage) {
   }
   // Drive each capacity check from the responder's inbox, never from every
   // open question. The CROSS JOIN fixes the order for SQLite with cold stats.
+  const busy =
+    "(select count(*) from assignments a cross join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))";
+  const baseEligible = (seen, owner, lang) =>
+    `active=1 and mode='answer' and seen>=${seen} and users.id!=${owner} and instr(','||lang||',',','||${lang}||',')>0 and not exists(select 1 from blocks where u=users.id and v=${owner}) and not exists(select 1 from blocks where v=users.id and u=${owner})`;
+  const eligible = baseEligible("?", "?", "?") + " and " + busy + "<cap";
+  const shortlist = (p, fresh = false) =>
+    sql(
+      // OFFSET 0 keeps the pool as a SQLite coroutine: evaluate each inbox
+      // count once and stream it into the random shortlist. No pool size cap.
+      // Sample eligible users before loading per-person histories. Keep the
+      // preferred respondent in the shortlist, then score exactly as before.
+      `with pool as (select id,tags,cap,seen,${busy} busy from users where ` +
+        baseEligible("?", "?", "?") +
+        (fresh
+          ? " "
+          : " and not exists(select 1 from assignments where u=users.id and p=?) ") +
+        (p.preferred ? "and " + safeQuote("?", "users.id") : "") +
+        " limit -1 offset 0),shortlist as (select * from pool where busy<cap order by " +
+        (p.preferred ? "(id=?) desc," : "") +
+        "random() limit 64" +
+        ") " +
+        `select id,tags,cap,seen,live.signals, users.busy,
+           coalesce(old.rated,0)+coalesce(live.rated,0) count,
+           coalesce(old.total,0)+coalesce(live.total,0) total,
+           coalesce(old.received,0)+coalesce(live.received,0) received,
+           coalesce(old.answered,0)+coalesce(live.answered,0) answered
+           from shortlist as users left join retired_stats old on old.u=users.id
+           left join routing_stats live on live.u=users.id`,
+      now - 45,
+      p.u,
+      p.lang,
+      p.u,
+      p.u,
+      ...(fresh ? [] : [p.id]),
+      ...(p.preferred ? [p.id, p.preferred] : []),
+    );
   async function dispatch(target = null, firstPass = false, direct = null) {
-    const busy =
-      "(select count(*) from assignments a cross join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))";
-    const available = (seen, owner, lang) =>
-      `active=1 and mode='answer' and seen>=${seen} and users.id!=${owner} and instr(','||lang||',',','||${lang}||',')>0 and not exists(select 1 from blocks where (u=users.id and v=${owner}) or (v=users.id and u=${owner})) and ${busy}<cap`;
-    const eligible = available("?", "?", "?");
     // Filter before LIMIT. Skips release capacity but remain in the exclusion set.
     const pool = direct
       ? [direct]
@@ -1061,33 +1112,8 @@ async function handle(req, env, usage) {
           : p.wave;
       if (p.occupied >= wave) continue;
       let slots = wave - p.occupied;
-      let candidates = await all(
-        // Sample eligible users before loading per-person histories. Keep the
-        // preferred respondent in the shortlist, then score exactly as before.
-        "with shortlist as materialized (select id,tags,cap,seen from users where " +
-          eligible +
-          " and not exists(select 1 from assignments where u=users.id and p=?) " +
-          (p.preferred
-            ? "and " +
-              safeQuote("?", "users.id") +
-              " order by (users.id=?) desc,random() limit 64"
-            : "order by random() limit 64") +
-          ") " +
-          `select id,tags,cap,seen,live.signals, ${busy} busy,
-           coalesce(old.rated,0)+coalesce(live.rated,0) count,
-           coalesce(old.total,0)+coalesce(live.total,0) total,
-           coalesce(old.received,0)+coalesce(live.received,0) received,
-           coalesce(old.answered,0)+coalesce(live.answered,0) answered
-           from shortlist as users left join retired_stats old on old.u=users.id
-           left join routing_stats live on live.u=users.id`,
-        now - 45,
-        p.u,
-        p.lang,
-        p.u,
-        p.u,
-        p.id,
-        ...(p.preferred ? [p.id, p.preferred] : []),
-      );
+      const candidates =
+        p.initialCandidates ?? (await shortlist(p).all()).results;
       // Include the preferred respondent before sampling. Recheck capacity at insertion.
       // Two last chances only for a plain root with plenty of unused capacity.
       if (wave === 12 && p.kind === "adaptive" && candidates.length < 44) {
@@ -1154,13 +1180,7 @@ async function handle(req, env, usage) {
       if (firstPass && !p.preferred && wave === 1 && sorted.length) {
         // Contention fallback: one ordered, guarded INSERT, with no capacity
         // reservation between candidate scoring and commit.
-        const signingKey = await crypto.subtle.importKey(
-          "raw",
-          enc.encode(secret),
-          { name: "HMAC", hash: "SHA-256" },
-          false,
-          ["sign"],
-        );
+        const signingKey = await routingKey(secret);
         // Most writes succeed in the first four. If those slots have just
         // filled, exhaust the remaining shortlist without waiting for a pulse.
         for (const [from, to] of [
@@ -1793,7 +1813,7 @@ async function handle(req, env, usage) {
     return json({}, 200, cookie("", 0));
   }
   const key = id.parse(req.headers.get("Idempotency-Key")),
-    h = await hash(path + JSON.stringify(b));
+    h = writeHash ?? (await hash(path + JSON.stringify(b)));
   const replay = async () => {
     let old = await one(
       "select h,result from idempotency_keys where u=? and k=?",
@@ -2278,12 +2298,13 @@ async function handle(req, env, usage) {
   );
   // Check the next unserved question after inserting the reply. Bundle the
   // read into its transaction so the acknowledgement needs no extra trip.
+  // Avoid compiling the ordered refill query for an empty queue. Recheck
+  // inside the write batch so arrivals during preflight still get dispatched.
   let next;
-  if (path === "reply") {
-    tx.push(
-      sql(
-        // Always start with undelivered IDs, even on a database without planner stats.
-        `select id from waiting_first cross join prompts on prompts.id=waiting_first.pending
+  const refill = () =>
+    sql(
+      // Always start with undelivered IDs, even on a database without planner stats.
+      `select id from waiting_first cross join prompts on prompts.id=waiting_first.pending
         where until_ts>unixepoch() and ${open}
         and kind='adaptive' and not exists(select 1 from assignments where p=prompts.id and skip=0)
         and not exists(select 1 from responses where p=prompts.id)
@@ -2292,18 +2313,31 @@ async function handle(req, env, usage) {
         and ${safeQuote("prompts.id", "?")}
         and ${blocked}
         order by ${queueOrder} limit 1`,
-        u,
-        me.lang,
-        u,
-        u,
-        u,
-        u,
-        u,
-      ),
+      u,
+      me.lang,
+      u,
+      u,
+      u,
+      u,
+      u,
     );
-  }
+  if (path === "reply")
+    tx.push(
+      me.hasWaiting
+        ? refill()
+        : sql(
+            "select 1 pending from waiting_first where until_ts>unixepoch() limit 1",
+          ),
+    );
+  // A just-inserted adaptive root cannot have an assignment in its own
+  // transaction. Read its shortlist in that same trip. All safety checks
+  // (including fresh capacity and blocks) still run on the guarded insert.
+  const preselect =
+    path === "prompt" && direct?.kind === "adaptive" && !direct.preferred;
+  if (preselect) tx.push(shortlist(direct, true));
   try {
     const saved = await db.batch(tx);
+    if (preselect) direct.initialCandidates = saved.at(-1).results;
     if (path === "reply") next = saved.at(-1).results[0];
   } catch (e) {
     let saved = await replay();
@@ -2325,6 +2359,7 @@ async function handle(req, env, usage) {
   if (path === "reply") {
     // Refill only a vacant first slot, never run the entire routing sweep on a reply.
     try {
+      if (next?.pending) next = await refill().first();
       if (next) await dispatch(next.id, true);
     } catch {
       console.warn("Queue delivery deferred");

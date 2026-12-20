@@ -1930,3 +1930,78 @@ article.solo,
     font-size: 12px;
   }
 }
+/* Keep the compact header; allocate space to controls, not decorative gaps. */
+header button,
+#model button,
+#send,
+#hide,
+#x,
+.more,
+.actions button,
+.solo .choices button,
+#composer .toolbar :is(#boost, #amount),
+#how,
+#apply,
+#new,
+footer button,
+.quickAmounts button {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+#model button,
+header #account,
+.actions button,
+#composer .toolbar :is(#boost, #amount),
+.solo .choices button {
+  font-size: 14px;
+}
+header svg,
+#send svg,
+.actions button svg {
+  width: 20px;
+  height: 20px;
+}
+#composer {
+  box-shadow: none;
+}
+.actions [data-a="follow"],
+.incoming [data-a="open"] {
+  border-radius: 8px;
+}
+article.response {
+  background: transparent;
+  border: 0;
+  padding-inline: 4px;
+}
+.response .replyText + .row {
+  border-top: 0;
+}
+#model {
+  padding: 0;
+  gap: 2px;
+}
+@media (max-width: 430px) {
+  header {
+    padding: 0 6px;
+  }
+  header #account {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  #model button {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  #composer .toolbar :is(#boost, #amount) {
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 374px) {
+  header #language {
+    display: none;
+  }
+  body:not(.guest) header .miniBrand {
+    display: none;
+  }
+}

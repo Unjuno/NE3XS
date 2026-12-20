@@ -145,6 +145,29 @@ q("update prompts set expires=unixepoch()-1 where id=?").run(next);
 assert.deepEqual(pending(), [en]);
 q("update prompts set closed=1 where id=?").run(en);
 assert.deepEqual(pending(), []);
+// An arrival between the preflight and the reply commit must not wait for polling.
+const active = ask();
+offer(active, b);
+const batch = DB.batch.bind(DB);
+let arrival;
+DB.batch = (statements) => {
+  const rows = batch(statements);
+  if (
+    !arrival &&
+    rows.some((row) =>
+      row.results?.some((r) => r.replyOwner && r.hasWaiting === 0),
+    )
+  )
+    arrival = ask();
+  return rows;
+};
+await call("reply", { p: active, body: "Race", ask: 0 }, 200, b.token);
+DB.batch = batch;
+assert.ok(arrival);
+assert.equal(
+  q("select count(*) n from assignments where p=? and u=?").get(arrival, b.u).n,
+  1,
+);
 assert.deepEqual(q("pragma foreign_key_check").all(), []);
 assert.equal(q("pragma integrity_check").get().integrity_check, "ok");
 console.log(
