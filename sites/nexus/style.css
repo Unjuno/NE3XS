@@ -1432,3 +1432,53 @@ dialog:has(.preferences) {
   font-size: 12px;
   white-space: nowrap;
 }
+.policies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.policies button {
+  font-size: 12px;
+  color: var(--green);
+  padding: 8px 5px;
+}
+.legal p,
+.case {
+  line-height: 1.7;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.legal h3 {
+  font-size: 15px;
+  margin: 1.2em 0 0.4em;
+}
+.legal p {
+  margin: 0;
+}
+.case {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.case blockquote {
+  border-left: 2px solid var(--green);
+  margin: 8px 0;
+  padding-left: 12px;
+}
+#fields textarea[name="letter"] {
+  display: block;
+  width: 100%;
+  height: 8em;
+  background: var(--side);
+  border-radius: 12px;
+  padding: 10px;
+  color: var(--ink);
+  font: inherit;
+}
+#fields [data-a="erase"],
+#fields [data-a="suspend"] {
+  color: light-dark(#962020, #ffaaa4);
+}

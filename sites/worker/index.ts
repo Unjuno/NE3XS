@@ -41,10 +41,7 @@ export default {
       DB: env.DB,
       pressure,
       FF_EMP_MUTATIONS_PAUSED: Reflect.get(env, "FF_EMP_MUTATIONS_PAUSED"),
-      ADMIN_BOOTSTRAP_RECOVERY_TOKEN: Reflect.get(
-        env,
-        "ADMIN_BOOTSTRAP_RECOVERY_TOKEN",
-      ),
+      OWNER_REFERENCE: Reflect.get(env, "OWNER_REFERENCE"),
     };
     if (path === "/api/live") return socket(request, runtime);
     if (

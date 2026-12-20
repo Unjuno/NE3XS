@@ -245,6 +245,15 @@ function notice(s) {
   timer = setTimeout(() => (o.hidden = true), 4200);
 }
 const errors = () => ({
+  VERIFY_OWNER: t(
+    "アカウントから再度本人確認してください",
+    "Verify again from Account",
+  ),
+  INVALID_RECEIPT: t(
+    "受付番号が異なるか期限切れです",
+    "Invalid or expired receipt",
+  ),
+  OWNER_LOCK: t("管理者の解除が必要です", "Unbind the owner first"),
   FOLLOW_UNAVAILABLE: t(
     "元の会話を確認できず、送信できませんでした。",
     "Could not verify the original conversation. Nothing was sent.",
@@ -547,12 +556,22 @@ function sheet(title, body, submit, fn) {
   $("#fields").scrollTop = 0;
 }
 $("#x").onclick = () => dialog.close();
+dialog.addEventListener("close", () => {
+  if (
+    !dialog.open &&
+    $("#fields .case, #fields [name=letter], #fields [name=code]")
+  ) {
+    $("#fields").replaceChildren();
+    cb = null;
+  }
+});
 $("#sheet").onsubmit = async (ev) => {
   ev.preventDefault();
   if (!cb) return;
   $("#apply").disabled = true;
   try {
-    await cb(Object.fromEntries(new FormData(ev.target)));
+    if ((await cb(Object.fromEntries(new FormData(ev.target)))) === false)
+      return;
     dialog.close();
   } catch (err) {
     notice(err.message);
@@ -572,21 +591,51 @@ async function auth(kind) {
     kind,
     age: kind === "signup" && !!$("#age")?.checked,
   });
-  let credential =
-    kind === "login"
-      ? await navigator.credentials.get({
-          publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(a.options),
-        })
-      : await navigator.credentials.create({
-          publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(
-            a.options,
-          ),
-        });
-  await api("finish", {
+  let credential = ["login", "review", "erase"].includes(kind)
+    ? await navigator.credentials.get({
+        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(a.options),
+      })
+    : await navigator.credentials.create({
+        publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(a.options),
+      });
+  const accountScope = scope;
+  const finished = await api("finish", {
     credential: credential.toJSON(),
     challenge: a.challenge,
   });
+  if (kind === "review") {
+    postLogin = false;
+    return;
+  }
+  if (kind === "erase" && finished.deleted) {
+    syncGeneration++;
+    data = null;
+    scope = "";
+    archive = [];
+    stopLive();
+    try {
+      for (const key of ["read:", "portrait:", "whileWaiting:", "rewardHint:"])
+        localStorage.removeItem(key + accountScope);
+      const tx = (await dbp).transaction("archive", "readwrite");
+      tx.objectStore("archive").delete(accountScope);
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onabort = reject;
+      });
+    } catch {
+      alert(
+        t(
+          "退会しました。端末のサイトデータはブラウザ設定から消去してください。",
+          "Deleted. Clear local site data in browser settings.",
+        ),
+      );
+    }
+    location.replace("/#deleted");
+    location.reload();
+    return;
+  }
   await sync(true);
+  if (location.hash === "#owner" && kind !== "add") setTimeout(deepLink, 100);
   if (kind !== "add" && draft.value.trim() && mode === "ask")
     dialog.addEventListener("close", () => draft.focus(), { once: true });
 }
@@ -601,7 +650,10 @@ function signin() {
       "</p>" +
       btn("login", t("パスキーでログイン", "Sign in with a passkey")) +
       '<hr><label><input required id="age" type="checkbox"> ' +
-      t("18歳以上で、利用条件に同意します", "I am 18+ and accept the terms") +
+      t(
+        "18歳以上で、利用規約に同意し、プライバシーポリシーを確認しました",
+        "I am 18+ and accept the terms",
+      ) +
       "</label>" +
       terms(),
     t("パスキーを作成", "Create a passkey"),
@@ -610,16 +662,213 @@ function signin() {
 }
 function terms() {
   return (
-    "<details><summary>" +
-    t("利用条件とプライバシー", "Terms and privacy") +
-    "</summary><p>" +
-    t(
-      "試験運用。投稿と選択した文脈は配信相手に共有されます。個人情報、違法投稿、嫌がらせ、なりすましは禁止。問題は投稿の通報ボタンから。通報時に対象投稿を最大30日保存し、担当者が確認します。本文は受付期限の24時間後から順次削除。続きの復元に必要な本文は、参照する質問の期限後24時間まで保持し、その後順次削除。端末履歴は設定から消去できます。認証・取引記録はサービス運用中保持します。EMPは無償、換金不可。",
-      "Test service. Recipients see posts and selected context. No personal data, illegal content, harassment or impersonation. Report a post for review. Report snapshots retained up to 30 days. Text cleanup starts 24h after expiry of the last question referencing it, including for context recovery. Clear device history in settings. Authentication and transaction records retained during operation. EMP has no cash value.",
-    ) +
-    "</p></details>"
+    '<div class="policies">' +
+    btn("terms", t("利用規約", "Terms")) +
+    btn("privacy", t("プライバシー", "Privacy")) +
+    btn("contact", t("お問い合わせ", "Contact")) +
+    "</div>"
   );
 }
+const policyText = {
+  terms: [
+    [
+      "利用資格",
+      "Eligibility",
+      "NE3XSは18歳以上の方のための無料サービスです。利用規約に同意し、プライバシーポリシーを確認して登録してください。パスキーは本人が管理し、貸与・共有しないでください。",
+      "NE3XS is free for people aged 18+. Accept the terms and read the privacy policy before registering. Keep passkeys private.",
+    ],
+    [
+      "会話と評価",
+      "Conversations and ratings",
+      "現在の回答者は人間です。質問と選択した文脈は複数の回答者に届き、続きも新しい人に共有されることがあります。投稿の権利は投稿者に残り、運営に配信・表示・安全対応に必要な利用を許諾します。回答の評価は利用者が行います。回答の有無・速さ・正確さは保証しません。",
+      "Humans answer. Multiple recipients, including new ones on follow-ups, may see prompts and shared context. You retain your rights and allow delivery, display and safety processing. Users rate answers. Replies, speed and accuracy are not guaranteed.",
+    ],
+    [
+      "禁止事項と対処",
+      "Rules and actions",
+      "個人情報の投稿、嫌がらせ、脅迫、なりすまし、同意のない性的画像、児童の性的搾取、違法行為、権利侵害、スパム、不正なEMP獲得は禁止します。不快な相手はブロックできます。通報内容に基づき利用停止等を行う場合があります。異議は問い合わせ窓口へ。",
+      "No personal data in posts, harassment, threats, impersonation, nonconsensual intimate media, child sexual exploitation, illegal content, infringement, spam or EMP abuse. You can block others. Reports may lead to suspension. Contact us to appeal.",
+    ],
+    [
+      "EMPと退会",
+      "EMP and closure",
+      "EMPはサービス内の無償ポイントで、購入・換金・外部売買はできません。消費量と獲得条件は需給等で変動します。退会で残高と利用権を失い、復元できません。",
+      "EMP is a free in-service point. No purchase, cash redemption or external sale. Costs and rewards vary. Closing your account permanently ends access to the balance.",
+    ],
+    [
+      "変更・中断",
+      "Changes and interruptions",
+      "保守、安全確保、容量制限で機能や提供を制限・中断する場合があります。重要な変更は適用前にサイト内でお知らせします。日本法に従い、法令で認められる権利を制限しません。",
+      "Maintenance, safety or capacity may interrupt service. Material changes will be announced on site in advance. Japanese law applies. Statutory rights are preserved.",
+    ],
+  ],
+  privacy: [
+    [
+      "運営と利用目的",
+      "Operator and purposes",
+      "NE3XS運営は認証、配信、EMP計算、不正防止、問い合わせ対応、利用状況の集計に情報を使用します。広告販売やAIによる会話監視は行いません。",
+      "NE3XS uses data for authentication, routing, EMP, abuse prevention, support and usage statistics. No ad sales or AI monitoring of chats.",
+    ],
+    [
+      "認証・通信",
+      "Authentication and network",
+      "パスキーの公開鍵・識別子、年齢同意、最長30日のセッションCookieを利用します。秘密鍵や生体情報は受け取りません。接続元IPから不正防止用の照合値を作成します。登録時のネットワーク照合値は原則24時間後から順次削除します。ChatGPT Sitesの基盤が通信や保存を処理します。",
+      "We use public keys, credential IDs, age consent and a session cookie lasting up to 30 days. No private keys or biometric data. IP-derived abuse prevention values for registration are cleared after about 24 hours. ChatGPT Sites handles traffic and storage.",
+    ],
+    [
+      "共有と保存期間",
+      "Sharing and retention",
+      "投稿・共有文脈を配信相手に表示します。本文は受付期限後24時間から順次消去し、参照される部分は最後の参照先の期限後24時間まで保持します。言語・タグ・長さ・評価・スキップ等を配信に使用します。日別利用状況や回答操作の時間を本文抜きで集計し、過去分は月別にまとめます。",
+      "Recipients see posts and shared context. Cleanup starts 24 hours after expiry of the last referencing question. Routing uses language, tags, length, ratings and skips. Daily activity and estimated answering time are aggregated without text, then summarized monthly.",
+    ],
+    [
+      "通報とお問い合わせ",
+      "Reports and support",
+      "通報すると理由と対象投稿が送られます。通報と問い合わせの本文・返信は運営者のみが管理画面で確認し、受付から30日後に順次削除します。問い合わせの回答は受付番号の所持者も確認できます。緊急対応窓口ではありません。",
+      "Reports include the selected post and reason. The owner reviews reports and support messages. Cleanup begins 30 days after submission. Anyone holding the receipt can read the support reply. This is not an emergency service.",
+    ],
+    [
+      "メディア",
+      "Media",
+      "相互同意のうえ、直接接続では相手にIPが伝わる場合があります。外部中継を選ぶとppng.ioにIP・サイズ・暗号文が渡ります。NE3XSは画像・音声をサーバーに保存しません。外部事業者による国外での処理があり得ます。",
+      "With consent, direct connections can expose your IP to the peer. Optional ppng.io relay receives IP, size and ciphertext. NE3XS does not store media on its server. Providers may process data abroad.",
+    ],
+    [
+      "削除・開示等",
+      "Deletion and access",
+      "アカウントから退会すると登録鍵・セッション・自分の投稿本文を削除し利用を停止します。照合用の無効ID、取引・監査記録は整合性維持のため運用中保持します。通報等は上記の期間保持します。相手の控え、引用、別端末の履歴や保存済みファイル、端末のパスキーは消えません。開示・訂正・削除・利用停止の請求、苦情、運営者情報の照会は下の窓口へ。必要に応じ本人確認を行います。",
+      "Closure removes registered keys, sessions and your post text. Disabled identifiers, transaction and audit records remain during operation for integrity. Report retention still applies. Quotes, others’ copies, other devices, downloads and device passkeys remain. Contact us for access, correction, deletion, restrictions, complaints or operator details. Verification may be required.",
+    ],
+  ],
+};
+function policy(name) {
+  sheet(
+    name === "terms"
+      ? t("利用規約", "Terms")
+      : t("プライバシーポリシー", "Privacy policy"),
+    '<div class="legal"><small>NE3XS · 2026-12-20</small>' +
+      policyText[name]
+        .map(([j, h, x, y]) => "<h3>" + t(j, h) + "</h3><p>" + t(x, y) + "</p>")
+        .join("") +
+      "</div>" +
+      terms() +
+      (!data ? btn("join", t("登録・ログインへ", "Sign up or sign in")) : ""),
+  );
+  dialog.scrollTop = 0;
+}
+function letter(label) {
+  return (
+    "<label>" +
+    label +
+    '<textarea name="letter" rows="5" maxlength="1500" required></textarea></label>'
+  );
+}
+function contact() {
+  const code = crypto.randomUUID();
+  sheet(
+    t("お問い合わせ", "Contact NE3XS"),
+    btn("receipt", t("受付番号で返信を確認", "Check a reply")) +
+      "<p>" +
+      t(
+        "ログイン不要。連絡先、パスキー、個人情報は書かないでください。返信は受付番号で30日間確認できます。",
+        "No sign-in needed. Leave out contact details, passkeys and personal data. Use your receipt to check for a reply for 30 days.",
+      ) +
+      "</p>" +
+      letter(t("お問い合わせ内容", "Your message")),
+    t("送信", "Send"),
+    async (v) => {
+      await api("contact", { body: v.letter, receipt: code });
+      sheet(
+        t("受け付けました", "Sent"),
+        "<p>" +
+          t(
+            "この受付番号を保存してください。番号を知る人は返信を読めます。再発行はできません。",
+            "Save this private receipt. Anyone with it can read the reply. It cannot be reissued.",
+          ) +
+          "</p>" +
+          input(t("受付番号", "Receipt"), "code", code, "text", "readonly") +
+          btn("copyCode", t("コピー", "Copy")),
+      );
+      return false;
+    },
+  );
+}
+async function review() {
+  const v = await api("admin");
+  const rows = (arr, fn) =>
+    arr
+      .map(
+        (r) =>
+          '<article class="case"><small>' +
+          e(new Date(r.at * 1000).toLocaleDateString()) +
+          "</small>" +
+          fn(r) +
+          "</article>",
+      )
+      .join("") || "<p>" + t("未処理なし", "All caught up") + "</p>";
+  sheet(
+    t("運営", "Review"),
+    "<h3>" +
+      t("通報", "Reports") +
+      "</h3>" +
+      rows(
+        v.reports,
+        (r) =>
+          "<p>" +
+          e(r.reason) +
+          "</p><blockquote>" +
+          e(r.snapshot) +
+          "</blockquote>" +
+          btn("dismiss", t("対応不要", "Dismiss"), r.id) +
+          btn("suspend", t("利用停止", "Suspend"), r.id),
+      ) +
+      "<h3>" +
+      t("お問い合わせ", "Inbox") +
+      "</h3>" +
+      rows(
+        v.tickets,
+        (r) =>
+          "<p>" + e(r.body) + "</p>" + btn("resolve", t("返信", "Reply"), r.id),
+      ),
+  );
+  dialog.scrollTop = 0;
+}
+async function ownerPage() {
+  if (!data) return signin();
+  if (data.role === "owner")
+    return sheet(
+      t("運営", "Review"),
+      btn(
+        "admin",
+        t("パスキーで通報・問い合わせを開く", "Verify to open inbox"),
+      ),
+    );
+  const v = await api("owner-reference");
+  sheet(
+    t("アカウント照合", "Account reference"),
+    "<p>" +
+      t(
+        "この番号はアカウントの識別専用です。番号だけでログインや権限の取得はできません。",
+        "This identifies this account only. It cannot sign in or grant access.",
+      ) +
+      "</p>" +
+      input(
+        t("照合番号", "Reference"),
+        "code",
+        v.reference,
+        "text",
+        "readonly",
+      ) +
+      btn("copyCode", t("コピー", "Copy")),
+  );
+}
+function deepLink() {
+  const a = location.hash.slice(1);
+  if (a === "owner") ownerPage().catch((err) => notice(err.message));
+  if (a === "privacy" || a === "terms") policy(a);
+  if (a === "contact") contact();
+}
+window.addEventListener("hashchange", deepLink);
 let dbp = new Promise((resolve, reject) => {
   let r = indexedDB.open("ne3xs_local_v1", 1);
   r.onupgradeneeded = () => r.result.createObjectStore("archive");
@@ -1614,7 +1863,9 @@ $("#account").onclick = () =>
             .join("") +
           btn("add", t("パスキー追加", "Add passkey")) +
           btn("logout", t("ログアウト", "Sign out")) +
-          (data.role !== "user" ? btn("admin", "Reports") : "") +
+          (data.role === "owner"
+            ? btn("admin", t("通報・問い合わせ", "Owner inbox"))
+            : btn("erase", t("アカウント削除", "Delete account"))) +
           terms(),
       )
     : signin();
@@ -1780,7 +2031,8 @@ function guide() {
         "文字は回答が届いてから順に表示します。相手の入力中の内容は見えません。",
         "The reveal starts after delivery. You never see anyone’s unfinished draft.",
       ) +
-      "</small>",
+      "</small>" +
+      terms(),
     t("わかった", "Got it"),
     () => {},
   );
@@ -2084,6 +2336,55 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
+  if (a === "join") return signin();
+  if (a === "terms" || a === "privacy") return policy(a);
+  if (a === "contact") return contact();
+  if (a === "copyCode") {
+    const field = $("[name=code]");
+    field.select();
+    await navigator.clipboard.writeText(field.value);
+    notice(t("コピーしました", "Copied"));
+    return;
+  }
+  if (a === "receipt")
+    return sheet(
+      t("返信を確認", "Check reply"),
+      input(
+        t("受付番号", "Receipt"),
+        "receipt",
+        "",
+        "text",
+        'required maxlength="36"',
+      ),
+      t("確認", "Check"),
+      async (v) => {
+        const row = await api("receipt", { receipt: v.receipt.trim() });
+        sheet(
+          t("お問い合わせ", "Contact NE3XS"),
+          '<p class="case">' +
+            e(row.reply || t("まだ返信はありません。", "No reply yet.")) +
+            "</p>",
+        );
+        return false;
+      },
+    );
+  if (a === "erase")
+    return sheet(
+      t("アカウント削除", "Delete account"),
+      "<p>" +
+        t(
+          "全端末からログアウトし、登録鍵・自分の投稿本文とこのブラウザの履歴を消去します。残高は利用できなくなり、復元できません。取引・監査記録、通報、相手の控え等はプライバシーポリシーのとおり残ります。",
+          "Sign out everywhere, erase registered keys, your post text and this browser’s history. You permanently lose your balance. Ledger, audit, reports and recipients’ copies remain as explained in Privacy.",
+        ) +
+        '</p><label><input type="checkbox" required name="sure"> ' +
+        t("元に戻せないことを理解しました", "I understand this is permanent") +
+        "</label>",
+      t("パスキーで確認して削除", "Verify and delete"),
+      async () => {
+        await auth("erase");
+      },
+    );
+
   if (
     busy &&
     ["return", "mode", "back", "open", "logout", "skip", "close"].includes(a)
@@ -2310,29 +2611,36 @@ async function action(a, id, q) {
     dialog.close();
   }
   if (a === "admin") {
-    let v = await api("admin");
-    return sheet(
-      "Reports",
-      (v.reports || v.logs)
-        .map(
-          (r) =>
-            "<article>" +
-            e(r.snapshot || r.action) +
-            "<p>" +
-            e(r.reason) +
-            "</p>" +
-            (r.id
-              ? btn("dismiss", "Dismiss", r.id) +
-                btn("suspend", "Suspend", r.id)
-              : "") +
-            "</article>",
-        )
-        .join("") || "0",
-    );
+    await auth("review");
+    return review();
   }
+  if (a === "resolve")
+    return sheet(
+      t("返信", "Reply"),
+      letter(
+        t(
+          "回答は受付番号の所持者に表示されます",
+          "Visible to the receipt holder",
+        ),
+      ),
+      t("送信して完了", "Send and close"),
+      async (v) => {
+        await api("resolve", { ticket: id, reply: v.letter });
+        await review();
+        return false;
+      },
+    );
   if (["dismiss", "suspend"].includes(a)) {
+    if (
+      !confirm(
+        a === "suspend"
+          ? t("この投稿者の利用を停止しますか？", "Suspend this author?")
+          : t("対応不要として完了しますか？", "Dismiss this report?"),
+      )
+    )
+      return;
     await api("moderate", { report: id, suspend: a === "suspend" });
-    dialog.close();
+    return review();
   }
   if (a === "tip" || a === "release") return amount(a, id);
   if (a === "more") {
@@ -3538,7 +3846,11 @@ window.addEventListener("pagehide", resetPeer);
 
 paint();
 render();
-sync(true);
+sync(true).finally(() => {
+  deepLink();
+  if (location.hash === "#deleted")
+    notice(t("アカウントを削除しました", "Account deleted"));
+});
 let quietSince = 0;
 for (const name of ["visibilitychange", "pointerdown", "keydown"])
   document.addEventListener(
