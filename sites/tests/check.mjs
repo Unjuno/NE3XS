@@ -10,6 +10,29 @@ import {
 import { database } from "./db.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID as id } from "node:crypto";
+import { windowFor } from "../nexus/context.mjs";
+let transcript = [];
+for (let i = 1; i <= 24; i++) {
+  const w = windowFor(transcript, "Q" + i, "A" + i);
+  transcript = w.items;
+  assert.equal(w.trimmed, i > 16);
+  assert.equal(transcript[0], "Q1");
+  assert.equal(transcript.at(-1), "A" + i);
+  assert.ok(transcript.length <= 32);
+}
+assert.equal(transcript[2], "Q10");
+const big = windowFor(
+  ["予算" + "猫".repeat(5998), "🐈".repeat(3000)],
+  "質問".repeat(3000),
+  "応答".repeat(3000),
+);
+assert.ok(
+  big.trimmed &&
+    Buffer.byteLength(big.items.join("")) <= 32768 &&
+    !big.items.join("").includes("�"),
+);
+assert.equal(big.items.length, 4);
+console.log("Context limits, anchor, rolling pairs and UTF-8 OK");
 const DB = database(),
   q = (s) => DB.raw.prepare(s),
   M = 1e6,
@@ -267,7 +290,13 @@ for (const account of [b, c]) {
   assert.equal(delivered.delivered, 1);
   assert.ok(!JSON.stringify(result).includes(b.u));
   assert.equal(
-    (await call(account, "reply", { ...reply, p: again.id })).status,
+    (
+      await call(account, "reply", {
+        ...reply,
+        body: account === b ? "sibling" : "chosen",
+        p: again.id,
+      })
+    ).status,
     200,
   );
 }
@@ -277,6 +306,52 @@ assert.equal((await call(d, "reply", { ...reply, p: again.id })).status, 404);
 q("update users set mode='answer',seen=0 where id=?").run(d.u);
 await sync(d);
 assert.equal(recipients(again.id).length, 2);
+const selected = answers.find((x) => !x.previousRespondent);
+const other = await call(a, "prompt", {
+  ...follow,
+  body: "Third",
+  parent: again.id,
+  follow: selected.id,
+  inherit: true,
+});
+assert.equal(other.status, 200);
+const received = (await sync(d)).prompts.find((x) => x.id === other.id);
+assert.deepEqual(JSON.parse(received.context), [
+  p.body,
+  reply.body,
+  follow.body,
+  selected.body,
+]);
+assert.equal(received.trimmed, 0);
+assert.equal(recipients(other.id)[0], c.u);
+await closeChild(other.id);
+q("insert into blocks values(?,?)").run(b.u, a.u);
+assert.equal(
+  (
+    await call(a, "prompt", {
+      ...follow,
+      body: "Blocked source",
+      parent: again.id,
+      follow: selected.id,
+      inherit: true,
+    })
+  ).status,
+  409,
+);
+q("delete from blocks where u=? and v=?").run(b.u, a.u);
+q("insert into blocks values(?,?)").run(b.u, d.u);
+const protectedChild = await call(a, "prompt", {
+  ...follow,
+  body: "Separate",
+  parent: again.id,
+  follow: selected.id,
+  inherit: true,
+});
+assert.equal(protectedChild.status, 200);
+assert.ok(!recipients(protectedChild.id).includes(d.u));
+q("delete from blocks where u=? and v=?").run(b.u, d.u);
+await closeChild(protectedChild.id);
+console.log("Selected branch, late recipient and inherited block OK");
 await closeChild(again.id);
 q("insert into blocks values(?,?)").run(b.u, c.u);
 const skipped = await call(a, "prompt", follow);

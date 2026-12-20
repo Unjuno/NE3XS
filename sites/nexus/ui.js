@@ -1,3 +1,4 @@
+import { windowFor } from "/context.mjs";
 import { digest, receive, send } from "/media.mjs";
 const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)],
@@ -602,6 +603,37 @@ function moreBtn(id) {
     '">•••</button>'
   );
 }
+function threadHistory(items, trimmed, expanded = false, id = "") {
+  const count = items.length / 2;
+  const summary =
+    t(
+      "これまでの会話 · " + count + "往復",
+      "Conversation · " + count + " exchanges",
+    ) + (trimmed ? t("（一部省略）", " (shortened)") : "");
+  const root =
+    count > 1 ? '<span class="rootPreview">' + e(items[0]) + "</span>" : "";
+  return (
+    '<details class="prior pathHistory" data-thread="' +
+    e(id) +
+    '" ' +
+    (expanded ? "open" : "") +
+    "><summary>" +
+    summary +
+    root +
+    "</summary>" +
+    items
+      .map(
+        (text, i) =>
+          "<div><strong>" +
+          (i % 2 ? t("回答", "Answer") : t("質問", "Question")) +
+          "</strong><span>" +
+          e(text) +
+          "</span></div>",
+      )
+      .join("") +
+    "</details>"
+  );
+}
 let waitTimer;
 function render() {
   if (
@@ -804,7 +836,15 @@ function render() {
       (live && (a || !closed) ? moreBtn("") : "") +
       "</div>";
     const ctx = JSON.parse(p.context);
-    if (ctx.length)
+    if (ctx.length && p.continuation) {
+      const previous = $("#feed .pathHistory");
+      out += threadHistory(
+        ctx,
+        p.trimmed,
+        previous?.dataset.thread === p.id ? previous.open : ctx.length === 2,
+        p.id,
+      );
+    } else if (ctx.length)
       out +=
         '<details class="prior" ' +
         (p.continuation || p.kind === "follow" ? "open" : "") +
@@ -1241,7 +1281,7 @@ function guide() {
         ],
         [
           "Pick up the conversation",
-          "Follow-ups prioritize the previous respondent and share your question and the selected answer with other respondents too.",
+          "Follow-ups prioritize the previous respondent and share the selected conversation path with others, up to 16 exchanges or 32 KiB.",
         ],
         [
           "Take a turn answering",
@@ -1259,7 +1299,7 @@ function guide() {
         ],
         [
           "気になる答えから、次の質問へ",
-          "「続きを聞く」では前の回答者を優先し、元の質問と選んだ回答を添えて、ほかの人にも届けます。",
+          "「続きを聞く」では、選んだ回答をたどって最大16往復・32 KiBの会話をほかの人にも届けます。前の回答者を優先します。",
         ],
         [
           "今度はあなたが回答者に",
@@ -1884,21 +1924,30 @@ async function action(a, id, q) {
   if (a === "follow") {
     const r = replyBy(id),
       parent = active;
-    if (!r) return;
+    const base = promptBy(parent);
+    if (!r || !base) return;
+    const preview = windowFor(
+      base.continuation ? JSON.parse(base.context) : [],
+      base.body,
+      r.body,
+      !!base.trimmed,
+    );
     sheet(
       t("続きを聞く", "Follow up"),
       '<div class="quoteLine"><b>' +
         e(whoLabel(r)) +
         "</b><div>" +
         e(r.body) +
-        "</div></div><label>" +
+        "</div></div>" +
+        threadHistory(preview.items, preview.trimmed) +
+        "<label>" +
         t("続きの質問", "Your follow-up") +
         '<textarea id="followBody" name="question" required maxlength="6000" rows="3" placeholder="' +
         t("もう少し教えてほしいことは？", "What else would you like to know?") +
         '"></textarea></label><small>' +
         t(
-          "この回答者を優先し、元の質問とこの回答を添えて、ほかの人にも届けます。",
-          "This respondent gets priority. Other people can also receive your original question, this answer and your follow-up.",
+          "この回答者を優先し、上の会話と今回の質問をほかの人にも届けます。",
+          "This respondent gets priority. Other people can also receive the conversation above and your new question.",
         ) +
         "</small>",
       t("送信", "Send"),
@@ -1908,6 +1957,7 @@ async function action(a, id, q) {
         const res = await api("prompt", {
           parent,
           follow: id,
+          inherit: true,
           body: v.question.trim(),
           context: [],
           lang: en ? "en" : "ja",

@@ -1301,3 +1301,33 @@ dialog:has(.preferences) {
   overflow: hidden;
   margin-top: 6px;
 }
+.pathHistory summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.pathHistory .rootPreview {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 4px;
+}
+.pathHistory[open] .rootPreview {
+  display: none;
+}
+.pathHistory div {
+  max-height: none;
+  overflow: visible;
+}
+.pathHistory strong {
+  color: var(--green);
+  font-size: 12px;
+  margin-right: 10px;
+}
+.pathHistory div:nth-of-type(2n + 1) {
+  padding-top: 12px;
+}
+#fields .pathHistory {
+  max-height: 28vh;
+  overflow: auto;
+}

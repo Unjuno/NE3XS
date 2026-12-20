@@ -46,3 +46,7 @@ Migration 0007 adds an atomic 500-question ceiling and routing indexes. The adap
 The synthetic burst test submits 120 prompts across two languages, checks delivery to 40 responders with 3 slots each, matches 120 scripted replies to the original askers, and races 12 requests for the last slot. The in-memory SQLite adapter cannot measure production network latency or human response quality.
 
 Asker portraits and avatar endpoints have been retired. Old numeric preferences are no longer read. A device clears its old thumbnail when that account next synchronizes. The per-question geometric responder mark remains independent of profile information.
+
+### Conversation path
+
+Migration 0010 records server-only author references for inherited answers, so blocking checks cover each retained author. The updated follow-up form previews the exact selected path. Follow-ups sent from older forms keep their original single-pair scope. Each updated client sends the reference to the chosen answer and the server derives the history. Only the selected branch is inherited. Text is bounded at 16 question/answer pairs and 32 KiB of UTF-8 content. The first pair and newest pairs take precedence. Oversized endpoints are shortened by code point and the UI indicates omissions. Earlier context already lost before deployment cannot be recovered. Run npm run build and node tests/context.mjs to verify twenty exchanges with a new respondent joining on turn six.

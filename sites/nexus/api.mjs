@@ -1,3 +1,4 @@
+import { windowFor } from "./context.mjs";
 import { media } from "./media.mjs";
 import {
   generateRegistrationOptions,
@@ -107,6 +108,7 @@ const schema = {
     context: z.array(str.max(6000)).max(64),
     parent: id.optional(),
     follow: id.optional(),
+    inherit: z.literal(true).optional(),
     lang,
     tag: z.string().max(40),
     kind: z.enum(["adaptive", "unicast", "multicast", "broadcast"]),
@@ -597,12 +599,15 @@ async function handle(req, env) {
       ...args,
     );
   const open = "closed=0 and expires>unixepoch()";
-  // Never route a quoted answer to a user blocked by its original respondent (or vice versa).
+  // Every retained quote must respect both directions of blocking, including legacy single pairs.
   const safeQuote = (
     child,
     recipient,
-  ) => `not exists(select 1 from follow_routes f join blocks bl on
-    ((bl.u=f.preferred and bl.v=${recipient}) or (bl.v=f.preferred and bl.u=${recipient})) where f.child=${child})`;
+  ) => `not exists(select 1 from follow_routes f
+    left join follow_context fc on fc.child=f.child
+    join json_each(coalesce(fc.authors,json_array(f.preferred))) author
+    join blocks bl on ((bl.u=author.value and bl.v=${recipient}) or (bl.v=author.value and bl.u=${recipient}))
+    where f.child=${child})`;
   async function dispatch(target = null, firstPass = false) {
     const busy =
       "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.u=a.u and r.p=a.p))";
@@ -763,6 +768,10 @@ async function handle(req, env) {
           ...["sessions", "challenges", "limits", "peer_links"].map((t) =>
             sql("delete from " + t + " where expires<?", now),
           ),
+          sql(
+            "delete from follow_context where child in (select id from prompts where expires<?)",
+            now - day,
+          ),
           sql("delete from reports where at<?", now - 30 * day),
           sql(
             "update users set net=null where net is not null and created<?",
@@ -789,7 +798,7 @@ async function handle(req, env) {
         await dispatch();
     }
     let prompts = await all(
-      "select id,body,context,lang,tag,kind,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+      "select id,body,context,lang,tag,kind,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
         " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
         access +
@@ -968,7 +977,9 @@ async function handle(req, env) {
     )
       fail("CONTEXT_OR_FANOUT");
     // Reject legacy exclusive clients. Their send dialog promised a single recipient.
-    let target = null;
+    let target = null,
+      authors = [],
+      trimmed = false;
     if (b.follow) {
       if (
         !b.parent ||
@@ -981,8 +992,9 @@ async function handle(req, env) {
       )
         fail("INVALID_INPUT");
       target = await one(
-        `SELECT r.u,r.body reply,p.body question,p.lang,p.tag
+        `SELECT r.u,r.body reply,p.body question,p.lang,p.tag,p.context,f.preferred,fc.authors,fc.trimmed
         FROM responses r JOIN prompts p ON p.id=r.p
+        LEFT JOIN follow_routes f ON f.child=p.id LEFT JOIN follow_context fc ON fc.child=p.id
         WHERE r.id=? AND p.id=? AND p.u=? AND p.kind!='follow' AND p.closed=0 AND p.expires>unixepoch()
         AND NOT EXISTS(select 1 from blocks where (u=p.u and v=r.u) or (v=p.u and u=r.u))`,
         b.follow,
@@ -990,7 +1002,25 @@ async function handle(req, env) {
         u,
       );
       if (!target) fail("NOT_FOUND", 404);
-      b.context = [target.question, target.reply];
+      // Older dialogs promised to share only the immediate pair.
+      const inherit = b.inherit && target.preferred;
+      const previous = inherit ? JSON.parse(target.context) : [];
+      const sources = inherit
+        ? target.authors
+          ? JSON.parse(target.authors)
+          : [target.preferred]
+        : [];
+      if (previous.length !== sources.length * 2) fail("INVALID_INPUT");
+      const window = windowFor(
+        previous,
+        target.question,
+        target.reply,
+        !!(inherit && target.trimmed),
+      );
+      sources.push(target.u);
+      authors = window.pairs.map((i) => sources[i]);
+      b.context = window.items;
+      trimmed = window.trimmed;
       b.lang = target.lang;
       b.tag = target.tag;
     }
@@ -1050,6 +1080,14 @@ async function handle(req, env) {
           p,
           target.u,
         ),
+        sql(
+          "insert into follow_context(child,authors,trimmed) values(?,?,?)",
+          p,
+          JSON.stringify(authors),
+          +trimmed,
+        ),
+        guard(safeQuote("?", "?"), u, u, p),
+        clear,
       );
     }
     if (cost) tx.push(move(u, "sink", cost * M, "utility", p));

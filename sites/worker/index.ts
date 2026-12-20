@@ -1,3 +1,4 @@
+import contextSource from "../nexus/context.mjs?raw";
 import mediaSource from "../nexus/media.mjs?raw";
 import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
@@ -14,10 +15,13 @@ export default {
         ? new Response(html.replaceAll("NONCE", nonce), {
             headers: { "Content-Type": "text/html;charset=utf-8" },
           })
-        : path === "/media.mjs"
-          ? new Response(mediaSource, {
-              headers: { "Content-Type": "text/javascript;charset=utf-8" },
-            })
+        : path === "/media.mjs" || path === "/context.mjs"
+          ? new Response(
+              path === "/context.mjs" ? contextSource : mediaSource,
+              {
+                headers: { "Content-Type": "text/javascript;charset=utf-8" },
+              },
+            )
           : path === "/ui.js"
             ? new Response(js, {
                 headers: { "Content-Type": "text/javascript;charset=utf-8" },

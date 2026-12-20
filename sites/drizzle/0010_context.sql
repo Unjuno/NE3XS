@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS follow_context (
+ child TEXT PRIMARY KEY REFERENCES prompts(id) ON DELETE CASCADE,
+ authors TEXT NOT NULL,
+ trimmed INTEGER NOT NULL CHECK(trimmed IN (0,1))
+);
