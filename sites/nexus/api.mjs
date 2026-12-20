@@ -102,13 +102,17 @@ const schema = {
     sdp: str.max(16384),
   },
   options: {
-    kind: z.enum(["signup", "login", "add", "erase", "review"]),
+    kind: z.enum(["signup", "login", "add", "erase"]),
     age: z.boolean(),
   },
-  finish: { challenge: id, credential: z.record(z.string(), z.unknown()) },
+  finish: {
+    lang: lang.optional(),
+    challenge: id,
+    credential: z.record(z.string(), z.unknown()),
+  },
   mode: {
     mode: z.enum(["ask", "answer", "idle"]),
-    cap: int(1, 10),
+    cap: int(1, 10).optional(),
     lang: z.array(lang).min(1).max(10),
     tags: z.string().max(128),
   },
@@ -146,10 +150,6 @@ const schema = {
   block: { p: id, r: id.optional() },
   logout: {},
   remove: { key: str.max(2048) },
-  moderate: { report: id, suspend: z.boolean() },
-  contact: { body: str.max(1500), receipt: id },
-  receipt: { receipt: id },
-  resolve: { ticket: id, reply: str.max(1500) },
 };
 export function quote(b) {
   return (
@@ -319,8 +319,7 @@ async function handle(req, env) {
     ),
     u = me?.id;
   const auth = post && ["options", "finish"].includes(path);
-  const help = post && ["contact", "receipt"].includes(path);
-  if (!u && !auth && !help) fail("LOGIN", 401);
+  if (!u && !auth) fail("LOGIN", 401);
   if (path === "live/check" && !post) return json({ ok: true });
   const pressure = env.pressure ?? 0;
   if (
@@ -347,58 +346,6 @@ async function handle(req, env) {
               .join("."),
         )
       : null;
-  if (help) {
-    const bucket = await mac(
-      secret,
-      "support:" + path + ":" + addr.toString() + ":" + Math.floor(now / 3600),
-    );
-    if (
-      !(await one(
-        "insert into limits values(?,1,?) on conflict(k) do update set n=n+1 where n<? returning n",
-        bucket,
-        now + 3600,
-        path === "contact" ? 5 : 60,
-      ))
-    )
-      fail("QUEUE_SATURATED", 429);
-    const receipt = await hash(b.receipt);
-    if (path === "receipt") {
-      const row = await one(
-        "select reply,at,answered from support where receipt=? and at>?",
-        receipt,
-        now - 30 * day,
-      );
-      if (!row) fail("INVALID_RECEIPT", 404);
-      return json(row);
-    }
-    await sql(
-      "insert into support(id,receipt,body,at) values(?,?,?,?) on conflict(receipt) do nothing",
-      uuid(),
-      receipt,
-      b.body,
-      now,
-    ).run();
-    return json({ ok: true });
-  }
-  // A reference is an account label, never an authentication token.
-  const refFor = async (user) =>
-    (await mac(secret, "owner-binding:" + user)).slice(0, 24);
-  const bound =
-    !!u && !!env.OWNER_REFERENCE && env.OWNER_REFERENCE === (await refFor(u));
-  if (path === "owner-reference" && !post)
-    return json({ reference: await refFor(u), bound });
-  const needsReview = ["admin", "moderate", "resolve"].includes(path);
-  if (needsReview) {
-    if (!bound) fail("FORBIDDEN", 403);
-    if (
-      !(await one(
-        "select 1 from review_sessions where sid=? and until_ts>?",
-        sid,
-        now,
-      ))
-    )
-      fail("VERIFY_OWNER", 403);
-  }
   let limit =
     (auth ? net : u) +
     ":" +
@@ -436,12 +383,10 @@ async function handle(req, env) {
     let rpID = url.hostname;
     if (path === "options") {
       if (b.kind === "signup" && !b.age) fail("AGE_GATE_REQUIRED", 403);
-      if (b.kind === "review" && !bound) fail("FORBIDDEN", 403);
-      if (b.kind === "erase" && bound) fail("OWNER_LOCK", 403);
-      if (["add", "erase", "review"].includes(b.kind) && !u) fail("LOGIN", 401);
+      if (["add", "erase"].includes(b.kind) && !u) fail("LOGIN", 401);
       let user = b.kind === "signup" ? uuid() : u || "",
         cid = uuid();
-      let options = ["login", "erase", "review"].includes(b.kind)
+      let options = ["login", "erase"].includes(b.kind)
         ? await generateAuthenticationOptions({
             rpID,
             userVerification: "required",
@@ -485,7 +430,7 @@ async function handle(req, env) {
     };
     let tx = [],
       user = c.u;
-    if (["login", "erase", "review"].includes(c.kind)) {
+    if (["login", "erase"].includes(c.kind)) {
       let k = await one(
         "SELECT keys.* FROM keys JOIN users ON keys.u=users.id WHERE keys.id=? AND active=1",
         str.parse(b.credential.id),
@@ -521,10 +466,11 @@ async function handle(req, env) {
       if (c.kind === "signup")
         tx.push(
           sql(
-            "insert into users(id,created,age,net) values(?,?,1,?)",
+            "insert into users(id,created,age,net,lang) values(?,?,1,?,?)",
             user,
             now,
             net,
+            b.lang || "ja",
           ),
           sql(
             "insert into movements select ?,'mint',?,20000000,'grant',null,null,?,null where (select count(*) from users where net=? and created>?)<=2",
@@ -546,7 +492,6 @@ async function handle(req, env) {
       );
     }
     if (c.kind === "erase") {
-      if (bound) fail("OWNER_LOCK", 403);
       // Irreversible sign-out and erasure. No change to historical ledger rows.
       tx.push(
         sql(
@@ -601,18 +546,6 @@ async function handle(req, env) {
       );
       await db.batch(tx);
       return json({ deleted: true }, 200, cookie("", 0));
-    }
-    if (c.kind === "review") {
-      if (!bound) fail("FORBIDDEN", 403);
-      tx.push(
-        sql(
-          "insert or replace into review_sessions values(?,?)",
-          sid,
-          now + 900,
-        ),
-      );
-      await db.batch(tx);
-      return json({ ok: true });
     }
     let token = uuid() + uuid();
     tx.push(
@@ -1138,23 +1071,6 @@ async function handle(req, env) {
     };
   }
   if (!post) {
-    if (path === "admin") {
-      await sql(
-        "insert into audit_logs(actor,action,at) values(?,'review_queue',?)",
-        u,
-        now,
-      ).run();
-      return json({
-        reports: await all(
-          "select id,reason,snapshot,at from reports where done=0 and at>? order by at limit 50",
-          now - 30 * day,
-        ),
-        tickets: await all(
-          "select id,body,at from support where answered is null and at>? order by at limit 50",
-          now - 30 * day,
-        ),
-      });
-    }
     if (path === "context/path") {
       const { turns, pins, tier, lost } = await branch(
         id.parse(url.searchParams.get("r")),
@@ -1173,6 +1089,15 @@ async function handle(req, env) {
       });
     }
     if (path !== "sync/events") fail("NOT_FOUND", 404);
+    // Previously paused clients resume on the question screen, never in the responder pool.
+    if (me.mode === "idle" && req.headers.get("X-NE3XS-UI") === "simple") {
+      await sql(
+        "update users set mode='ask',seen=0 where id=? and mode='idle'",
+        u,
+      ).run();
+      me.mode = "ask";
+      me.seen = 0;
+    }
     const market = await sample(db, now, pressure);
     const waitFor = url.searchParams.get("wait");
     const waiting =
@@ -1411,7 +1336,7 @@ async function handle(req, env) {
       history,
       keys: keyRows.map((k) => k.id),
       mode: me.mode,
-      role: bound ? "owner" : "user",
+
       lang: me.lang,
       tags: me.tags,
       cap: me.cap,
@@ -1453,17 +1378,37 @@ async function handle(req, env) {
     fail("EMP_MUTATIONS_PAUSED", 503);
   const event = (v, p) =>
     sql("insert into user_events(u,p,at) values(?,?,?)", v, p, now);
-  if (path === "mode")
+  if (path === "mode") {
+    // Legacy clients may still send cap. The new UI starts with three slots,
+    // expanding only for responders who already handle multiple questions.
+    const capacity =
+      b.cap ??
+      (b.mode === "answer"
+        ? Math.min(
+            5,
+            3 +
+              Math.floor(
+                (
+                  await one(
+                    "select count(distinct p) n from responses where u=? and at>?",
+                    u,
+                    now - 900,
+                  )
+                ).n / 3,
+              ),
+          )
+        : 3);
     tx.push(
       sql(
         "update users set mode=?,lang=?,tags=?,cap=?,seen=0 where id=?",
         b.mode,
         b.lang.join(","),
         b.tags,
-        b.cap,
+        capacity,
         u,
       ),
     );
+  }
   if (path === "remove")
     tx.push(
       sql(
@@ -1475,58 +1420,6 @@ async function handle(req, env) {
       guard("changes()=1"),
       clear,
     );
-  if (path === "resolve")
-    tx.push(
-      sql(
-        "update support set reply=?,answered=? where id=? and answered is null and at>?",
-        b.reply,
-        now,
-        b.ticket,
-        now - 30 * day,
-      ),
-      guard("changes()=1"),
-      clear,
-      sql(
-        "insert into audit_logs(actor,action,ref,at) values(?,'resolve',?,?)",
-        u,
-        b.ticket,
-        now,
-      ),
-    );
-  if (path === "moderate") {
-    const target = await one(
-      "select v from reports where id=? and done=0 and at>?",
-      b.report,
-      now - 30 * day,
-    );
-    if (!target) fail("NOT_FOUND", 404);
-    if (b.suspend && target.v === u) fail("OWNER_LOCK", 403);
-    tx.push(
-      sql("update reports set done=1 where id=? and done=0", b.report),
-      guard("changes()=1"),
-      clear,
-    );
-    if (b.suspend)
-      tx.push(
-        sql(
-          "update users set active=0 where role='user' and id=(select v from reports where id=?)",
-          b.report,
-        ),
-        sql(
-          "update prompts set closed=1 where u in(select id from users where active=0)",
-        ),
-        refund("closed=1"),
-      );
-    tx.push(
-      sql(
-        "insert into audit_logs(actor,action,ref,at) values(?,?,?,?)",
-        u,
-        b.suspend ? "suspend" : "dismiss",
-        b.report,
-        now,
-      ),
-    );
-  }
   if (["tip", "release"].includes(path) || b.bounty) {
     if (!aged && !(await one("select 1 where " + earnedSQL, u)))
       fail("TRANSFER_LOCKED", 403);

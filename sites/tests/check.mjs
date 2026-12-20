@@ -517,7 +517,7 @@ assert.equal(
   ).get().n,
   1,
 );
-assert.equal((await call(b, "admin")).status, 403);
+assert.equal((await call(b, "admin")).status, 404);
 assert.equal(
   (await sync(b)).prompts.some((x) => x.id === first.id),
   false,

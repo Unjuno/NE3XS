@@ -28,7 +28,6 @@ const paths = {
   plus: "M12 4V20M4 12H20",
   ask: "M4 4H20V17H10L4 21Z",
   answer: "M4 20L9 19L21 7L17 3L5 15ZM14 6L18 10",
-  idle: "M8 5V19M16 5V19",
   moon: "M20 15A9 9 0 1 1 9 3A9 9 0 0 0 20 15Z",
   up: "M12 20V4M5 11L12 4L19 11",
   x: "M6 6L18 18M18 6L6 18",
@@ -245,15 +244,6 @@ function notice(s) {
   timer = setTimeout(() => (o.hidden = true), 4200);
 }
 const errors = () => ({
-  VERIFY_OWNER: t(
-    "アカウントから再度本人確認してください",
-    "Verify again from Account",
-  ),
-  INVALID_RECEIPT: t(
-    "受付番号が異なるか期限切れです",
-    "Invalid or expired receipt",
-  ),
-  OWNER_LOCK: t("管理者の解除が必要です", "Unbind the owner first"),
   FOLLOW_UNAVAILABLE: t(
     "元の会話を確認できず、送信できませんでした。",
     "Could not verify the original conversation. Nothing was sent.",
@@ -346,7 +336,6 @@ function liveRead(path, body, token) {
     (!data && !postLogin) ||
     document.hidden ||
     data?.pressure >= 3 ||
-    (mode === "idle" && !streamSocket) ||
     Date.now() < retryLive ||
     !window.WebSocket
   )
@@ -482,6 +471,7 @@ async function api(path, payload, requestKey) {
     stopLive();
     revision = "";
   }
+  if (path.startsWith("sync/")) headers["X-NE3XS-UI"] = "simple";
   if (path.startsWith("sync/")) headers["X-NE3XS-Revision"] = revision || "-";
   let res =
       (payload &&
@@ -556,15 +546,6 @@ function sheet(title, body, submit, fn) {
   $("#fields").scrollTop = 0;
 }
 $("#x").onclick = () => dialog.close();
-dialog.addEventListener("close", () => {
-  if (
-    !dialog.open &&
-    $("#fields .case, #fields [name=letter], #fields [name=code]")
-  ) {
-    $("#fields").replaceChildren();
-    cb = null;
-  }
-});
 $("#sheet").onsubmit = async (ev) => {
   ev.preventDefault();
   if (!cb) return;
@@ -591,7 +572,7 @@ async function auth(kind) {
     kind,
     age: kind === "signup" && !!$("#age")?.checked,
   });
-  let credential = ["login", "review", "erase"].includes(kind)
+  let credential = ["login", "erase"].includes(kind)
     ? await navigator.credentials.get({
         publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(a.options),
       })
@@ -601,12 +582,9 @@ async function auth(kind) {
   const accountScope = scope;
   const finished = await api("finish", {
     credential: credential.toJSON(),
+    ...(kind === "signup" ? { lang: cfg.lang } : {}),
     challenge: a.challenge,
   });
-  if (kind === "review") {
-    postLogin = false;
-    return;
-  }
   if (kind === "erase" && finished.deleted) {
     syncGeneration++;
     data = null;
@@ -635,11 +613,40 @@ async function auth(kind) {
     return;
   }
   await sync(true);
-  if (location.hash === "#owner" && kind !== "add") setTimeout(deepLink, 100);
   if (kind !== "add" && draft.value.trim() && mode === "ask")
     dialog.addEventListener("close", () => draft.focus(), { once: true });
 }
-function signin() {
+// Remember the exact action, never infer consent to post from a non-empty draft.
+let intent = null;
+dialog.addEventListener("close", () => {
+  if (!dialog.open) intent = null;
+});
+async function completeAuth(kind) {
+  const pending = intent;
+  await auth(kind);
+  if (!pending || intent !== pending || !dialog.open || !data) return;
+  intent = null;
+  if (mode !== pending.mode) {
+    await api("mode", {
+      mode: pending.mode,
+      lang: data.lang.split(","),
+      tags: data.tags,
+    });
+    await sync(true);
+  }
+  if (!dialog.open || !data || mode !== pending.mode) return;
+  dialog.close();
+  if (
+    pending.mode === "ask" &&
+    pending.body === draft.value &&
+    pending.body.trim()
+  ) {
+    $("#composer").requestSubmit();
+  }
+  return false;
+}
+function signin(next = null) {
+  intent = next;
   sheet(
     t("NE3XSに参加", "Join NE3XS"),
     "<p>" +
@@ -648,7 +655,12 @@ function signin() {
         "Free for adults. Ask people or earn EMP by answering.",
       ) +
       "</p>" +
-      btn("login", t("パスキーでログイン", "Sign in with a passkey")) +
+      btn(
+        "login",
+        next?.mode === "ask"
+          ? t("ログインして送信", "Sign in and send")
+          : t("パスキーでログイン", "Sign in with a passkey"),
+      ) +
       '<hr><label><input required id="age" type="checkbox"> ' +
       t(
         "18歳以上で、利用規約に同意し、プライバシーポリシーを確認しました",
@@ -656,8 +668,12 @@ function signin() {
       ) +
       "</label>" +
       terms(),
-    t("パスキーを作成", "Create a passkey"),
-    () => auth("signup"),
+    next?.mode === "ask"
+      ? estimate(cfg)
+        ? t("登録して確認", "Sign up and review")
+        : t("登録して送信", "Sign up and send")
+      : t("パスキーを作成", "Create a passkey"),
+    () => completeAuth("signup"),
   );
 }
 function terms() {
@@ -665,7 +681,6 @@ function terms() {
     '<div class="policies">' +
     btn("terms", t("利用規約", "Terms")) +
     btn("privacy", t("プライバシー", "Privacy")) +
-    btn("contact", t("お問い合わせ", "Contact")) +
     "</div>"
   );
 }
@@ -686,8 +701,8 @@ const policyText = {
     [
       "禁止事項と対処",
       "Rules and actions",
-      "個人情報の投稿、嫌がらせ、脅迫、なりすまし、同意のない性的画像、児童の性的搾取、違法行為、権利侵害、スパム、不正なEMP獲得は禁止します。不快な相手はブロックできます。通報内容に基づき利用停止等を行う場合があります。異議は問い合わせ窓口へ。",
-      "No personal data in posts, harassment, threats, impersonation, nonconsensual intimate media, child sexual exploitation, illegal content, infringement, spam or EMP abuse. You can block others. Reports may lead to suspension. Contact us to appeal.",
+      "個人情報の投稿、嫌がらせ、脅迫、なりすまし、同意のない性的画像、児童の性的搾取、違法行為、権利侵害、スパム、不正なEMP獲得は禁止します。不快な相手はブロックできます。通報は記録のみです。相手からの配信を止めるにはブロックしてください。",
+      "No personal data in posts, harassment, threats, impersonation, nonconsensual intimate media, child sexual exploitation, illegal content, infringement, spam or EMP abuse. You can block others. Reports are recorded only. Block a person to prevent further matches.",
     ],
     [
       "EMPと退会",
@@ -706,8 +721,8 @@ const policyText = {
     [
       "運営と利用目的",
       "Operator and purposes",
-      "NE3XS運営は認証、配信、EMP計算、不正防止、問い合わせ対応、利用状況の集計に情報を使用します。広告販売やAIによる会話監視は行いません。",
-      "NE3XS uses data for authentication, routing, EMP, abuse prevention, support and usage statistics. No ad sales or AI monitoring of chats.",
+      "NE3XS運営は認証、配信、EMP計算、不正防止、利用状況の集計に情報を使用します。広告販売やAIによる会話監視は行いません。",
+      "NE3XS uses data for authentication, routing, EMP, abuse prevention and usage statistics. No ad sales or AI monitoring of chats.",
     ],
     [
       "認証・通信",
@@ -722,10 +737,10 @@ const policyText = {
       "Recipients see posts and shared context. Cleanup starts 24 hours after expiry of the last referencing question. Routing uses language, tags, length, ratings and skips. Daily activity and estimated answering time are aggregated without text, then summarized monthly.",
     ],
     [
-      "通報とお問い合わせ",
-      "Reports and support",
-      "通報すると理由と対象投稿が送られます。通報と問い合わせの本文・返信は運営者のみが管理画面で確認し、受付から30日後に順次削除します。問い合わせの回答は受付番号の所持者も確認できます。緊急対応窓口ではありません。",
-      "Reports include the selected post and reason. The owner reviews reports and support messages. Cleanup begins 30 days after submission. Anyone holding the receipt can read the support reply. This is not an emergency service.",
+      "通報とブロック",
+      "Reports and blocking",
+      "通報時は理由と対象投稿を記録し、30日後に順次削除します。個別の確認・返信は行いません。通報だけで相手の利用は停止しません。旧問い合わせ記録も受付から30日後に順次削除します。",
+      "Reports record the reason and post for cleanup after 30 days. No individual review, reply or automatic suspension. Legacy support records follow the same retention period.",
     ],
     [
       "メディア",
@@ -736,8 +751,8 @@ const policyText = {
     [
       "削除・開示等",
       "Deletion and access",
-      "アカウントから退会すると登録鍵・セッション・自分の投稿本文を削除し利用を停止します。照合用の無効ID、取引・監査記録は整合性維持のため運用中保持します。通報等は上記の期間保持します。相手の控え、引用、別端末の履歴や保存済みファイル、端末のパスキーは消えません。開示・訂正・削除・利用停止の請求、苦情、運営者情報の照会は下の窓口へ。必要に応じ本人確認を行います。",
-      "Closure removes registered keys, sessions and your post text. Disabled identifiers, transaction and audit records remain during operation for integrity. Report retention still applies. Quotes, others’ copies, other devices, downloads and device passkeys remain. Contact us for access, correction, deletion, restrictions, complaints or operator details. Verification may be required.",
+      "アカウントから退会すると登録鍵・セッション・自分の投稿本文を削除し利用を停止します。照合用の無効ID、取引・監査記録は整合性維持のため運用中保持します。通報等は上記の期間保持します。相手の控え、引用、別端末の履歴や保存済みファイル、端末のパスキーは消えません。",
+      "Closure removes registered keys, sessions and your post text. Disabled identifiers, transaction and audit records remain during operation for integrity. Report retention still applies. Quotes, others’ copies, other devices, downloads and device passkeys remain.",
     ],
   ],
 };
@@ -756,117 +771,10 @@ function policy(name) {
   );
   dialog.scrollTop = 0;
 }
-function letter(label) {
-  return (
-    "<label>" +
-    label +
-    '<textarea name="letter" rows="5" maxlength="1500" required></textarea></label>'
-  );
-}
-function contact() {
-  const code = crypto.randomUUID();
-  sheet(
-    t("お問い合わせ", "Contact NE3XS"),
-    btn("receipt", t("受付番号で返信を確認", "Check a reply")) +
-      "<p>" +
-      t(
-        "ログイン不要。連絡先、パスキー、個人情報は書かないでください。返信は受付番号で30日間確認できます。",
-        "No sign-in needed. Leave out contact details, passkeys and personal data. Use your receipt to check for a reply for 30 days.",
-      ) +
-      "</p>" +
-      letter(t("お問い合わせ内容", "Your message")),
-    t("送信", "Send"),
-    async (v) => {
-      await api("contact", { body: v.letter, receipt: code });
-      sheet(
-        t("受け付けました", "Sent"),
-        "<p>" +
-          t(
-            "この受付番号を保存してください。番号を知る人は返信を読めます。再発行はできません。",
-            "Save this private receipt. Anyone with it can read the reply. It cannot be reissued.",
-          ) +
-          "</p>" +
-          input(t("受付番号", "Receipt"), "code", code, "text", "readonly") +
-          btn("copyCode", t("コピー", "Copy")),
-      );
-      return false;
-    },
-  );
-}
-async function review() {
-  const v = await api("admin");
-  const rows = (arr, fn) =>
-    arr
-      .map(
-        (r) =>
-          '<article class="case"><small>' +
-          e(new Date(r.at * 1000).toLocaleDateString()) +
-          "</small>" +
-          fn(r) +
-          "</article>",
-      )
-      .join("") || "<p>" + t("未処理なし", "All caught up") + "</p>";
-  sheet(
-    t("運営", "Review"),
-    "<h3>" +
-      t("通報", "Reports") +
-      "</h3>" +
-      rows(
-        v.reports,
-        (r) =>
-          "<p>" +
-          e(r.reason) +
-          "</p><blockquote>" +
-          e(r.snapshot) +
-          "</blockquote>" +
-          btn("dismiss", t("対応不要", "Dismiss"), r.id) +
-          btn("suspend", t("利用停止", "Suspend"), r.id),
-      ) +
-      "<h3>" +
-      t("お問い合わせ", "Inbox") +
-      "</h3>" +
-      rows(
-        v.tickets,
-        (r) =>
-          "<p>" + e(r.body) + "</p>" + btn("resolve", t("返信", "Reply"), r.id),
-      ),
-  );
-  dialog.scrollTop = 0;
-}
-async function ownerPage() {
-  if (!data) return signin();
-  if (data.role === "owner")
-    return sheet(
-      t("運営", "Review"),
-      btn(
-        "admin",
-        t("パスキーで通報・問い合わせを開く", "Verify to open inbox"),
-      ),
-    );
-  const v = await api("owner-reference");
-  sheet(
-    t("アカウント照合", "Account reference"),
-    "<p>" +
-      t(
-        "この番号はアカウントの識別専用です。番号だけでログインや権限の取得はできません。",
-        "This identifies this account only. It cannot sign in or grant access.",
-      ) +
-      "</p>" +
-      input(
-        t("照合番号", "Reference"),
-        "code",
-        v.reference,
-        "text",
-        "readonly",
-      ) +
-      btn("copyCode", t("コピー", "Copy")),
-  );
-}
 function deepLink() {
   const a = location.hash.slice(1);
-  if (a === "owner") ownerPage().catch((err) => notice(err.message));
+
   if (a === "privacy" || a === "terms") policy(a);
-  if (a === "contact") contact();
 }
 window.addEventListener("hashchange", deepLink);
 let dbp = new Promise((resolve, reject) => {
@@ -1054,7 +962,7 @@ async function sync(force = false) {
       pausedReply = null;
     if (pausedReply && v.replies.some((r) => r.mine && r.p === pausedReply.id))
       pausedReply = null;
-    mode = sideRoot ? "answer" : v.mode;
+    mode = sideRoot ? "answer" : v.mode === "idle" ? "ask" : v.mode;
     if (!streamSocket) liveRead(null);
     if (!changed && !force) return;
     if (active && !promptBy(active)) reset();
@@ -1112,7 +1020,6 @@ const promptBy = (id) =>
 const modes = () => ({
   ask: t("質問する", "Ask"),
   answer: t("回答する", "Answer"),
-  idle: t("受付停止", "Pause"),
 });
 function estimate(v) {
   return (
@@ -1166,7 +1073,8 @@ function price() {
     (mode === "answer"
       ? t("報酬希望", "Request") + (ask ? " " + ask : "")
       : t("懸賞", "Bounty") + (cfg.bounty ? " " + cfg.bounty : ""));
-  $("#options").innerHTML = icon("route") + routeName(cfg.kind);
+  $("#amount").hidden = !data;
+  $("#options").innerHTML = icon("settings") + t("詳細", "Options");
   $("#options").hidden = mode === "answer";
   return amount;
 }
@@ -1330,7 +1238,7 @@ function render() {
   document.documentElement.lang = en ? "en" : "ja";
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
   $("nav").innerHTML = Object.entries(modes())
-    .filter(([k]) => k !== "idle" || mode === "idle" || mode === "answer")
+
     .map(([k, l]) => btn("mode", icon(k) + l, k))
     .join("");
   $("nav [data-id=" + mode + "]").className = "active";
@@ -1377,14 +1285,16 @@ function render() {
   $("main").classList.toggle("thread", thread);
   $("#hero").hidden = thread;
   $("h1").textContent = t("誰かに、聞いてみよう。", "What’s on your mind?");
-  $("#how").textContent = t("NE3XSの使い方を見る →", "How NE3XS works →");
+  $("#how").textContent = t(
+    "匿名の誰かが、あなたの質問に答えます。",
+    "Real people answer here.",
+  );
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
     : selected.length
       ? t("引用してみんなに聞く…", "Ask everyone with this quote…")
       : t("聞いてみたいことを書く…", "Ask the network…");
   $("#composer").hidden =
-    mode === "idle" ||
     (!a && p && !selected.length) ||
     (a && (!p || p.closed || p.expires < serverSeconds()));
   $("#note").textContent = t(
@@ -1392,20 +1302,12 @@ function render() {
     "People write the replies. Keep personal information private.",
   );
   let out = "";
-  if (mode === "idle")
-    out =
-      "<h1>" +
-      t("受付を停止中", "Paused") +
-      "</h1><p>" +
-      t("新しい依頼は届きません。", "New requests are paused.") +
-      "</p>" +
-      btn("mode", t("回答を再開", "Resume"), "answer");
   if (a && !p)
     out =
       '<div class="row"><h2>' +
       t("あなたなら、どう答える？", "What would you say?") +
       "</h2>" +
-      btn("prefs", icon("settings") + t("受付設定", "Availability")) +
+      btn("prefs", icon("settings") + t("詳細設定", "Preferences")) +
       "</div>" +
       (queue.length
         ? invitation(queue[0])
@@ -1863,9 +1765,7 @@ $("#account").onclick = () =>
             .join("") +
           btn("add", t("パスキー追加", "Add passkey")) +
           btn("logout", t("ログアウト", "Sign out")) +
-          (data.role === "owner"
-            ? btn("admin", t("通報・問い合わせ", "Owner inbox"))
-            : btn("erase", t("アカウント削除", "Delete account"))) +
+          btn("erase", t("アカウント削除", "Delete account")) +
           terms(),
       )
     : signin();
@@ -1947,103 +1847,23 @@ function revealText(node, delay = 0) {
   requestAnimationFrame(frame);
 }
 function guide() {
-  const steps = en
-    ? [
-        [
-          "Ask in your own words",
-          "Create a passkey if you’re 18 or older. EMP costs vary with demand. Leave out personal details.",
-        ],
-        [
-          "Hear from different people",
-          "Your question and any context you select go to people matching your language and topic. Replies can take time. One person can reply more than once.",
-        ],
-        [
-          "Pick up the conversation",
-          "Follow-ups prioritize the previous respondent and share the selected conversation path with others, 16 exchanges or 32 KiB by default, up to 64 or 128 KiB with upgrades.",
-        ],
-        [
-          "Take a turn answering",
-          "Answer a question while waiting, or switch to Answer. Swipe left to skip. Matches use topics, language, length, ratings and skips. Eligible replies rated 4 or 5 stars can earn EMP. No cash value.",
-        ],
-      ]
-    : [
-        [
-          "まずは、ひとこと質問",
-          "18歳以上の方はパスキーで登録できます。必要なEMPは需給に応じて変動します。個人情報は書かずに送ってください。",
-        ],
-        [
-          "いろんな人の視点が届く",
-          "言語や話題に合わせて、質問と選んだ文脈を匿名で配信します。返信のタイミングは相手次第。同じ人から続けて届くこともあります。",
-        ],
-        [
-          "気になる答えから、次の質問へ",
-          "「続きを聞く」では、選んだ回答をたどって通常16往復・32 KiB、拡張時は最大64往復・128 KiBの会話をほかの人にも届けます。前の回答者を優先します。",
-        ],
-        [
-          "今度はあなたが回答者に",
-          "回答待ちにも1件ずつ届きます。左にスワイプして次へ。分野・言語・文の長さや評価・スキップに応じて配信します。★4以上などの条件でEMPを獲得できます。換金はできません。",
-        ],
-      ];
-  const examples = en
-    ? [
-        "What would you do with one free hour?",
-        "I’d get off the train one stop early and walk home through a new neighborhood.",
-        "I’d call my grandma. She always has a story I haven’t heard.",
-      ]
-    : [
-        "急に1時間空いたら、何する？",
-        "一駅手前で降りて、知らない道を歩いて帰るかな。",
-        "祖母に電話する。毎回、初めて聞く昔話が出てくるんだよね。",
-      ];
   sheet(
-    t("NE3XSの使い方", "How NE3XS works"),
+    t("NE3XSの使い方", "How it works"),
     "<p>" +
       t(
-        "生成AIのように質問すると、匿名の人が答えます。現在は Human モードで、AIによる回答はありません。",
-        "Ask as you would in an AI chat. Anonymous people respond. Only Human mode is available right now.",
+        "質問は匿名で届き、人が自分の言葉で答えます。回答を待ちながら、あなたも誰かの質問に答えられます。",
+        "Questions are routed anonymously. Real people reply. You can answer someone else while you wait.",
       ) +
-      '</p><div class="demo"><div class="demoTop"><b>' +
-      t("会話の例", "Example conversation") +
-      '</b><button type="button" id="again">' +
-      t("もう一度", "Replay") +
-      '</button></div><div class="exampleAsk">' +
-      examples[0] +
-      "</div>" +
-      ["Human #A730", "Human #42BE"]
-        .map(
-          (name, i) =>
-            '<div class="sample"><b>' +
-            name +
-            "</b><div>" +
-            examples[i + 1] +
-            "</div></div>",
-        )
-        .join("") +
-      '</div><ol class="steps">' +
-      steps
-        .map(
-          ([title, text]) =>
-            "<li><strong>" + title + "</strong><p>" + text + "</p></li>",
-        )
-        .join("") +
-      "</ol><small>" +
+      "</p><p>" +
       t(
-        "文字は回答が届いてから順に表示します。相手の入力中の内容は見えません。",
-        "The reveal starts after delivery. You never see anyone’s unfinished draft.",
+        "高評価の回答でEMPを獲得できます。費用がかかる質問は送信前に確認できます。",
+        "Helpful replies can earn EMP. You can review any costs before sending.",
       ) +
-      "</small>" +
+      "</p>" +
       terms(),
-    t("わかった", "Got it"),
+    t("閉じる", "Close"),
     () => {},
   );
-  dialog.scrollTop = 0;
-  const replay = () =>
-    all(".sample div").forEach((node, i) => {
-      node.textContent = examples[i + 1];
-      revealText(node, i * 1100);
-    });
-  $("#again").onclick = replay;
-  replay();
 }
 $("#model").onclick = guide;
 $("#how").onclick = guide;
@@ -2112,30 +1932,12 @@ const langs = [
   ["de", "Deutsch"],
   ["pt", "Português"],
 ];
-function routeName(kind) {
-  return {
-    adaptive: t("自動配信", "Adaptive"),
-    unicast: t("1人に配信", "One person"),
-    multicast: t("人数を指定", "Choose group size"),
-    broadcast: t("一斉配信", "Broadcast"),
-  }[kind];
-}
 const languageName = (code) => langs.find(([k]) => code === k)?.[1] || code;
 $("#options").onclick = () => {
   const custom = !langs.some(([k]) => k === cfg.lang);
   sheet(
-    t("配信設定", "Delivery"),
+    t("質問の詳細", "Question options"),
     '<div class="preferences">' +
-      select(
-        t("届け方", "Delivery mode"),
-        "kind",
-        ["adaptive", "unicast", "multicast", "broadcast"].map((k) => [
-          k,
-          routeName(k),
-        ]),
-        cfg.kind,
-      ) +
-      '<small id="routeHint"></small><div id="sizeChoice"></div>' +
       select(
         t("回答してほしい言語", "Reply language"),
         "lang",
@@ -2197,8 +1999,8 @@ $("#options").onclick = () => {
   );
   const read = (v) => ({
     ...cfg,
-    kind: v.kind,
-    n: Number(v.n || 3),
+    kind: "adaptive",
+    n: 3,
     lang:
       v.lang === "auto"
         ? en
@@ -2212,51 +2014,13 @@ $("#options").onclick = () => {
     days: +v.days,
   });
   $("#apply").before($(".estimate"));
-  const sizes = {
-    multicast: cfg.kind === "multicast" ? cfg.n : 3,
-    broadcast: cfg.kind === "broadcast" ? cfg.n : 15,
-  };
   function update() {
-    const kind = $("[name=kind]").value,
-      code = $("[name=code]");
+    const code = $("[name=code]");
     code.disabled = code.parentElement.hidden =
       $("[name=lang]").value !== "other";
-    const box = $("#sizeChoice");
-    if (box.dataset.kind !== kind) {
-      box.dataset.kind = kind;
-      box.innerHTML = sizes[kind]
-        ? select(
-            t("配信人数", "Recipients"),
-            "n",
-            (kind === "broadcast"
-              ? [15, 30]
-              : [2, 3, 4, 5, 6, 7, 8, 9, 10]
-            ).map((n) => [n, n + t("人", " people")]),
-            sizes[kind],
-          )
-        : "";
-    }
-    if (sizes[kind]) sizes[kind] = +$("[name=n]").value;
-    $("#routeHint").textContent = {
-      adaptive: t(
-        "まず1人に届け、空きに応じて3人まで広げます。未回答なら15秒後に最大6人、45秒後に最大10人へ。",
-        "Start with one, then up to 3 as space allows. Without a reply, up to 6 after 15s and 10 after 45s.",
-      ),
-      unicast: t(
-        "一度に1人に届けます。スキップされると別の人を探します。",
-        "One at a time. A skip triggers a new match.",
-      ),
-      multicast: t(
-        "3人まで無料。4人目から1人につき1 EMP。",
-        "First 3 free, then 1 EMP per extra person.",
-      ),
-      broadcast: t(
-        "15人で10 EMP、30人で20 EMP。",
-        "15 people for 10 EMP, 30 for 20 EMP.",
-      ),
-    }[kind];
     const v = read(Object.fromEntries(new FormData($("#sheet")))),
       cost = estimate(v);
+    $(".estimate").hidden = !cost;
     $(".estimate").textContent =
       t("送信時の合計  ", "Total on send  ") +
       cost +
@@ -2336,38 +2100,8 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
-  if (a === "join") return signin();
+  if (a === "join") return signin(intent);
   if (a === "terms" || a === "privacy") return policy(a);
-  if (a === "contact") return contact();
-  if (a === "copyCode") {
-    const field = $("[name=code]");
-    field.select();
-    await navigator.clipboard.writeText(field.value);
-    notice(t("コピーしました", "Copied"));
-    return;
-  }
-  if (a === "receipt")
-    return sheet(
-      t("返信を確認", "Check reply"),
-      input(
-        t("受付番号", "Receipt"),
-        "receipt",
-        "",
-        "text",
-        'required maxlength="36"',
-      ),
-      t("確認", "Check"),
-      async (v) => {
-        const row = await api("receipt", { receipt: v.receipt.trim() });
-        sheet(
-          t("お問い合わせ", "Contact NE3XS"),
-          '<p class="case">' +
-            e(row.reply || t("まだ返信はありません。", "No reply yet.")) +
-            "</p>",
-        );
-        return false;
-      },
-    );
   if (a === "erase")
     return sheet(
       t("アカウント削除", "Delete account"),
@@ -2431,8 +2165,7 @@ async function action(a, id, q) {
     return;
   }
   if (a === "login") {
-    await auth("login");
-    dialog.close();
+    if ((await completeAuth("login")) !== false) dialog.close();
     return;
   }
   if (
@@ -2446,13 +2179,13 @@ async function action(a, id, q) {
     render();
     return;
   }
-  if (!data) return signin();
+  if (!data)
+    return signin(a === "mode" && id === "answer" ? { mode: "answer" } : null);
   if (a === "mode") {
     await api("mode", {
       mode: id,
       lang: data.lang.split(","),
       tags: data.tags,
-      cap: data.cap,
     });
     sideRoot = "";
     reset();
@@ -2481,16 +2214,8 @@ async function action(a, id, q) {
     const current = data.lang.split(","),
       other = current.filter((k) => !langs.some(([c]) => c === k));
     sheet(
-      t("受付設定", "Availability"),
+      t("詳細設定", "Preferences"),
       '<div class="preferences">' +
-        input(
-          t("同時に受け取る質問", "Concurrent questions") +
-            ' <b id="capacity"></b>',
-          "cap",
-          data.cap,
-          "range",
-          "min=1 max=10",
-        ) +
         "<fieldset><legend>" +
         t("回答できる言語", "Languages you can answer in") +
         "</legend>" +
@@ -2538,7 +2263,7 @@ async function action(a, id, q) {
       async (v) => {
         await api("mode", {
           mode: "answer",
-          cap: +v.cap,
+
           tags: v.tags.trim(),
           lang: languages(),
         });
@@ -2558,7 +2283,7 @@ async function action(a, id, q) {
     }
     function validate() {
       const l = languages();
-      $("#capacity").textContent = $("[name=cap]").value + t("件", " / 10");
+
       $("#langError").textContent =
         !l.length || l.length > 10
           ? t("言語を1〜10個選んでください。", "Select 1–10 languages.")
@@ -2609,38 +2334,6 @@ async function action(a, id, q) {
     if (!confirm(t("パスキーを削除しますか？", "Remove passkey?"))) return;
     await api(a, { key: data.keys[id] });
     dialog.close();
-  }
-  if (a === "admin") {
-    await auth("review");
-    return review();
-  }
-  if (a === "resolve")
-    return sheet(
-      t("返信", "Reply"),
-      letter(
-        t(
-          "回答は受付番号の所持者に表示されます",
-          "Visible to the receipt holder",
-        ),
-      ),
-      t("送信して完了", "Send and close"),
-      async (v) => {
-        await api("resolve", { ticket: id, reply: v.letter });
-        await review();
-        return false;
-      },
-    );
-  if (["dismiss", "suspend"].includes(a)) {
-    if (
-      !confirm(
-        a === "suspend"
-          ? t("この投稿者の利用を停止しますか？", "Suspend this author?")
-          : t("対応不要として完了しますか？", "Dismiss this report?"),
-      )
-    )
-      return;
-    await api("moderate", { report: id, suspend: a === "suspend" });
-    return review();
   }
   if (a === "tip" || a === "release") return amount(a, id);
   if (a === "more") {
@@ -2960,8 +2653,8 @@ async function action(a, id, q) {
       a === "report"
         ? input(
             t(
-              "対象の投稿も送信します。通報理由",
-              "Reason (includes reported post)",
+              "対象投稿と理由を記録します。個別対応はありません。配信を止めるにはブロックしてください。",
+              "Post and reason are logged only. No individual review. Block to prevent more matches.",
             ),
             "reason",
             "",
@@ -3102,7 +2795,7 @@ draft.onkeydown = (ev) => {
 };
 $("#composer").onsubmit = async (ev) => {
   ev.preventDefault();
-  if (!data) return signin();
+  if (!data) return signin({ mode: "ask", body: draft.value });
   if (busy || $("#send").disabled) return;
   let body = draft.value.trim();
   if (!body) return;
@@ -3167,7 +2860,7 @@ $("#composer").onsubmit = async (ev) => {
           )) +
         "</p><p>" +
         t(
-          "回答してEMPを獲得するか、配信設定を見直してください。",
+          "回答してEMPを獲得するか、質問の詳細を見直してください。",
           "Earn EMP by answering or change delivery options.",
         ) +
         "</p>",
@@ -3178,11 +2871,11 @@ $("#composer").onsubmit = async (ev) => {
         });
       },
     );
-  if (mode === "ask" && (cost || selected.length || cfg.kind === "broadcast"))
+  if (mode === "ask" && (cost || selected.length))
     return sheet(
       t("配信前の確認", "Review"),
       "<p>" +
-        routeName(cfg.kind) +
+        t("自動配信", "Automatic") +
         " · " +
         e(languageName(cfg.lang)) +
         " · " +
@@ -3867,17 +3560,7 @@ async function loop() {
     setTimeout(loop, 250);
     return;
   }
-  if (
-    data &&
-    (document.hidden ||
-      (mode === "idle" &&
-        !active &&
-        !transfer &&
-        !data.prompts.some(
-          (p) => p.mine && !p.closed && p.expires > serverSeconds(),
-        )))
-  ) {
-    if (mode === "idle" && !document.hidden) stopLive();
+  if (data && document.hidden) {
     setTimeout(loop, 1000);
     return;
   }
@@ -3935,9 +3618,7 @@ async function loop() {
       ? Date.now() - quietSince >= 60000
         ? 120000
         : 30000
-      : mode === "idle" && !waiting
-        ? 30000
-        : Math.max(slow, interval);
+      : Math.max(slow, interval);
   const original = active,
     originalMode = mode,
     since = Date.now();

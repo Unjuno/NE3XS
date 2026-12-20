@@ -28,15 +28,10 @@ with sync_playwright() as p:
   assert page.locator('#composer textarea').is_visible() and page.locator('#how').is_visible()
   page.screenshot(path=f'/tmp/ux{width}.png')
   page.click('#how')
-  page.wait_for_selector('.demo .typingText')
-  page.click('#again')
-  page.wait_for_selector(".demo .typingText",state="detached")
-  assert page.locator('.sample').count()==2 and page.locator('.steps li').count()==4
-  page.screenshot(path=f'/tmp/guide{width}.png')
+  assert page.locator('.demo, .steps, [data-a=contact]').count()==0
+  assert page.locator('[data-a=terms]').count()==1
   page.click('#apply')
-  page.emulate_media(reduced_motion='reduce')
   page.click('#model')
-  assert page.locator('.demo .typingText').count()==0
   page.click('#x')
   page.emulate_media(reduced_motion='no-preference')
   page.click('#account')
@@ -87,11 +82,10 @@ with sync_playwright() as p:
  # Settings should not submit a question or silently apply a cancelled fee.
  a.click('#options')
  assert a.locator('[name=n]').count()==0
- a.select_option('[name=kind]','broadcast')
- a.select_option('[name=n]','30')
+ assert not a.locator('[name=kind],nav [data-id=idle]').count()
  a.select_option('[name=priority]','1')
  a.select_option('[name=days]','2')
- assert '24 EMP' in a.inner_text('#sheet > .estimate')
+ assert '4 EMP' in a.inner_text('#sheet > .estimate')
  a.click('#x')
  assert a.inner_text('#price')==''
  a.click('#settings')
@@ -120,13 +114,12 @@ with sync_playwright() as p:
  assert b.is_disabled('#apply')
  b.check('[name=accept][value=ja]')
  b.check('[name=accept][value=en]')
- b.press('[name=cap]','End')
- assert b.inner_text('#capacity')=='10件'
+ assert not b.locator('[name=cap]').count()
  b.click('#apply')
  b.wait_for_selector('dialog',state='hidden')
  b.reload()
  b.click('[data-a=prefs]')
- assert b.is_checked('[value=en]') and b.input_value('[name=cap]')=='10'
+ assert b.is_checked('[value=en]') and not b.locator('[name=cap]').count()
  b.click('#x')
  print('PASS route preview, cancel, locale, shortcut and mobile availability persistence')
  a.click('#options')
@@ -150,7 +143,7 @@ with sync_playwright() as p:
  a.wait_for_selector('article .showAll',timeout=18000)
  a.click('article .showAll')
  assert a.locator('.replyText').inner_text()=='Read a chapter before committing to the whole book.'
- print('PASS guide, replay, reduced motion and skip new reply')
+ print('PASS short guide, reduced motion and skip new reply')
  assert a.locator('article .star').count()==0
  a.screenshot(path='/tmp/convdesktop.png')
  a.set_viewport_size({'width':390,'height':844})
