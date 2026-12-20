@@ -29,7 +29,26 @@ with sync_playwright() as p:
   page.click('#apply')
   page.wait_for_selector('dialog',state='hidden')
   page.click('#account')
+  # Hold a successful poll across logout to reproduce a slow response.
+  page.evaluate('''async()=>{
+    const original=window.fetch;
+    let signal;
+    const ready=new Promise(resolve=>signal=resolve);
+    window.fetch=async (url,opts)=>{
+      const response=await original(url,opts);
+      if(String(url).startsWith('/api/sync/events')){
+        window.fetch=original;
+        await new Promise(resolve=>{window.releasePoll=resolve;signal()});
+      }
+      return response;
+    };
+    document.dispatchEvent(new Event("visibilitychange"));
+    await ready;
+  }''')
   page.click('[data-a=logout]')
+  page.wait_for_selector('dialog',state='hidden')
+  page.evaluate('window.releasePoll()')
+  page.wait_for_timeout(120)
   page.click('#account')
   page.click('[data-a=login]')
   page.wait_for_selector('dialog',state='hidden')

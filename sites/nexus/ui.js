@@ -253,27 +253,41 @@ let dbp = new Promise((resolve, reject) => {
   r.onsuccess = () => resolve(r.result);
   r.onerror = () => reject(r.error);
 });
-async function cache(save) {
+async function cache(save, generation = syncGeneration) {
   if (!scope) return;
+  const accountScope = scope,
+    saved = archive;
   let db = await dbp,
     store = db
       .transaction("archive", save ? "readwrite" : "readonly")
       .objectStore("archive");
-  if (save) store.put(archive, scope);
-  else
-    archive = await new Promise((resolve) => {
-      let r = store.get(scope);
+  if (save) store.put(saved, accountScope);
+  else {
+    const result = await new Promise((resolve, reject) => {
+      let r = store.get(accountScope);
+      r.onerror = () => reject(r.error);
       r.onsuccess = () => resolve(r.result || []);
     });
+    if (accountScope === scope && generation === syncGeneration)
+      archive = result;
+  }
 }
+let syncGeneration = 0,
+  syncing = false;
 async function sync(force = false) {
-  if (!force && (!data || document.hidden || busy)) return;
+  if (!force && (!data || document.hidden || busy || syncing)) return;
+  const generation = ++syncGeneration;
+  syncing = true;
   try {
     let v = await api("sync/events?cursor=" + cursor);
+    if (generation !== syncGeneration) return;
     offline = false;
     if (!data || scope !== v.local) {
+      archive = [];
+      cursor = 0;
       scope = v.local;
-      await cache(false).catch(() => {});
+      await cache(false, generation).catch(() => {});
+      if (generation !== syncGeneration) return;
     }
     cursor = v.events.at(-1)?.id || cursor;
     if (v.events.length && data && !force)
@@ -292,6 +306,7 @@ async function sync(force = false) {
     await cache(true).catch(() => {});
     render();
   } catch (err) {
+    if (generation !== syncGeneration) return;
     if (err.code === "LOGIN") {
       mode = "ask";
       scope = "";
@@ -307,6 +322,8 @@ async function sync(force = false) {
       );
       if (force) notice(err.message);
     }
+  } finally {
+    if (generation === syncGeneration) syncing = false;
   }
 }
 const promptBy = (id) =>
@@ -1005,6 +1022,8 @@ async function action(a, id, q) {
   }
   if (a === "logout") {
     await api(a, {});
+    syncGeneration++;
+    syncing = false;
     data = null;
     scope = "";
     cursor = 0;

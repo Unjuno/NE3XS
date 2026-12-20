@@ -15,14 +15,14 @@
 | Field | Evidence |
 | --- | --- |
 | Inspector / reviewer | Codex, automated checks only |
-| Target commit and environment | Unjuno/NE3XS main e8e656537ead68bf53d445f029416fa971df4d7a as baseline. Private Sites f93f4dd3ecb0660bfbef91c77d54bc02974a845e |
-| Specification verifier | Run python3 scripts/verify_spec.py from root. Counts the original PostgreSQL reference schema. Excludes only generated sites dependencies and build output from the added path filter. |
+| Target commit and environment | Unjuno/NE3XS main e8e656537ead68bf53d445f029416fa971df4d7a as baseline. Sites v7 fba54630a4c6446b0891361b0972ef511e96d895 |
+| Specification verifier | Run python3 scripts/verify_spec.py from root. Counts the original PostgreSQL reference schema. Excludes generated sites dependencies, Python bytecode cache and build output from the added path filter. |
 | ChatGPT Sites PoC | Partial. D1 binding and app tables confirmed after deployment. No live restart read across accounts, passkey login, 20-way spend or SSE certification. Polling selected. SDP/ICE and host-to-host 1 MiB SHA transfer not certified. Local RTC ICE gathering timed out. No cross-network STUN or TURN result. Domain health originally returned HTTP 302. |
-| INV-01 to INV-10 | UNCERTAIN on deployed environment. No production users or payments. Synthetic data only in local tests. |
-| SQL audits 1 to 6 | PostgreSQL 17 isolated schema smoke test: 0/0/0/0 violations, 4 enabled triggers, about 0.01 GiB. SQLite revised tests/audit.sql: 0/0/0/0, six triggers, under 7 GiB. D1 release snapshot #1–4 zero violations on an empty DB, #5 six triggers, #6 size pending. |
-| Two-user live Passkey 1 to 8 | UNCERTAIN. Local browser runs use virtual authenticators. They are not hosted E2E. |
+| INV-01 to INV-10 | UNCERTAIN on deployed environment. No payments. Synthetic test data has also been written to the beta DB. |
+| SQL audits 1 to 6 | PostgreSQL 17 isolated schema smoke test: 0/0/0/0 violations, 4 enabled triggers, about 0.01 GiB. SQLite revised tests/audit.sql: 0/0/0/0, six triggers, under 7 GiB. D1 activity snapshot #1–4 zero violations across eight movements, #5 six triggers, #6 size pending. |
+| Two-user live Passkey 1 to 8 | Partial hosted runs with virtual passkeys, see below. No physical-device pass. |
 | External legal / trademark | Telecommunications Business Act, Payment Services Act, APPI and NE3XS trademark each UNCERTAIN. |
-| Final verdict | FAIL for public launch. Owner-only test deployment. |
+| Final verdict | FAIL for GA. Link-accessible beta approved separately by the owner. |
 
 ## Test coverage and release gates
 
@@ -51,3 +51,34 @@ Ran python3 scripts/verify_spec.py (0 errors), npm test, npm run build, python3 
 Sites deployment appgdep_6b2767a1c020819183891ec1249a7f95 succeeded. Migration 0004 materialized a single aggregate snapshot of the first five read-only checks. Sites read_database_table_rows on release_checks returned checked_at 1797744552, violations 0/0/0/0, triggers balance, immutable_audit, immutable_d, immutable_rating, immutable_u and no_delete_audit. Both account_count and movement_count were zero. This establishes schema presence only. Repeat the audit after realistic transactions. This table does not refresh automatically.
 
 python3 tests/opfs.py passed in Chromium for 1 MiB split into 64 frames, a SHA-256 comparison after reload, rejection of a damaged frame without writing an extra file and removal of the test file. Retrying local RTC with a longer ICE window still failed to open a channel. Diagnostic run found no local candidates. No network transfer pass is claimed.
+
+## Link-accessible test release
+
+On December 20, 2026, the owner authorized link access for testing at https://ne3xs-poc.unjuno.chatgpt.site/. Sites reports public and active. Deployment appgdep_6b2768e07a188191a23f0c1d2d312ded keeps that audience. No sign-in bypass was issued. This is a public URL. Do not submit sensitive information. Passkeys are bound to this host. The custom domain requires fresh enrollment. The earlier owner-only records above refer to previous deployments.
+
+The first HTTP forwarding harness failed to establish a usable session. Testing via Chromium directly through the executor HTTPS proxy retained the session cookie. The executor proxy CA was untrusted by this Chromium, so this run ignored browser certificate errors. A separate curl request with normal TLS verification returned HTTP 200 and /api/health returned ok true with media false. No independent device or custom-domain TLS certification. Stale polls after sign-out were observed on the previous build. This deployment invalidates preceding sync requests and isolates asynchronous history writes by account.
+
+### Public origin checks
+
+The deployed version 6 source commit was verified against the Sites checkout using get_site_version and git rev-parse HEAD. The GitHub sites/ directory holds the portable application, not a copy of the full provider project.
+
+Chromium 1360 and 390 CSS pixel windows ran in separate browser processes using virtual CTAP2 passkeys at the public Sites origin. Both registered, signed out and signed back in, with successful cookie-authenticated sync. Two accounts received no starter balance following repeated registration attempts. A bounty was denied with HTTP 403. A free adaptive prompt delivered, the recipient saw the icon, had no local photograph and could not edit the icon (403). Two replies shared one alias. The first five-star rating earned 2,850,822 micro-EMP. Removing the icon and local photo propagated correctly. A premature check for a new assignment directly after reversing roles failed. Dispatch is poll-driven with a 15 second presence update. Repeat checks must allow for dispatch before testing receipt. The separate local browser regression now also holds a successful sync across logout and verifies that the user stays signed out.
+
+Account registration, test messages and ledger entries persist in the hosted DB under the normal retention rules. Never copy preview accounts or secrets to the new RP host.
+
+### Follow-up and sign-off evidence
+
+The follow-up used Chromium against the public origin, with real D1 requests and virtual passkeys. It polled up to 12 times at 3.5 second intervals for assignment. Both test sessions returned to idle and signed out. The four prompts of this follow-up were closed. Earlier interrupted attempts remain subject to retention. Tests/hosted.py (lowercase tests directory) contains the portable variant with an explicit test-host guard and normal certificate validation.
+
+| Live case | Result |
+| --- | --- |
+| 1 | Partial. Initial balances were 20 and 0 EMP in the follow-up. Starter grant limit applied on repeated signups. |
+| 2 | Partial. Locked bounty denied 403, adaptive free prompt delivered. Priority spend tested locally only. |
+| 3 | Two sequential replies accepted, same alias. |
+| 4 | Five-star rating credited 5,338,705 micro-EMP. Independent live recalculation of the demand factor pending. |
+| 5 | Roles reversed. 5 EMP reserved and released, receiver gained 5 EMP and escrow emptied. |
+| 6 | Branch parent survived IndexedDB reload. |
+| 7 | Block response contained only blockRef. No delivery of subsequent prompt in three checks eight seconds apart. |
+| 8 | Report accepted, aggregate audit confirmed one report linked to its matching audit action. No live third-party isolation certification. |
+
+Version 7 deployment appgdep_6b276a038ccc8191b17b8e91df8dd5b1 succeeded. Source hash confirmed by get_site_version. Sites DB read of activity_checks at 1797745162 found 7 accounts, 8 movements, 3 starter grants, 2 mining awards, 1 release of 5 EMP and 1 report with 1 matching audit log. The four violation counts were all zero. Trigger names matched the six from the first snapshot. D1 size remains unverified. No content or identifiers were collected by these aggregate snapshots. The audit snapshot has no automatic refresh. The link remains public by express owner request. External gates remain UNCERTAIN.

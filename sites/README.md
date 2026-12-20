@@ -20,3 +20,7 @@ The entry point is worker/index.ts. It imports static files as raw strings. Use 
 
 ## Operations
 Owner-only until live gates are cleared. After registering the owner, set ADMIN_BOOTSTRAP_RECOVERY_TOKEN in the hosting secret store. From a trusted same-origin authenticated client POST JSON containing token to /api/bootstrap with X-NE3XS-Client set to 1 and a fresh UUIDv4 Idempotency-Key. Remove the secret immediately, then refresh and check Account > Reports. The action is guarded by absence of another owner. Do not submit real tokens to chat. This is a shortened route for the bootstrap operation. Use /api/health to check the DB. The existing private Site has no bootstrap token configured. Never use a temporary origin as the final passkey RP ID.
+
+## Hosted smoke test
+
+tests/hosted.py uses two virtual passkeys and real HTTPS requests. It writes accounts, ledger records, messages, a block and a report. Use a disposable, isolated deployment with synthetic data. Set NE3XS_TEST_ORIGIN to the full HTTPS origin, NE3XS_CREATE_TEST_ACCOUNTS to its bare hostname, and CHROME to a Chromium executable. Run python3 tests/hosted.py. It checks browser registration and calls the same-origin API for most actions. The harness expects a clean routing queue and demand sufficient to earn 5 EMP from its first long reply. Pre-existing traffic and grant restrictions affect the results. This test does not certify physical hardware or the full eight acceptance cases.
