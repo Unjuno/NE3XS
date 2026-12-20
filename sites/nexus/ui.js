@@ -167,7 +167,7 @@ const select = (label, n, arr, v) =>
     .join("") +
   "</select></label>";
 function sheet(title, body, submit, fn) {
-  $("h2").textContent = title;
+  $("#sheet h2").textContent = title;
   $("#fields").innerHTML = body;
   $("#apply").disabled = false;
   $("#apply").hidden = !submit;
@@ -295,6 +295,18 @@ async function sync(force = false) {
     let changed =
       JSON.stringify({ ...v, events: [] }) !==
       JSON.stringify({ ...data, events: [] });
+    const arrived = new Set();
+    if (
+      data &&
+      data.local === v.local &&
+      v.mode === "ask" &&
+      active &&
+      !document.hidden
+    ) {
+      const known = new Set(data.replies.map((r) => r.id));
+      for (const r of v.replies)
+        if (!r.mine && r.p === active && !known.has(r.id)) arrived.add(r.id);
+    }
     data = v;
     mode = v.mode;
     if (!changed && !force) return;
@@ -304,7 +316,11 @@ async function sync(force = false) {
       archive = [item, ...archive.filter((x) => x.id !== p.id)].slice(0, 150);
     }
     await cache(true).catch(() => {});
+    if (generation !== syncGeneration) return;
     render();
+    if (arrived.size)
+      for (const node of all("#feed .replyText"))
+        if (arrived.has(node.dataset.reply)) revealText(node);
   } catch (err) {
     if (generation !== syncGeneration) return;
     if (err.code === "LOGIN") {
@@ -424,9 +440,10 @@ function render() {
   $("main").classList.toggle("thread", thread);
   $("#hero").hidden = thread;
   $("h1").textContent = t("みんなに、何を聞きますか？", "What’s on your mind?");
+  $("#how").textContent = t("NE3XSの使い方を見る →", "How NE3XS works →");
   $("#hero p").textContent = t(
-    "ひとつの問いに、いろいろな人の視点を。",
-    "One question. Many human perspectives.",
+    "生成AIのように聞く。答えるのは、匿名の人たち。",
+    "Ask like you would in an AI chat. Get answers from real people.",
   );
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
@@ -554,10 +571,10 @@ function render() {
       "</div>";
     if (!rs.length && !a && !closed)
       out +=
-        "<p>" +
+        '<p role="status"><span class="waiting" aria-hidden="true">•••</span>' +
         t(
-          "回答者を探しています。画面を離れても受付は続きます。",
-          "Finding someone to reply. You can leave this page.",
+          "回答を待っています。画面を離れても受付は続きます。",
+          "Waiting for replies. You can leave this page.",
         ) +
         "</p>";
     for (let r of rs)
@@ -569,7 +586,11 @@ function render() {
         "</small>" +
         (r.ask ? e(r.ask) + " EMP " + t("希望", "requested") : "") +
         "</div>" +
+        '<div class="replyText" data-reply="' +
+        e(r.id) +
+        '">' +
         e(r.body) +
+        "</div>" +
         '<div class="row">' +
         (r.rating
           ? "★ " + e(r.rating)
@@ -793,16 +814,156 @@ $("#wallet").onclick = () =>
             .join(""),
       )
     : signin();
-$("#model").onclick = () =>
+// Animate received text only. The server sends completed human replies.
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function revealText(node, delay = 0) {
+  const full = node.textContent;
+  if (!full || reducedMotion.matches || document.hidden || !Intl.Segmenter)
+    return;
+  const units = Array.from(
+    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(full),
+    (part) => part.segment,
+  );
+  const label = document.createElement("span"),
+    visual = document.createElement("span"),
+    skip = document.createElement("button");
+  label.className = "accessibleText";
+  label.textContent = full;
+  visual.setAttribute("aria-hidden", "true");
+  visual.className = "typingText";
+  skip.type = "button";
+  skip.className = "showAll";
+  skip.textContent = t("全文表示", "Show all");
+  node.replaceChildren(label, visual, skip);
+  let start = performance.now() + delay,
+    elapsed = 0,
+    done = false;
+  function finish() {
+    done = true;
+    node.textContent = full;
+  }
+  skip.onclick = finish;
+  function frame(now) {
+    if (done || !visual.isConnected) return;
+    if (
+      reducedMotion.matches ||
+      document.hidden ||
+      node.closest("dialog:not([open])")
+    )
+      return finish();
+    const count = Math.min(
+      units.length,
+      Math.max(0, Math.ceil((now - start) / Math.min(39, 3600 / units.length))),
+    );
+    if (count === units.length) return finish();
+    if (count !== elapsed) {
+      visual.textContent = units.slice(0, count).join("");
+      elapsed = count;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function guide() {
+  const steps = en
+    ? [
+        [
+          "Ask in your own words",
+          "Create a passkey if you’re 18 or older. Standard questions cost 0 EMP. Leave out personal details.",
+        ],
+        [
+          "Hear from different people",
+          "Your question and any context you select go to people matching your language and topic. Replies can take time. One person can reply more than once.",
+        ],
+        [
+          "Pick up the conversation",
+          "Select a reply to include it in your next question. Rate useful replies or send a tip.",
+        ],
+        [
+          "Take a turn answering",
+          "Switch to Answer. Pick a question or skip it. Eligible replies rated 4 or 5 stars can earn EMP for priority delivery and bounties. EMP has no cash value.",
+        ],
+      ]
+    : [
+        [
+          "まずは、ひとこと質問",
+          "18歳以上の方はパスキーで登録できます。通常の質問は0 EMP。個人情報は書かずに送ってください。",
+        ],
+        [
+          "いろんな人の視点が届く",
+          "言語や話題に合わせて、質問と選んだ文脈を匿名で配信します。返信のタイミングは相手次第。同じ人から続けて届くこともあります。",
+        ],
+        [
+          "気になる答えから、次の質問へ",
+          "「次の質問に含める」で回答を選んで、さらに聞いてみましょう。役立った回答には星やチップを贈れます。",
+        ],
+        [
+          "今度はあなたが回答者に",
+          "「回答する」に切り替え、気になる質問に返信。★4以上などの条件を満たすと、優先配信や懸賞に使えるEMPを獲得できます。換金はできません。",
+        ],
+      ];
+  const examples = en
+    ? [
+        "What would you do with one free hour?",
+        "I’d get off the train one stop early and walk home through a new neighborhood.",
+        "I’d call my grandma. She always has a story I haven’t heard.",
+      ]
+    : [
+        "急に1時間空いたら、何する？",
+        "一駅手前で降りて、知らない道を歩いて帰るかな。",
+        "祖母に電話する。毎回、初めて聞く昔話が出てくるんだよね。",
+      ];
   sheet(
-    "Human",
+    t("NE3XSの使い方", "How NE3XS works"),
     "<p>" +
       t(
-        "登録した言語と分野に合わせて人間に配信します。AIによる回答は現在オフです。",
-        "Routed to people by language and topic. AI is off.",
+        "生成AIのように質問すると、匿名の人が答えます。NE3XSは回答をAIで生成していません。",
+        "Ask as you would in an AI chat. Anonymous people respond. NE3XS does not generate replies with AI.",
       ) +
-      "</p>",
+      '</p><div class="demo"><div class="demoTop"><b>' +
+      t("会話の例", "Example conversation") +
+      '</b><button type="button" id="again">' +
+      t("もう一度", "Replay") +
+      '</button></div><div class="exampleAsk">' +
+      examples[0] +
+      "</div>" +
+      ["Human #A730", "Human #42BE"]
+        .map(
+          (name, i) =>
+            '<div class="sample"><b>' +
+            name +
+            "</b><div>" +
+            examples[i + 1] +
+            "</div></div>",
+        )
+        .join("") +
+      '</div><ol class="steps">' +
+      steps
+        .map(
+          ([title, text]) =>
+            "<li><strong>" + title + "</strong><p>" + text + "</p></li>",
+        )
+        .join("") +
+      "</ol><small>" +
+      t(
+        "文字は回答が届いてから順に表示します。相手の入力中の内容は見えません。",
+        "The reveal starts after delivery. You never see anyone’s unfinished draft.",
+      ) +
+      "</small>",
+    t("わかった", "Got it"),
+    () => {},
   );
+  dialog.scrollTop = 0;
+  const replay = () =>
+    all(".sample div").forEach((node, i) => {
+      node.textContent = examples[i + 1];
+      revealText(node, i * 1100);
+    });
+  $("#again").onclick = replay;
+  replay();
+}
+$("#model").onclick = guide;
+$("#how").onclick = guide;
 $("#settings").onclick = settings;
 $("#language").onclick = () => {
   en = !en;

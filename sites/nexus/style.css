@@ -584,3 +584,143 @@ svg {
     padding: 2px;
   }
 }
+#how {
+  display: flex;
+  margin: 14px auto 0;
+  color: var(--green);
+  font-size: 13px;
+}
+.thread #how {
+  display: none;
+}
+.replyText {
+  font-size: 16px;
+  line-height: 1.85;
+  margin: 8px 0 14px;
+}
+.accessibleText {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.typingText::after {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  margin-left: 4px;
+  background: var(--green);
+  animation: pulse 0.8s alternate infinite;
+}
+.showAll,
+#again {
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--green);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.showAll {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.waiting {
+  display: inline-block;
+  color: var(--green);
+  letter-spacing: 3px;
+  animation: pulse 0.85s alternate infinite;
+  margin-right: 5px;
+}
+@keyframes pulse {
+  from {
+    opacity: 0.38;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting,
+  .typingText::after {
+    animation: none;
+  }
+}
+.demo {
+  margin: 17px 0;
+  padding: 15px;
+  background: var(--side);
+  border-radius: 17px;
+}
+.demoTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--soft);
+}
+.exampleAsk {
+  background: var(--tint);
+  border-radius: 14px 14px 3px 14px;
+  padding: 9px 13px;
+  width: fit-content;
+  max-width: 94%;
+  margin: 12px 0 12px auto;
+}
+.sample {
+  margin-top: 10px;
+  line-height: 1.65;
+}
+.sample b {
+  font-size: 12px;
+  color: var(--green);
+}
+.sample div {
+  min-height: 3.3em;
+}
+.steps {
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  position: relative;
+  padding-left: 36px;
+  margin: 15px 0;
+  counter-increment: step;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  width: 25px;
+  height: 25px;
+  text-align: center;
+  line-height: 25px;
+  background: var(--tint);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
+}
+.steps p {
+  margin: 3px 0;
+  font-size: 13px;
+}
+@media (max-width: 420px) {
+  .demo {
+    padding: 12px;
+  }
+  .sample div {
+    font-size: 13px;
+  }
+  #hero p {
+    font-size: 12px;
+  }
+}
