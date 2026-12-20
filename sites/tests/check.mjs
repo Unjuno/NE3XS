@@ -274,3 +274,84 @@ assert.equal(
 console.log(
   "Reversed roles, tips, escrow race, context parent, block and report, audit isolation OK",
 );
+// Force only the synthetic users' last-seen/lease timestamps, never change balances.
+q("update users set mode='idle'").run();
+q("update users set mode='answer',seen=? where id=?").run(now - 46, c.u);
+const isolated = (await call(d, "prompt", p)).id;
+q("update users set seen=0 where id=?").run(d.u);
+await sync(d);
+assert.equal(
+  q("select count(*) n from assignments where p=?").get(isolated).n,
+  0,
+);
+let acquired = 0;
+const prepare = DB.prepare.bind(DB);
+DB.prepare = (statement) => {
+  const st = prepare(statement);
+  if (statement.includes("values('gc'")) {
+    let first = st.first;
+    st.first = () => {
+      let r = first();
+      if (r) acquired++;
+      return r;
+    };
+  }
+  return st;
+};
+q("update config set v=0 where k='gc'").run();
+q("update users set seen=0").run();
+await Promise.all(Array.from({ length: 10 }, () => sync(d)));
+assert.equal(acquired, 1);
+let last = (await sync(d)).events.at(-1).id;
+await Promise.all(Array.from({ length: 6 }, () => call(d, "prompt", p)));
+let delta = (await call(d, "sync/events?cursor=" + last)).events;
+assert.equal(delta.length, 6);
+for (let ev of delta) {
+  assert.ok(ev.id > last);
+  last = ev.id;
+}
+assert.equal((await call(d, "sync/events?cursor=" + last)).events.length, 0);
+console.log(
+  "45s presence, ten GC contenders, ordered cursor and empty replay OK",
+);
+// Eight real API ratings between test participants on distinct synthetic tasks.
+for (let j = 0; j < 4; j++)
+  for (let [source, dest] of [
+    [c, d],
+    [d, c],
+  ]) {
+    let pid = id(),
+      rid = id();
+    q("insert into prompts values(?,?,?,'[]','ja','','unicast',1,0,?,?,0)").run(
+      pid,
+      source.u,
+      "test",
+      now,
+      now + 3600,
+    );
+    q("insert into assignments values(?,?,'Human #ABCD',?,0)").run(
+      pid,
+      dest.u,
+      now,
+    );
+    q("insert into responses values(?,?,?,?,?,null,0)").run(
+      rid,
+      pid,
+      dest.u,
+      "Synthetic substantial text for a reply",
+      now,
+    );
+    assert.ok((await call(source, "rate", { r: rid, q: 5 })).ok);
+    assert.equal(
+      q("select rating from responses where id=?").get(rid).rating,
+      5,
+    );
+    if (j >= 2)
+      assert.equal(
+        q("select count(*) n from movements where r=?").get(rid).n,
+        0,
+      );
+  }
+console.log(
+  "Reciprocal awards stop after two per direction while ratings persist OK",
+);

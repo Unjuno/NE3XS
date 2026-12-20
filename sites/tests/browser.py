@@ -87,5 +87,9 @@ with sync_playwright() as p:
  api(a,'report',dict(ref,reason='Test report'))
  api(b,'mode',dict(mode='answer',lang=['ja'],tags='',cap=3))
  assert all(x['mine'] for x in api(b)['prompts'])
+ third=account(1024)
+ assert api(third)['balance']==0
+ assert not api(third)['prompts']
+ print('Third passkey on same subnet receives zero EMP and no private prompts')
  print('PASS local role reversal, bounty, repeated replies, IndexedDB, block, report')
 proc.terminate()
