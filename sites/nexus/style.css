@@ -488,80 +488,6 @@ svg {
     display: none;
   }
 }
-.portrait {
-  display: inline-grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #d9f0db;
-  font-size: 21px;
-  line-height: 1;
-  vertical-align: middle;
-  object-fit: cover;
-}
-.tone2,
-.tone6 {
-  background: #e6e1ff;
-}
-.tone3,
-.tone5 {
-  background: #ffeabe;
-}
-.tone4,
-.tone8 {
-  background: #d9efff;
-}
-.tone7 {
-  background: #ffe0ed;
-}
-.asker {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  color: var(--soft);
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 10px;
-}
-#account:has(.portrait) {
-  padding: 4px 14px 4px 4px;
-}
-.avatarHero {
-  display: grid;
-  place-items: center;
-  height: 96px;
-  color: var(--soft);
-}
-.avatarHero .portrait {
-  width: 80px;
-  height: 80px;
-  font-size: 48px;
-}
-.picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0;
-}
-.picks button {
-  padding: 4px;
-  border: 2px solid transparent;
-  border-radius: 24px;
-  font-size: 12px;
-  min-width: 42px;
-}
-.picks button[aria-pressed="true"] {
-  border-color: var(--green);
-}
-@media (max-width: 600px) {
-  .accountName {
-    display: none;
-  }
-  #account:has(.portrait) {
-    padding: 2px;
-  }
-}
 #how {
   display: flex;
   margin: 14px auto 0;
@@ -1357,4 +1283,21 @@ dialog:has(.preferences) {
 }
 #peerPreview button {
   margin-left: auto;
+}
+.answered {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.answered summary {
+  font-size: 14px;
+}
+.answered button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  margin-top: 6px;
 }

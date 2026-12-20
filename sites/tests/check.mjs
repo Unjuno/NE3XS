@@ -61,13 +61,8 @@ async function call(
   return { ...v, status: r.status };
 }
 const sync = (w) => call(w, "sync/events");
-assert.equal((await call(b, "avatar", { icon: 2 })).status, 403);
-assert.equal((await call(a, "avatar", { icon: 9 })).status, 400);
-assert.equal((await call(a, "avatar", { icon: 2, photo: "bad" })).status, 400);
-assert.equal((await call(a, "avatar", { icon: 2 })).status, 200);
-assert.equal((await sync(a)).icon, 2);
-assert.equal((await call(a, "avatar", { icon: 0 })).status, 200);
-assert.equal((await sync(a)).icon, 0);
+assert.equal((await call(a, "avatar", { icon: 2 })).status, 404);
+assert.ok(!("icon" in (await sync(a))));
 const p = {
   body: "Example",
   lang: "ja",
@@ -304,7 +299,19 @@ let audits = readFileSync("tests/audit.sql", "utf8")
   .map((s) => q(s).all());
 assert.deepEqual(
   audits.slice(0, 5).map((x) => x.length),
-  [0, 0, 0, 0, 6],
+  [0, 0, 0, 0, 7],
+);
+assert.deepEqual(
+  audits[4].map((t) => t.name),
+  [
+    "balance",
+    "immutable_audit",
+    "immutable_d",
+    "immutable_rating",
+    "immutable_u",
+    "no_delete_audit",
+    "queue_ceiling",
+  ],
 );
 assert.ok(audits[5][0].db_bytes < 7 * 1024 ** 3);
 console.log(

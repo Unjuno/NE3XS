@@ -93,7 +93,6 @@ const schema = {
     lang: z.array(lang).min(1).max(10),
     tags: z.string().max(128),
   },
-  avatar: { icon: int(0, 8) },
   prompt: {
     body: str.max(6000),
     context: z.array(str.max(6000)).max(64),
@@ -167,6 +166,8 @@ export async function api(req, env) {
     let msg = String(e.cause || e);
     if (e.status) return json({ error: e.message }, e.status);
     if (e instanceof z.ZodError) return json({ error: "INVALID_INPUT" }, 400);
+    if (msg.includes("QUEUE_SATURATED"))
+      return json({ error: "QUEUE_SATURATED" }, 429);
     if (msg.includes("INSUFFICIENT_EMP"))
       return json({ error: "INSUFFICIENT_EMP" }, 409);
     if (/constraint|ALREADY_RATED/i.test(msg))
@@ -562,7 +563,7 @@ async function handle(req, env) {
       ...args,
     );
   const open = "closed=0 and expires>unixepoch()";
-  async function dispatch(target = null) {
+  async function dispatch(target = null, firstPass = false) {
     const busy =
       "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.u=a.u and r.p=a.p))";
     const available = (seen, owner, lang) =>
@@ -571,7 +572,7 @@ async function handle(req, env) {
     // Filter before LIMIT. Skips release capacity but remain in the exclusion set.
     const pool = await all(
       `
-      select *, case when kind!='adaptive' then n
+      select id,u,kind,tag,lang, case when kind!='adaptive' then n
         when created > ?-15 then 3 when created > ?-45 then 6 else 10 end as wave,
         (select count(*) from assignments where p=prompts.id and skip=0) as occupied
       from prompts where ${open} and kind!='follow' ${target ? "and id=?" : ""}
@@ -579,14 +580,20 @@ async function handle(req, env) {
         and occupied < wave
         and exists(select 1 from users where ${available("?", "prompts.u", "prompts.lang")}
           and not exists(select 1 from assignments where p=prompts.id and u=users.id))
-      order by created-case priority when 2 then 300 when 1 then 120 else 0 end, id limit 4`,
+      order by (occupied=0) desc, created-case priority when 2 then 300 when 1 then 120 else 0 end, id limit 12`,
       now,
       now,
       ...(target ? [target] : []),
       now - 45,
     );
     for (const p of pool) {
-      const wave = p.wave;
+      // Spread first deliveries across the backlog before adding more recipients.
+      const queued = pool.some(
+        (item) =>
+          item.lang === p.lang && item.occupied === 0 && item.id !== p.id,
+      );
+      const wave = p.kind === "adaptive" && (firstPass || queued) ? 1 : p.wave;
+      if (p.occupied >= wave) continue;
       let slots = wave - p.occupied;
       let candidates = await all(
         "select id,tags,cap," +
@@ -601,6 +608,7 @@ async function handle(req, env) {
         p.u,
         p.id,
       );
+      // Additional first-pass candidates are backups. The atomic INSERT caps the wave at one.
       let rookie = candidates.find((c) => c.count < 10);
       if (candidates.length >= 20)
         slots = Math.min(slots, Math.ceil(candidates.length / 4));
@@ -609,7 +617,7 @@ async function handle(req, env) {
       let tx = [];
       for (let c of candidates
         .sort((a, b) => b.rank - a.rank)
-        .slice(0, slots)) {
+        .slice(0, firstPass && p.kind === "adaptive" ? 4 : slots)) {
         let alias =
           "Human #" +
           (await mac(secret, p.id + ":" + c.id)).slice(0, 4).toUpperCase();
@@ -708,11 +716,11 @@ async function handle(req, env) {
       await dispatch();
     }
     let prompts = await all(
-      "select id,body,context,lang,tag,kind,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,coalesce((select icon from asker_icons where owner=prompts.u),0) icon,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+      "select id,body,context,lang,tag,kind,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
         " bounty from prompts where " +
         access +
-        " and expires>? order by created desc limit 40",
+        " and expires>? order by (closed=0 and expires>unixepoch() and u<>? and not exists(select 1 from responses already where already.p=prompts.id and already.u=?)) desc,created desc,rowid desc limit 40",
       u,
       u,
       u,
@@ -720,6 +728,8 @@ async function handle(req, env) {
       u,
       u,
       now - day,
+      u,
+      u,
     );
     let replies = await all(
       "select r.id,r.p,r.body,r.rating,r.ask,r.at,a.alias,r.u=? mine from responses r join assignments a on a.u=r.u and a.p=r.p join prompts on prompts.id=r.p where prompts.expires>? and " +
@@ -752,8 +762,7 @@ async function handle(req, env) {
       Number(url.searchParams.get("cursor")) || 0,
     );
     return json({
-      icon:
-        (await one("select icon from asker_icons where owner=?", u))?.icon || 0,
+      serverTime: Date.now(),
       local: await mac(secret, "local:" + u),
       prompts,
       replies,
@@ -795,23 +804,6 @@ async function handle(req, env) {
     fail("EMP_MUTATIONS_PAUSED", 503);
   const event = (v, p) =>
     sql("insert into user_events(u,p,at) values(?,?,?)", v, p, now);
-  if (path === "avatar") {
-    if (me.mode !== "ask") fail("ASK_ONLY", 403);
-    tx.push(
-      guard(
-        "exists(select 1 from users where id=? and active=1 and mode='ask')",
-        u,
-      ),
-      clear,
-      b.icon
-        ? sql(
-            "insert into asker_icons values(?,?) on conflict(owner) do update set icon=excluded.icon",
-            u,
-            b.icon,
-          )
-        : sql("delete from asker_icons where owner=?", u),
-    );
-  }
   if (path === "mode")
     tx.push(
       sql(
@@ -1187,6 +1179,31 @@ async function handle(req, env) {
     throw e;
   }
   // Already committed. A later sync retries if immediate delivery fails.
+  if (path === "prompt" && !b.follow)
+    await dispatch(result.id, true).catch(() =>
+      console.warn("First delivery deferred"),
+    );
+  if (path === "reply") {
+    // Refill only a vacant first slot, never run the entire routing sweep on a reply.
+    try {
+      const next = await one(
+        `select id from prompts where ${open}
+        and kind='adaptive' and u<>? and instr(','||?||',',','||lang||',')>0
+        and not exists(select 1 from assignments where p=prompts.id and (skip=0 or u=?))
+        and not exists(select 1 from responses where p=prompts.id)
+        and ${blocked}
+        order by created-case priority when 2 then 300 when 1 then 120 else 0 end,id limit 1`,
+        u,
+        me.lang,
+        u,
+        u,
+        u,
+      );
+      if (next) await dispatch(next.id, true);
+    } catch {
+      console.warn("Queue delivery deferred");
+    }
+  }
   if (path === "skip")
     await dispatch(b.p).catch(() => console.warn("Redispatch deferred"));
   return json(result);

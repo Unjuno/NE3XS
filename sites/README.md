@@ -7,6 +7,7 @@ Use Node 24, npm, Python 3 with Playwright, and a recent Chromium with CTAP2 sup
 
     npm ci --ignore-scripts
     npm test
+    node tests/burst.mjs
     npm run build
     CHROME=/absolute/path/to/chromium python3 tests/browser.py
     CHROME=/absolute/path/to/chromium python3 tests/opfs.py
@@ -31,3 +32,11 @@ tests/hosted.py uses two virtual passkeys and real HTTPS requests. It writes acc
 After a reply, both people open the same live question. The asker uses the reply menu and the respondent uses the question menu. Choose an image or audio clip up to 10 MiB. The recipient reviews and accepts before either browser starts ICE. TURN is unavailable. Direct peers may learn IP addresses, and original metadata can reveal location. The default STUN server is stun.l.google.com:19302. Only use trusted overrides. If direct connectivity fails, the transfer stops without uploading a file. The preview is temporary and clears on navigation.
 
 Migration 0006 stores invitation metadata and short-lived SDP only. Expired links are excluded at read time and purged on invitations and periodic maintenance. Completed transfers request immediate deletion. Image and audio clip flags are enabled in nexus/media.mjs, while calls, generic files, video and screen sharing remain disabled.
+
+## Delivery and inbox
+
+Migration 0007 adds an atomic 500-question ceiling and routing indexes. The adaptive path tries one recipient immediately, with alternate candidates if a capacity race occurs. Background sweeps prioritize unassigned questions before expanding to 3, 6 and 10. A reply releases capacity. Direct follow-ups remain exclusive. Answered conversations stay accessible in the sidebar and a collapsed section.
+
+The synthetic burst test submits 120 prompts across two languages, checks delivery to 40 responders with 3 slots each, matches 120 scripted replies to the original askers, and races 12 requests for the last slot. The in-memory SQLite adapter cannot measure production network latency or human response quality.
+
+Asker portraits and avatar endpoints have been retired. Old numeric preferences are no longer read. A device clears its old thumbnail when that account next synchronizes. The per-question geometric responder mark remains independent of profile information.

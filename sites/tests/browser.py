@@ -78,12 +78,10 @@ with sync_playwright() as p:
   assert res[0]==status,(path,res[0],res[1].get('error'))
   return res[1]
  assert api(a)['balance']==api(b)['balance']==20000000
- a.click('#account');a.click('[data-a=avatar]');a.click('[data-icon="3"]')
- a.set_input_files('#photo','/tmp/ux390.png')
- a.wait_for_selector('.avatarHero img');a.screenshot(path='/tmp/ne3xs-profile.png')
- a.click('#apply');a.wait_for_selector('dialog',state='hidden')
- a.reload();a.wait_for_selector('#account img')
- assert api(a)['icon']==3
+ a.click('#account')
+ assert a.locator('[data-a=avatar],#photo').count()==0
+ a.click('#x')
+ assert 'icon' not in api(a)
  question=dict(body='One question',lang='ja',context=[],tag='',kind='adaptive',n=3,priority=1,days=1,bounty=5)
  api(a,'prompt',question,403)
  # Settings should not submit a question or silently apply a cancelled fee.
@@ -140,13 +138,15 @@ with sync_playwright() as p:
  b.wait_for_selector('#feed h2'); b.reload()
  b.wait_for_selector('article',timeout=22000)
  b.click('article [data-a=open]')
- b.wait_for_selector('.bubble .tone3')
- assert b.locator('.bubble img').count()==0 and api(b)['prompts'][0]['icon']==3
- api(b,'avatar',dict(icon=5),403)
+ b.wait_for_selector('.bubble')
+ assert 'icon' not in api(b)['prompts'][0]
+ api(b,'avatar',dict(icon=5),404)
  b.click('#account');assert b.locator('[data-a=avatar]').count()==0
  b.click('#x')
  b.fill('textarea' ,'Read a chapter before committing to the whole book.')
  b.click('#send')
+ b.wait_for_selector('.replyText')
+ assert b.is_disabled('#send') and '秒' in b.inner_text('#price')
  a.wait_for_selector('article .showAll',timeout=18000)
  a.click('article .showAll')
  assert a.locator('.replyText').inner_text()=='Read a chapter before committing to the whole book.'
@@ -189,11 +189,7 @@ with sync_playwright() as p:
  assert 'reading habit' in a.locator('.replyText').text_content()
  assert api(a)['balance']==18000000
  print('PASS direct conversation across accounts, reply menu and optional rating')
- a.click('#account');a.click('[data-a=avatar]');a.click('#erase');a.click('[data-icon="0"]')
- a.click('#apply');a.wait_for_selector('dialog',state='hidden')
- a.reload();a.wait_for_selector('#hist button')
- assert a.locator('#account .portrait').count()==0 and api(b)['prompts'][0]['icon']==0
- print('PASS asker picture, local photo, role isolation and deletion')
+ print('PASS profile removed from both roles and API')
  for page,mode in [(a,'answer'),(b,'ask')]:api(page,'mode',dict(mode=mode,lang=['ja'],tags='',cap=3))
  second=api(b,'prompt',question)['id']
  assert second in [x['id'] for x in api(a)['prompts']]

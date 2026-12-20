@@ -160,7 +160,7 @@ function notice(s) {
   clearTimeout(timer);
   timer = setTimeout(() => (o.hidden = true), 4200);
 }
-const errors = {
+const errors = () => ({
   FOLLOW_UNAVAILABLE: t(
     "今はこの人に送れません。ほかの人には送信していません。",
     "This person is unavailable. Nothing was sent to anyone else.",
@@ -179,8 +179,12 @@ const errors = {
     "Check the limits. Replies every 5s, one rating only.",
   ),
   QUEUE_SATURATED: t("混雑中です。少し待ってください", "Busy. Retry shortly."),
+  UNAVAILABLE: t(
+    "一時的に利用できません。少し待ってからもう一度お試しください。",
+    "Temporarily unavailable. Try again shortly.",
+  ),
   LOGIN: t("再ログインしてください", "Sign in again"),
-};
+});
 async function api(path, payload) {
   let headers = { "X-NE3XS-Client": "1" },
     init = { headers };
@@ -193,7 +197,7 @@ async function api(path, payload) {
   let res = await fetch("/api/" + path, init),
     v = await res.json();
   if (!res.ok) {
-    let err = new Error(errors[v.error] || v.error);
+    let err = new Error(errors()[v.error] || v.error);
     err.code = v.error;
     throw err;
   }
@@ -349,6 +353,8 @@ async function cache(save, generation = syncGeneration) {
       archive = result;
   }
 }
+let clockOffset = 0;
+const serverSeconds = () => (Date.now() + clockOffset) / 1000;
 let syncGeneration = 0,
   syncing = false;
 async function sync(force = false) {
@@ -359,10 +365,15 @@ async function sync(force = false) {
     let v = await api("sync/events?cursor=" + cursor);
     if (generation !== syncGeneration) return;
     offline = false;
+    // Clock updates must not trigger a redraw while the user is reading.
+    if (Number.isFinite(v.serverTime)) clockOffset = v.serverTime - Date.now();
+    delete v.serverTime;
     if (!data || scope !== v.local) {
       archive = [];
       cursor = 0;
       scope = v.local;
+      // Only clear this account's retired device-local profile thumbnail.
+      localStorage.removeItem("portrait:" + scope);
       await cache(false, generation).catch(() => {});
       if (generation !== syncGeneration) return;
     }
@@ -477,7 +488,7 @@ function price() {
   return amount;
 }
 function timeLeft(expires) {
-  const mins = Math.max(1, Math.ceil((expires - Date.now() / 1000) / 60));
+  const mins = Math.max(1, Math.ceil((expires - serverSeconds()) / 60));
   const label =
     mins >= 60 ? Math.floor(mins / 60) + t("時間", "h") : mins + t("分", "m");
   return t("残り" + label, label + " left");
@@ -502,7 +513,7 @@ function render() {
     previousPrompt !== active ||
     !data ||
     !data.prompts.some(
-      (p) => p.id === active && !p.closed && p.expires > Date.now() / 1000,
+      (p) => p.id === active && !p.closed && p.expires > serverSeconds(),
     )
   ) {
     resetPeer();
@@ -512,10 +523,18 @@ function render() {
     p = promptBy(active),
     thread = !!p || mode !== "ask",
     mine = data?.prompts.filter((p) => p.mine) || [],
-    queue =
+    answered = new Set(data?.replies.filter((r) => r.mine).map((r) => r.p)),
+    inbox =
       data?.prompts.filter(
-        (p) => !p.mine && !p.closed && p.expires > Date.now() / 1000,
+        (p) => !p.mine && !p.closed && p.expires > serverSeconds(),
       ) || [];
+  const queue = inbox
+    .filter((x) => !answered.has(x.id))
+    .sort(
+      (a, b) =>
+        Number(b.kind === "follow") - Number(a.kind === "follow") ||
+        a.created - b.created,
+    );
   document.documentElement.lang = en ? "en" : "ja";
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
   $("nav").innerHTML = Object.entries(modes())
@@ -544,15 +563,6 @@ function render() {
   $("#account").textContent = data
     ? t("アカウント", "Account")
     : t("ログイン", "Sign in");
-  if (data && mode === "ask") {
-    const image = portrait(data.icon, true);
-    if (image)
-      $("#account").innerHTML =
-        image +
-        '<span class="accountName">' +
-        t("アカウント", "Account") +
-        "</span>";
-  }
   $("#account").ariaLabel = data
     ? t("アカウント", "Account")
     : t("ログイン", "Sign in");
@@ -567,7 +577,7 @@ function render() {
     ? t("届いた質問", "Inbox")
     : t("最近の質問", "Recent");
   let hist = a
-    ? queue
+    ? [...queue, ...inbox.filter((x) => answered.has(x.id))]
     : [...mine, ...archive.filter((x) => !mine.some((y) => y.id === x.id))];
   $("#hist").innerHTML =
     hist.map((p) => btn("open", e(p.body), p.id)).join("") ||
@@ -584,7 +594,7 @@ function render() {
   $("#composer").hidden =
     mode === "idle" ||
     (!a && p && !selected.length) ||
-    (a && (!p || p.closed || p.expires < Date.now() / 1000));
+    (a && (!p || p.closed || p.expires < serverSeconds()));
   $("#note").textContent = t(
     "匿名でやりとりできます。個人情報は書かないでください。",
     "People write the replies. Keep personal information private.",
@@ -616,7 +626,6 @@ function render() {
               ? t("あなたへの続きの質問", "Follow-up for you")
               : t("新しい質問", "New question")) +
             "</div>" +
-            askerLabel(q) +
             e(q.body) +
             "<p>" +
             [
@@ -642,6 +651,19 @@ function render() {
             "Matching questions will appear here.",
           ) +
           "</p></div>");
+  if (a && !p && inbox.length > queue.length) {
+    out +=
+      '<details class="answered"><summary>' +
+      t("回答済み", "Answered") +
+      " · " +
+      (inbox.length - queue.length) +
+      "</summary>" +
+      inbox
+        .filter((x) => answered.has(x.id))
+        .map((x) => btn("open", e(x.body), x.id))
+        .join("") +
+      "</details>";
+  }
   if (p) {
     let live = data.prompts.some((x) => x.id === p.id),
       rs = (
@@ -653,7 +675,7 @@ function render() {
             ? x.alias.localeCompare(y.alias) || x.at - y.at
             : x.at - y.at,
       );
-    let closed = !live || p.closed || p.expires < Date.now() / 1000;
+    let closed = !live || p.closed || p.expires < serverSeconds();
     const status = !live
       ? t("端末の履歴", "Local archive")
       : closed
@@ -687,7 +709,7 @@ function render() {
         "</summary>" +
         ctx.map((x) => "<div>" + e(x) + "</div>").join("") +
         "</details>";
-    out += '<div class="bubble">' + askerLabel(p) + e(p.body) + "</div>";
+    out += '<div class="bubble">' + e(p.body) + "</div>";
     if (rs.length > 1 && !a)
       out +=
         '<div class="sortLine"><small>' +
@@ -778,24 +800,26 @@ function render() {
   }
   if (a && p) {
     const next = queue.find(
-      (x) =>
-        x.kind === "follow" &&
-        x.id !== p.id &&
-        !data.replies.some((r) => r.p === x.id && r.mine),
+      (x) => x.id !== p.id && (x.kind === "follow" || answered.has(p.id)),
     );
     if (next)
       out +=
         '<div class="nextReply">' +
         btn(
           "open",
-          t("続きの質問が届きました →", "A follow-up arrived →"),
+          next.kind === "follow"
+            ? t("続きの質問が届きました →", "A follow-up arrived →")
+            : t("次の質問へ →", "Next question →"),
           next.id,
         ) +
         "</div>";
   }
   $("#feed").classList.toggle("inbox", a && !p);
+  const expanded = $(".answered")?.open;
   $("#feed").innerHTML = out;
+  if (expanded && $(".answered")) $(".answered").open = true;
   price();
+  updateSend();
 }
 function safety(id) {
   return (
@@ -976,14 +1000,7 @@ $("#account").onclick = () =>
   data
     ? sheet(
         t("アカウント", "Account"),
-        (mode === "ask"
-          ? btn(
-              "avatar",
-              portrait(data.icon, true) +
-                t("質問者のプロフィール画像", "Asker picture"),
-            )
-          : "") +
-          "<p>" +
+        "<p>" +
           t(
             "全ての鍵を失うと復旧できません。別の端末にも登録してください。",
             "Lost keys cannot be recovered. Register a second device.",
@@ -1374,8 +1391,8 @@ $("#options").onclick = () => {
     if (sizes[kind]) sizes[kind] = +$("[name=n]").value;
     $("#routeHint").textContent = {
       adaptive: t(
-        "まず3人。回答がなければ15秒後に最大6人、45秒後に最大10人まで広げます。",
-        "Start with 3. Without a reply, expand to 6 after 15s and 10 after 45s.",
+        "まず1人に届け、空きに応じて3人まで広げます。未回答なら15秒後に最大6人、45秒後に最大10人へ。",
+        "Start with one, then up to 3 as space allows. Without a reply, up to 6 after 15s and 10 after 45s.",
       ),
       unicast: t(
         "一度に1人に届けます。スキップされると別の人を探します。",
@@ -1436,6 +1453,8 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
+  if (busy && ["mode", "back", "open", "logout", "skip", "close"].includes(a))
+    return;
   if (a === "attach") return attachment({ r: id });
   if (a === "receivePeer" && pending?.id === id) return attachment(pending);
   if (a === "denyPeer") {
@@ -1464,7 +1483,6 @@ async function action(a, id, q) {
     return;
   }
   if (!data) return signin();
-  if (a === "avatar") return editAvatar();
   if (a === "mode") {
     await api("mode", {
       mode: id,
@@ -1840,6 +1858,40 @@ $("#feed").onchange = (ev) => {
     render();
   }
 };
+let cooldownTimer;
+function updateSend() {
+  clearTimeout(cooldownTimer);
+  const mine =
+    mode === "answer" && active
+      ? data?.replies.filter((r) => r.mine && r.p === active) || []
+      : [];
+  const limit = mine.length >= 10;
+  const remaining = mine.length
+    ? Math.min(
+        5,
+        Math.max(
+          0,
+          Math.ceil(Math.max(...mine.map((r) => r.at)) + 5 - serverSeconds()),
+        ),
+      )
+    : 0;
+  const send = $("#send");
+  send.disabled = busy || limit || remaining > 0;
+  draft.disabled = limit;
+  if (mode === "answer") {
+    $("#price").textContent = limit
+      ? t("回答は10件まで", "10 replies reached")
+      : remaining
+        ? t("あと" + remaining + "秒", remaining + "s")
+        : "";
+    if (limit)
+      draft.placeholder = t(
+        "この質問への回答は上限に達しました",
+        "Reply limit reached",
+      );
+  }
+  if (remaining && !limit) cooldownTimer = setTimeout(updateSend, 500);
+}
 draft.onkeydown = (ev) => {
   if (
     ev.key === "Enter" &&
@@ -1856,12 +1908,13 @@ draft.onkeydown = (ev) => {
 $("#composer").onsubmit = async (ev) => {
   ev.preventDefault();
   if (!data) return signin();
-  if (busy) return;
+  if (busy || $("#send").disabled) return;
   let body = draft.value.trim();
   if (!body) return;
   let send = async () => {
     busy = true;
     $("#send").disabled = true;
+    draft.readOnly = true;
     try {
       if (mode === "answer") {
         await api("reply", { p: active, body, ask });
@@ -1882,7 +1935,8 @@ $("#composer").onsubmit = async (ev) => {
       $("#scroll").scrollTop = $("#scroll").scrollHeight;
     } finally {
       busy = false;
-      $("#send").disabled = false;
+      draft.readOnly = false;
+      updateSend();
     }
   };
   let cost = price();
@@ -1932,7 +1986,7 @@ const mimeList = [
 function peerButton(r) {
   return r &&
     data?.prompts.some(
-      (p) => p.id === active && !p.closed && p.expires > Date.now() / 1000,
+      (p) => p.id === active && !p.closed && p.expires > serverSeconds(),
     ) &&
     window.RTCPeerConnection
     ? btn("attach", t("画像・音声を送る", "Send image or audio"), r.id)
@@ -2270,7 +2324,7 @@ async function peerPoll() {
     document.hidden ||
     !window.RTCPeerConnection ||
     !data.prompts.some(
-      (q) => q.id === p && !q.closed && q.expires > Date.now() / 1000,
+      (q) => q.id === p && !q.closed && q.expires > serverSeconds(),
     ) ||
     !data.replies.some((r) => r.p === p)
   )
@@ -2343,187 +2397,15 @@ render();
 sync(true);
 async function loop() {
   await sync();
-  setTimeout(loop, offline ? 20000 : mode === "idle" ? 30000 : 5000);
+  const waiting =
+    (mode === "answer" && !active) ||
+    (mode === "ask" && active && !data?.replies.some((r) => r.p === active));
+  setTimeout(
+    loop,
+    offline ? 20000 : mode === "idle" ? 30000 : waiting ? 2200 : 5000,
+  );
 }
-setTimeout(loop, 5000);
+setTimeout(loop, 2200);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) sync();
 });
-
-function portrait(value, self = false, preview = null) {
-  const photo =
-    preview ??
-    (self && scope ? localStorage.getItem("portrait:" + scope) : null);
-  if (
-    typeof photo === "string" &&
-    /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo)
-  )
-    return '<img alt="" class="portrait" src="' + photo + '">';
-  const item = ["", "🌱", "🪐", "🦊", "🐋", "🍋", "🌙", "🐙", "⛰️"][value];
-  return item
-    ? '<span class="portrait tone' +
-        Number(value) +
-        '" aria-hidden="true">' +
-        item +
-        "</span>"
-    : "";
-}
-function askerLabel(p) {
-  const image = portrait(
-    Number.isInteger(p.icon) ? p.icon : 0,
-    p.mine === 1 && mode === "ask",
-  );
-  return image
-    ? '<div class="asker">' + image + t("質問者", "Asker") + "</div>"
-    : "";
-}
-function editAvatar() {
-  const who = scope,
-    key = "portrait:" + who;
-  let val = data.icon,
-    photo = localStorage.getItem(key) || "",
-    generation = 0;
-  const names = en
-    ? [
-        "None",
-        "Sprout",
-        "Planet",
-        "Fox",
-        "Whale",
-        "Lemon",
-        "Moon",
-        "Octopus",
-        "Mountain",
-      ]
-    : [
-        "なし",
-        "新芽",
-        "惑星",
-        "キツネ",
-        "クジラ",
-        "レモン",
-        "月",
-        "タコ",
-        "山",
-      ];
-  sheet(
-    t("質問者のプロフィール画像", "Asker picture"),
-    '<div class="avatarHero"></div><b>' +
-      t("回答者に表示", "Visible to respondents") +
-      '</b><div class="picks">' +
-      names
-        .map(
-          (n, i) =>
-            '<button type="button" aria-label="' +
-            n +
-            '" data-icon="' +
-            i +
-            '">' +
-            (i ? portrait(i) : n) +
-            "</button>",
-        )
-        .join("") +
-      "</div><p>" +
-      t(
-        "設定したマークは過去の質問にも表示され、別の質問でも同じ人だと推測される可能性があります。回答するときは表示されません。",
-        "Your icon also appears on past questions. Reusing it can link questions. It never appears on your replies.",
-      ) +
-      "</p><hr><label>" +
-      t("自分の端末だけで使う写真", "Private photo on this device") +
-      '<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><p>' +
-      t(
-        "写真は相手に送信しません。JPEG・PNG・WebP、最大5 MB。",
-        "Photos stay on this device. JPEG, PNG or WebP up to 5 MB.",
-      ) +
-      '</p><button type="button" id="erase">' +
-      t("写真を削除", "Remove photo") +
-      "</button>",
-    save(),
-    async () => {
-      if (scope !== who || mode !== "ask") throw Error("Session changed");
-      await api("avatar", { icon: val });
-      if (photo) localStorage.setItem(key, photo);
-      else localStorage.removeItem(key);
-      await sync(true);
-      render();
-    },
-  );
-  const draw = () => {
-    $(".avatarHero").innerHTML =
-      portrait(val, false, photo) || t("画像なし", "No picture");
-    all("[data-icon]").forEach((el) =>
-      el.setAttribute("aria-pressed", String(+el.dataset.icon === val)),
-    );
-    $("#erase").hidden = !photo;
-  };
-  all("[data-icon]").forEach(
-    (el) =>
-      (el.onclick = () => {
-        val = +el.dataset.icon;
-        draw();
-      }),
-  );
-  $("#erase").onclick = () => {
-    generation++;
-    photo = "";
-    $("#photo").value = "";
-    $("#apply").disabled = false;
-    draw();
-  };
-  const picker = $("#photo");
-  picker.onchange = async () => {
-    let file = picker.files[0];
-    if (!file) return;
-    const version = ++generation;
-    $("#apply").disabled = true;
-    try {
-      if (
-        !["image/png", "image/webp", "image/jpeg"].includes(file.type) ||
-        file.size > 5000000
-      )
-        throw Error();
-      let bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-      if (!(
-        (bytes[0] === 255 && bytes[1] === 216) ||
-        (bytes[0] === 137 && bytes[1] === 80) ||
-        String.fromCharCode(...bytes.slice(8)) === "WEBP"
-      ))
-        throw Error();
-      const bitmap = await createImageBitmap(file, {
-        resizeWidth: 256,
-        resizeQuality: "high",
-      });
-      const size = Math.min(bitmap.width, bitmap.height),
-        canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 128;
-      let ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#e7efe9";
-      ctx.fillRect(0, 0, 128, 128);
-      ctx.drawImage(
-        bitmap,
-        (bitmap.width - size) / 2,
-        (bitmap.height - size) / 2,
-        size,
-        size,
-        0,
-        0,
-        128,
-        128,
-      );
-      bitmap.close();
-      if (version === generation && picker.isConnected) {
-        photo = canvas.toDataURL("image/jpeg", 0.86);
-        draw();
-      }
-    } catch {
-      if (picker.isConnected) {
-        picker.value = "";
-        notice(t("この画像は読み込めません", "Could not read this image"));
-      }
-    } finally {
-      if (version === generation && picker.isConnected)
-        $("#apply").disabled = false;
-    }
-  };
-  draw();
-}

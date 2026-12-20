@@ -50,6 +50,13 @@
       "when": 1797750000000,
       "tag": "0006_peer",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797757000000,
+      "tag": "0007_delivery",
+      "breakpoints": true
     }
   ]
 }
