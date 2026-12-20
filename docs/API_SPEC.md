@@ -15,7 +15,7 @@
   - Matching `Origin` header (`WEBAUTHN_ORIGIN`)
 - **All EMP-Mutating Routes (Prompt with EMP spend, Rating/Mining, Bounty Release, Tip, TTL Extension):**
   - `Idempotency-Key: <UUIDv4>` (required).
-  - **Concurrent-Safe Protocol:** Server inserts `(user_id, idempotency_key, endpoint, request_hash, status='in_progress')` with `ON CONFLICT DO NOTHING`. On conflict:
+  - **Crash-Safe Single-Transaction Protocol:** Execute the `idempotency_keys` insert (`status='in_progress'`), EMP mutation, and final update (`status='completed'`) inside the **same PostgreSQL ACID transaction** (so a mid-request serverless crash rolls back cleanly instead of leaving a stuck `in_progress` key). On PK conflict:
     - If `status = 'in_progress'` → return `409 IDEMPOTENCY_IN_PROGRESS` (`Retry-After: 1`).
     - If `status = 'completed'` and `request_hash` differs → return `409 IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD`.
     - If `status = 'completed'` and `request_hash` matches → replay cached `response_status` and `response_body`.

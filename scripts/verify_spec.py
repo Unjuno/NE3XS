@@ -6,7 +6,7 @@ Run:
     python3 scripts/verify_spec.py
 
 Mechanically checks:
-  1. SQL migration integrity (24 tables, balanced parens, valid FKs, 3 immutability triggers).
+  1. SQL migration integrity (24 tables, balanced parens, valid FKs, 4 immutability triggers).
   2. 1:1 parity between migrations/0001_initial_schema.sql and docs/DATABASE_SCHEMA.md.
   3. 1:1 parity of all Feature Flags and required salts between .env.example and SQL/specs.
   4. Exact mathematical verification of all 5 EMP Controlled Mining test vectors and 3 mixed-language token vectors.
@@ -28,6 +28,7 @@ REQUIRED_TRIGGERS = (
     "trg_ledger_entries_immutable",
     "trg_mining_awards_immutable",
     "trg_audit_logs_no_update",
+    "trg_responses_rating_immutable",
 )
 REQUIRED_ENV_VARS = (
     "ALIAS_HMAC_SECRET",

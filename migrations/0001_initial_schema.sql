@@ -152,8 +152,23 @@ CREATE TABLE responses (
   rated_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (prompt_id, ephemeral_alias, sequence_no),
-  CHECK ((provider_type = 'human' AND responder_id IS NOT NULL) OR (provider_type = 'ai' AND responder_id IS NULL))
+  CHECK ((provider_type = 'human' AND responder_id IS NOT NULL) OR (provider_type = 'ai' AND responder_id IS NULL)),
+  CHECK ((rating IS NULL AND rated_at IS NULL) OR (rating IS NOT NULL AND rated_at IS NOT NULL))
 );
+
+CREATE OR REPLACE FUNCTION prevent_rating_mutation()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF OLD.rating IS NOT NULL AND (NEW.rating IS DISTINCT FROM OLD.rating OR NEW.rated_at IS DISTINCT FROM OLD.rated_at) THEN
+    RAISE EXCEPTION 'responses.rating is immutable once set (response_id=%).', OLD.id;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_responses_rating_immutable
+  BEFORE UPDATE ON responses
+  FOR EACH ROW EXECUTE FUNCTION prevent_rating_mutation();
 
 CREATE INDEX idx_responses_prompt_created ON responses(prompt_id, created_at ASC);
 CREATE INDEX idx_responses_responder_created ON responses(responder_id, created_at DESC);
@@ -202,7 +217,11 @@ CREATE TABLE ledger_entries (
   reference_type TEXT, -- 'prompt', 'response', 'bounty_escrow', 'signup'
   reference_id UUID,
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (
+    (account_id ~ '^user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND bucket IN ('available', 'reserved')) OR
+    (account_id IN ('system:mint_pool', 'system:sink_burn') AND bucket = 'system')
+  )
 );
 
 CREATE INDEX idx_ledger_tx_id ON ledger_entries(tx_id);

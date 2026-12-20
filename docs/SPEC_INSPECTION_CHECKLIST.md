@@ -23,7 +23,7 @@ Any single `FAIL` below is an automatic release blocker.
 | `INV-01` | Zero negative EMP balances | `wallets` `CHECK (available_micro_emp >= 0)`, `CHECK (reserved_micro_emp >= 0)` + `FOR UPDATE` | `C-01`, SQL Audit #2 | `[ ]` |
 | `INV-02` | Server-authoritative EMP (zero client mint) | All mutations server-side + `idempotency_keys` (`request_hash` + `in_progress` lock) | `C-01`, `C-02` | `[ ]` |
 | `INV-03` | Immutable zero-sum double-entry ledger & tamper-evident audit | `trg_ledger_entries_immutable`, `trg_mining_awards_immutable`, `trg_audit_logs_no_update` | `C-01`, `C-04`, SQL Audit #1, #3, #5 | `[ ]` |
-| `INV-04` | Single-mint per response (`<= 50 EMP`) | `mining_awards` `UNIQUE (response_id)` + `CHECK (awarded_micro_emp <= 50000000)` + `409 ALREADY_RATED` | `U-01`, `C-02`, SQL Audit #4 | `[ ]` |
+| `INV-04` | Single-mint per response (`<= 50 EMP`) | `mining_awards` `UNIQUE (response_id)` + `CHECK (awarded_micro_emp <= 50000000)` + `trg_responses_rating_immutable` + `409 ALREADY_RATED` | `U-01`, `C-02`, SQL Audit #4 | `[ ]` |
 | `INV-05` | Zero fiat / crypto / ads / paid auto-scaling | No payment SDKs; dynamic queue + `rate_limit_buckets` + `429 QUEUE_SATURATED` | Code inspection + `docs/ROUTING_PROTOCOL.md` §5 | `[ ]` |
 | `INV-06` | Zero server-side persistent chat media | No `BYTEA` in `prompts`/`responses`; P2P WebRTC only (`report_evidence` `<= 2 MiB` isolated) | `migrations/0001_initial_schema.sql`, `U-06` | `[ ]` |
 | `INV-07` | Zero AI surveillance / banned-word filters | Post-report only (`/api/reports`, `/api/mod/reports`); no LLM moderation calls | Code inspection + `docs/SECURITY.md` §3 | `[ ]` |
@@ -66,7 +66,7 @@ Any single `FAIL` below is an automatic release blocker.
 
 ## 4. Ready-to-Run Read-Only SQL Audit Suite (Safe Live Inspection)
 
-Execute these read-only queries against staging or production PostgreSQL during implementation inspection. Every violation query MUST return **0 rows** (and Query #5 MUST return **3 rows**):
+Execute these read-only queries against staging or production PostgreSQL during implementation inspection. Every violation query MUST return **0 rows** (and Query #5 MUST return **4 rows**):
 
 ```sql
 -- Audit #1: Zero-sum double-entry conservation (MUST return 0 rows)
@@ -114,10 +114,15 @@ SELECT id, response_id, awarded_micro_emp
 FROM mining_awards
 WHERE awarded_micro_emp < 0 OR awarded_micro_emp > 50000000 OR asker_id = responder_id;
 
--- Audit #5: Immutability triggers installed & enabled (MUST return 3 rows)
+-- Audit #5: Immutability triggers installed & enabled (MUST return 4 rows)
 SELECT tgname, tgenabled
 FROM pg_trigger
-WHERE tgname IN ('trg_ledger_entries_immutable', 'trg_mining_awards_immutable', 'trg_audit_logs_no_update')
+WHERE tgname IN (
+  'trg_ledger_entries_immutable',
+  'trg_mining_awards_immutable',
+  'trg_audit_logs_no_update',
+  'trg_responses_rating_immutable'
+)
   AND NOT tgisinternal;
 
 -- Audit #6: ChatGPT Sites 10 GB storage watermark check (target < 70% = 7.0 GiB)
