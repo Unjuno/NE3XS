@@ -94,6 +94,14 @@ function shortage(cost) {
     emp(cost * 1e6 - data.balance) + " more needed",
   );
 }
+const quick = $("#quick"),
+  shortText = $("#quick textarea"),
+  quickSend = $("#quick button");
+let shortId = "",
+  shortScope = "",
+  sendingQuick = false,
+  quickAt = -Infinity;
+const shortDrafts = new Map();
 let featured = null,
   sideRoot = "",
   pausedReply = null;
@@ -962,6 +970,15 @@ draft.addEventListener("input", () => {
 function writingHint() {
   const now = performance.now();
   if (
+    shortId &&
+    shortText.value.trim() &&
+    now - quickAt < 4000 &&
+    now - sentPulse >= 3000
+  ) {
+    sentPulse = now;
+    return "&typing=" + shortId;
+  }
+  if (
     !active ||
     editing !== active ||
     !draft.value.trim() ||
@@ -1009,13 +1026,17 @@ async function sync(force = false, starter) {
         "sync/events?cursor=" +
           cursor +
           (offer
-            ? "&wait=" + active
-            : mode === "answer" &&
-                active &&
-                !document.hidden &&
-                performance.now() - lastWork < 30000
+            ? "&wait=" + active + writingHint()
+            : shortId &&
+                shortText.value.trim() &&
+                performance.now() - quickAt < 30000
               ? "&work=1" + writingHint()
-              : ""),
+              : mode === "answer" &&
+                  active &&
+                  !document.hidden &&
+                  performance.now() - lastWork < 30000
+                ? "&work=1" + writingHint()
+                : ""),
       ));
     if (generation !== syncGeneration) return;
     if (offered && offered === firstOffer) firstOffer = "";
@@ -1075,10 +1096,7 @@ async function sync(force = false, starter) {
             h.kind === "mine" && h.at === mine.at && h.delta === mine.delta,
         )
       )
-        notice(
-          t("あなたの回答が評価されました　+", "Your reply earned +") +
-            emp(mine.delta),
-        );
+        notice(t("回答への評価　+", "Reply rated  +") + emp(mine.delta));
       else if (
         v.prompts.some(
           (p) =>
@@ -1321,51 +1339,177 @@ function threadHistory(items, trimmed, expanded = false, id = "", pinned = []) {
   );
 }
 let waitTimer;
+// The quick form is outside the live feed. Repainting the feed must not
+// replace the focused input, break IME composition or retarget a draft.
 function invitation(q, side = false, paused = false) {
+  const continued =
+    q.returningToMe ||
+    q.kind === "follow" ||
+    q.continuation ||
+    JSON.parse(q.context || "[]").length;
+  const inline = !paused && !continued && (side || !active);
   const label = paused
     ? t("書きかけの回答", "Unsent reply")
-    : q.returningToMe || q.kind === "follow"
-      ? t("あなたへの続きの質問", "A follow-up for you")
+    : continued
+      ? t("会話の続き", "Shared context")
       : side
-        ? t(
-            "返信を待つ間に、ひとつ答えてみる？",
-            "Want to answer while you wait?",
-          )
-        : t("新しい質問", "New question");
-  const meta = [
-    q.rescue
-      ? t(
-          "初回答の評価報酬 ×" + q.rescue + "（上限あり）",
-          "First reply ×" + q.rescue + " (capped)",
-        )
-      : data.premium
-        ? t("需給加算あり", "Demand bonus")
-        : "",
-    q.bounty ? t("懸賞 ", "Bounty ") + emp(q.bounty) : "",
-    side ? "" : timeLeft(q.expires),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+        ? t("ほかの人の質問", "Another question")
+        : t("届いた質問", "Incoming question");
+  const open = btn(
+    "open",
+    paused
+      ? t("続きを書く", "Resume")
+      : continued
+        ? t("会話を読む", "Read conversation")
+        : t("質問を開く", "Open question"),
+    q.id,
+  );
+  const skip = paused ? "" : btn("skip", t("スキップ", "Skip"), q.id);
+  const expand =
+    '<button type="button" data-a="open" data-id="' +
+    e(q.id) +
+    '" aria-label="' +
+    t("質問を開く", "Open question") +
+    '"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>';
+  const bounty = q.bounty ? " · " + t("懸賞 ", "Bounty ") + emp(q.bounty) : "";
   return (
-    '<article class="incoming solo" data-card="' +
+    '<article class="incoming solo' +
+    (inline ? " inlineOffer" : "") +
+    '" data-card="' +
     e(q.id) +
     '"><div class="entryTag">' +
-    icon("ask") +
     label +
-    '</div><div class="previewText">' +
+    bounty +
+    (inline ? '<div class="choices">' + expand + skip + "</div>" : "") +
+    '</div><div class="previewText"' +
+    (inline ? ' id="quickQuestion"' : "") +
+    ">" +
     e(q.body) +
     "</div>" +
-    (meta ? "<small>" + meta + "</small>" : "") +
-    '<div class="choices">' +
-    btn(
-      "open",
-      paused ? t("続きを書く", "Resume") : t("回答する", "Answer"),
-      q.id,
-    ) +
-    (paused ? "" : btn("skip", t("スキップ", "Skip"), q.id)) +
-    "</div></article>"
+    (inline ? "" : '<div class="choices">' + open + skip + "</div>") +
+    "</article>"
   );
 }
+function resizeShort() {
+  shortText.style.height = "auto";
+  shortText.style.height = Math.min(160, shortText.scrollHeight) + "px";
+  quickSend.disabled = busy || sendingQuick || !shortText.value.trim();
+}
+function quickForm() {
+  if (shortScope !== scope || !data) {
+    shortDrafts.clear();
+    shortScope = scope;
+    shortId = "";
+    shortText.value = "";
+  }
+  for (const id of shortDrafts.keys())
+    if (
+      !data?.prompts.some(
+        (p) => p.id === id && !p.closed && p.expires > serverSeconds(),
+      )
+    )
+      shortDrafts.delete(id);
+  const id = $("#feed .inlineOffer")?.dataset.card || "";
+  if (shortId !== id) {
+    if (document.activeElement === shortText) shortText.blur();
+    shortId = id;
+    quickAt = -Infinity;
+    shortText.value = shortDrafts.get(id)?.body || "";
+  }
+  quick.hidden = !id;
+  if (!id) return;
+  shortText.placeholder = t("ひとことでも、どうぞ", "A short reply is fine");
+  shortText.setAttribute(
+    "aria-label",
+    t("この質問に返信", "Reply to this question"),
+  );
+  quickSend.setAttribute("aria-label", t("返信を送信", "Send reply"));
+  resizeShort();
+}
+shortText.oninput = () => {
+  quickAt = lastWork = performance.now();
+  if (shortText.value)
+    shortDrafts.set(shortId, {
+      body: shortText.value,
+      key: null,
+    });
+  else shortDrafts.delete(shortId);
+  resizeShort();
+};
+shortText.onkeydown = (ev) => {
+  if (
+    ev.key === "Enter" &&
+    !ev.shiftKey &&
+    !ev.isComposing &&
+    ev.keyCode !== 229 &&
+    (localStorage.shortcut !== "mod" || ev.ctrlKey || ev.metaKey) &&
+    innerWidth > 760
+  ) {
+    ev.preventDefault();
+    quick.requestSubmit();
+  }
+};
+quick.onsubmit = async (ev) => {
+  ev.preventDefault();
+  const id = shortId,
+    entry = shortDrafts.get(id),
+    owner = scope;
+  if (!id || busy || sendingQuick || !entry?.body.trim() || quick.hidden)
+    return;
+  const q = data?.prompts.find(
+    (p) => p.id === id && !p.mine && !p.closed && p.expires > serverSeconds(),
+  );
+  if (!q) return notice(t("受付が終了しました", "Question closed"));
+  sendingQuick = busy = true;
+  shortText.readOnly = true;
+  resizeShort();
+  ++syncGeneration;
+  syncing = false;
+  try {
+    const result = await api(
+      "reply",
+      { p: id, body: entry.body.trim(), ask: 0 },
+      (entry.key ??= crypto.randomUUID()),
+    );
+    if (owner !== scope || !data || !result.id) return;
+    shortDrafts.delete(id);
+    if (shortId === id) {
+      shortText.value = "";
+      quick.hidden = true;
+      shortId = "";
+    }
+    if (featured?.id === id) featured = null;
+    if (mode === "ask") firstOffer = active;
+    if (!data.replies.some((r) => r.id === result.id)) {
+      data = {
+        ...data,
+        replies: [
+          {
+            id: result.id,
+            p: id,
+            body: entry.body.trim(),
+            ask: 0,
+            mine: 1,
+            at: result.at,
+            rating: null,
+            alias: "",
+          },
+          ...data.replies,
+        ],
+      };
+    }
+    render();
+    notice(t("返信しました", "Reply sent"));
+    await sync(true);
+  } catch (err) {
+    notice(err.message);
+  } finally {
+    sendingQuick = busy = false;
+    shortText.readOnly = false;
+    resizeShort();
+    updateSend();
+  }
+};
 function backToQuestion(keep) {
   const id = sideRoot;
   const unread =
@@ -1418,7 +1562,7 @@ function render() {
             ? -1
             : 0;
   const queue = inbox
-    .filter((x) => !x.covered && !answered.has(x.id))
+    .filter((x) => (!x.covered || shortDrafts.has(x.id)) && !answered.has(x.id))
     .sort(
       (a, b) =>
         Number(!!b.returningToMe || b.kind === "follow") -
@@ -1522,7 +1666,10 @@ function render() {
       btn("prefs", icon("settings") + t("回答言語", "Answer languages")) +
       "</div>" +
       (queue.length
-        ? invitation(queue[0])
+        ? invitation(
+            queue.find((x) => x.id === shortId && shortDrafts.has(shortId)) ||
+              queue[0],
+          )
         : '<div class="standby"><div class="beacon">' +
           icon("answer") +
           "</div><strong>" +
@@ -1652,7 +1799,7 @@ function render() {
           '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
           offersOn() +
           '"><span></span>' +
-          t("待つ間にほかの質問を表示", "Show a question while waiting") +
+          t("待つ間に答える", "Answer while waiting") +
           "</button>";
       const card =
         offersOn() &&
@@ -1792,6 +1939,7 @@ function render() {
       .map((n) => [n.dataset.reply, n]),
   );
   $("#feed").innerHTML = out;
+  quickForm();
   if (surface) {
     surface.trigger()?.setAttribute("aria-expanded", "true");
     requestAnimationFrame(positionPanel);
@@ -2286,6 +2434,7 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
+  if (sendingQuick) return;
   if (a === "offers") {
     localStorage.setItem("whileWaiting:" + scope, offersOn() ? "off" : "on");
     render();
@@ -2335,6 +2484,10 @@ async function action(a, id, q) {
     reset();
     active = id;
     mode = "answer";
+    if (shortDrafts.has(id)) {
+      draft.value = shortDrafts.get(id).body;
+      shortDrafts.delete(id);
+    }
     if (pausedReply?.id === id) {
       draft.value = pausedReply.text;
       ask = pausedReply.ask;
@@ -2402,6 +2555,10 @@ async function action(a, id, q) {
       return;
     reset();
     active = id;
+    if (shortDrafts.has(id)) {
+      draft.value = shortDrafts.get(id).body;
+      shortDrafts.delete(id);
+    }
     if (id && pausedReply?.id === id) {
       draft.value = pausedReply.text;
       ask = pausedReply.ask;
@@ -2892,7 +3049,7 @@ async function action(a, id, q) {
     const target = id || active;
     if (
       a === "skip" &&
-      draft.value.trim() &&
+      (draft.value.trim() || shortDrafts.get(target)?.body.trim()) &&
       !confirm(t("下書きを破棄して次へ進みますか？", "Discard draft and skip?"))
     )
       return;
@@ -2904,6 +3061,8 @@ async function action(a, id, q) {
     )
       return;
     await api(a, { p: target });
+    shortDrafts.delete(target);
+    if (mode === "ask" && a === "skip") firstOffer = active;
     if (pausedReply?.id === target) pausedReply = null;
     if (sideRoot) backToQuestion(false);
     else if (!(a === "skip" && target !== active)) reset();

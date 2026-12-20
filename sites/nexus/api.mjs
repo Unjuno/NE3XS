@@ -1268,8 +1268,9 @@ async function handle(req, env, usage) {
   // Pull one adaptive invitation while a visible, unanswered question is open.
   // The INSERT repeats all authorization and wave checks to handle concurrent tabs.
   async function offerWhileWaiting(root) {
-    const source = `from prompts cross join users as viewer
+    const source = (ranked = false) => `from users as viewer
       join prompts as own on own.id=? and own.u=viewer.id
+      ${ranked ? "cross join json_each(?) pick cross join prompts on prompts.id=json_extract(pick.value,'$[0]')" : "cross join prompts"}
       where viewer.id=? and viewer.active=1 and viewer.mode='ask'
       and own.closed=0 and own.expires>unixepoch() and not exists(select 1 from responses where p=own.id)
       and prompts.u<>viewer.id and prompts.closed=0 and prompts.expires>unixepoch()
@@ -1288,7 +1289,10 @@ async function handle(req, env, usage) {
       `select prompts.id,prompts.tag,prompts.lang,length(prompts.body)<=140 brief,${takenAliases},
      exists(select 1 from follow_routes f where f.child=prompts.id and f.preferred=viewer.id) returningHere,
      ${queueTier("prompts.")} tier
-     ${source} order by returningHere desc,tier,prompts.created limit 12`,
+     ${source()} order by returningHere desc,tier,
+      case when prompts.created<=unixepoch()-1800 then prompts.created end,
+      exists(select 1 from waiting_first where pending=prompts.id) desc,
+      case when prompts.created<=unixepoch()-120 then prompts.created end,random() limit 12`,
       root,
       u,
     );
@@ -1298,6 +1302,13 @@ async function handle(req, env, usage) {
         (await one("select signals from routing_stats where u=?", u))
           ?.signals ?? "[]",
       );
+      // Only break close ties within the existing language, safety and urgency tiers.
+      const skipped = history.filter((h) => h[3]).slice(0, 2);
+      const avoid =
+        skipped.length === 2 && history.slice(0, 2).every((h) => h[3])
+          ? new Set(skipped.flatMap((h) => tokenize(h[0])))
+          : null;
+      const starter = !history.some((h) => h[4]);
       for (const p of candidates)
         p.rank =
           score(
@@ -1311,7 +1322,10 @@ async function handle(req, env, usage) {
               cap: 1,
             },
             p.tag,
-          ) + affinity(history, p.tag, p.lang, p.brief);
+          ) +
+          affinity(history, p.tag, p.lang, p.brief) +
+          (p.brief ? (starter ? 0.06 : 0.015) : 0) -
+          (avoid && tokenize(p.tag).some((k) => avoid.has(k)) ? 0.06 : 0);
       candidates.sort(
         (a, b) =>
           b.returningHere - a.returningHere ||
@@ -1319,15 +1333,33 @@ async function handle(req, env, usage) {
           (a.tier === -3 ? 0 : b.rank - a.rank),
       );
     }
-    const p = candidates[0],
-      alias = await aliasFor(p)(u);
+    // Sign a bounded shortlist. Select exactly one still-eligible question
+    // inside the write. Prefer fresh coverage within equal urgency, then
+    // preserve the scored order. No participant IDs cross the wire.
+    const key = await routingKey(secret);
+    const choices = await Promise.all(
+      candidates.map(async (p) => [
+        p.id,
+        await aliasFor(p)(
+          u,
+          hex(
+            await crypto.subtle.sign("HMAC", key, enc.encode(p.id + ":" + u)),
+          ),
+        ),
+        p.returningHere,
+        p.tier,
+      ]),
+    );
     await sql(
-      `insert or ignore into assignments select prompts.id,viewer.id,?,?,0 ${source} and prompts.id=?`,
-      alias,
+      `insert or ignore into assignments select prompts.id,viewer.id,json_extract(pick.value,'$[1]'),?,0 ${source(true)}
+       and not exists(select 1 from assignments a where a.p=prompts.id and a.alias=json_extract(pick.value,'$[1]'))
+       order by json_extract(pick.value,'$[2]') desc,json_extract(pick.value,'$[3]'),
+       case when json_extract(pick.value,'$[3]')=-3 then pick.key end,
+       exists(select 1 from waiting_first where pending=prompts.id) desc,pick.key limit 1`,
       now,
       root,
+      JSON.stringify(choices),
       u,
-      p.id,
     ).run();
   }
   const earnedSQL =
@@ -1650,10 +1682,11 @@ async function handle(req, env, usage) {
     if (
       waiting &&
       (heartbeat ||
-        (env.stream && env.stream.waitFor !== waitFor) ||
+        (env.stream && (env.stream.refill || env.stream.waitFor !== waitFor)) ||
         (!env.stream && req.headers.get("X-NE3XS-Offer") === "1"))
     )
       await offerWhileWaiting(waitFor);
+    if (checkpoint) checkpoint.refill = false;
     // One round trip and one authorized read snapshot for all independent rows.
     const [
       prompts,

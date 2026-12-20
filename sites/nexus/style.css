@@ -2005,3 +2005,80 @@ article.response {
     display: none;
   }
 }
+#feed .inlineOffer {
+  border: 0;
+  background: transparent;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 12px 0 4px;
+  margin: 16px 0 0;
+}
+.inlineOffer .entryTag {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+#feed .inlineOffer .choices {
+  margin: 0;
+  gap: 4px;
+}
+#feed .inlineOffer .choices button {
+  background: none;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 4px 7px;
+}
+#feed .inlineOffer .choices button:hover {
+  background: var(--side);
+  color: var(--ink);
+}
+.inlineOffer .previewText {
+  display: block;
+  overflow: auto;
+  max-height: 32dvh;
+  font-size: 18px;
+  line-height: 1.6;
+  font-weight: 500;
+  padding: 4px 0 10px;
+}
+#quick:not([hidden]) {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 6px 8px 6px 12px;
+  border-radius: 16px;
+}
+#quick:focus-within {
+  border-color: var(--soft);
+}
+#quick textarea {
+  min-height: 44px;
+  padding: 10px 2px;
+  line-height: 24px;
+  resize: none;
+  outline: none;
+  min-width: 0;
+}
+#quick button {
+  flex: 0 0 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+}
+#feed .inlineOffer .choices [data-a="open"] {
+  box-shadow: none;
+  min-width: 44px;
+  border-radius: 8px;
+}
+#quick[hidden] {
+  display: none;
+}

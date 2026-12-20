@@ -160,7 +160,7 @@ export async function socket(req, env) {
         !Number.isSafeInteger(key) ||
         typeof path !== "string" ||
         (!write &&
-          !/^(sync\/events\?cursor=\d{1,18}(?:&wait=[a-f0-9-]{36}|&work=1(?:&typing=[a-f0-9-]{36})?)?|rtc\/list\?p=[a-f0-9-]{36})$/.test(
+          !/^(sync\/events\?cursor=\d{1,18}(?:(?:&wait=[a-f0-9-]{36}|&work=1)(?:&typing=[a-f0-9-]{36})?)?|rtc\/list\?p=[a-f0-9-]{36})$/.test(
             path,
           ))
       )
@@ -176,6 +176,10 @@ export async function socket(req, env) {
       const response = request
         ? await api(request, env)
         : await read(path, incremental ? stream : undefined);
+      if (write && response.ok && (path === "reply" || path === "skip")) {
+        stream.refill = true;
+        stream.stamp = null;
+      }
       const body = await response.json();
       const message =
         incremental && response.ok
