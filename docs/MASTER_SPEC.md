@@ -36,7 +36,7 @@ This table reconciles all 24 product/architecture decisions with the initial v1.
 | 07 | Reward Calculation | **Hybrid formula**: base reward + diminishing token-volume bonus, scaled by rating factor $Q/5$ and supply-demand factor $D$, hard-capped at `50 EMP` per response. |
 | 08 | EMP Utility Sinks | **Intellectual resource access expansion**: voluntary responder bounties/tips, routing priority boost, fan-out responder count expansion, context window expansion, and prompt TTL extension. |
 | 09 | Authentication & Identity | **Passkey authentication (WebAuthn / FIDO2)** — no email, password, or real name required; `Secure; HttpOnly; SameSite=Lax` session cookies. |
-| 10 | Public User Identity | **Per-prompt ephemeral anonymous ID** (e.g., `Human #8F2` in prompt A, `Human #C91` in prompt B) backed by a private persistent internal `user_id`. |
+| 10 | Public User Identity | **Per-prompt ephemeral anonymous ID** (e.g., `Human #8F2A` in prompt A, `Human #C91E` in prompt B) backed by a private persistent internal `user_id`. |
 | 11 | Data Retention & Storage | **Local-first**: short-term server retention (TTL-based) + long-term client persistence (**IndexedDB / OPFS**); zero server-side persistent media storage. |
 | 12 | Prompt Lifecycle | **Default 24-hour TTL** + optional EMP-funded TTL extension (up to 168h max). |
 | 13 | Dynamic Routing Strategy | **Adaptive Parallel Router** (initial hedged parallel fan-out + dynamic wave expansion until first response arrives, then early-stop expansion to minimize unanswered rate and latency). |
@@ -79,7 +79,7 @@ NE3XS MUST look and feel like a modern, high-craft generative AI workspace—not
   - **EMP Wallet Summary:** Current available balance, reserved (escrowed) balance, and quick link to Ledger History.
 - **Main Stage — Ask Mode:**
   - **Inference Mode Selector** (header bar): `Human` (active in Phase 1); `AI`, `Hybrid`, `Auto` visible only when `FF_AI_INFERENCE_PROVIDERS=true` (or shown as clearly labeled "Coming Soon" roadmap indicator if desired, never deceptive).
-  - **Conversation DAG View:** Displays prompt turns and collapsible/switchable response cards from ephemeral responders (`Human #8F2`, `Human #C91`).
+  - **Conversation DAG View:** Displays prompt turns and collapsible/switchable response cards from ephemeral responders (`Human #8F2A`, `Human #C91E`).
   - **Multi-Response Controls:** Sort toggle (`Chronological` / `Highest Rated` / `By Responder`), star rating (`1–5`), voluntary EMP tip/bounty release button, "Use as context branch" checkbox, and Report/Block actions.
   - **Prompt Composer:**
     - Routing mode selector (`Adaptive` default, `Unicast`, `Multicast`, `Broadcast`).

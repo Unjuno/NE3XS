@@ -40,7 +40,7 @@ Controlled Mining mints new EMP **exclusively** when an asker submits a high rat
 1. **Immutable Rating:** Once a response is rated (`responses.rating IS NOT NULL`), subsequent rating calls return `409 ALREADY_RATED`.
 2. **Self-Rating Impossible:** Asker and responder are always distinct accounts (`prompt.asker_id != response.responder_id`).
 3. **Strictly Once Per Response:** Enforced by `UNIQUE (response_id)` and `trg_mining_awards_immutable` on `mining_awards`.
-4. **Human & Active Responder Gate:** If `response.provider_type = 'ai'` → `awarded_micro_emp = 0` (`NON_HUMAN_PROVIDER`). If responder account is `suspended` or `deleted` → `awarded_micro_emp = 0` (`RESPONDER_INACTIVE`).
+4. **Human & Active Responder Gate:** If `response.provider_type = 'ai'` → record `responses.rating` without inserting into `mining_awards` (since `responder_id` is `NULL`) and return `awarded_micro_emp = 0` (`NON_HUMAN_PROVIDER`). If a human responder account is `suspended` or `deleted` → insert `mining_awards` with `awarded_micro_emp = 0` and `cap_reason = 'RESPONDER_INACTIVE'`.
 5. **Minimum Substance Gate:** Response must contain at least `12` non-whitespace Unicode code points (excluding pure punctuation/whitespace spam) to qualify for mining.
 6. **Consecutive Burst Cap:** If the same responder sends multiple consecutive responses to the same prompt, **at most 2 responses per `(prompt_id, responder_id)`** may trigger Controlled Mining (and total mined across that `(prompt_id, responder_id)` pair is still capped at `50 EMP`).
 
@@ -51,6 +51,11 @@ Trim leading/trailing whitespace and collapse internal whitespace runs to single
 
 Compute normalized token count $T$ deterministically:
 $$T = \text{clamp}\left(\left\lceil \frac{N_{\text{cjk}}}{1.5} + \frac{N_{\text{other}}}{4.0} \right\rceil,\ 1,\ 4000\right)$$
+
+**Token-Count Unit-Test Vectors:**
+- `"Hello world! This is a test."` → `T = 6`
+- `"こんにちは、世界！テストです。"` → `T = 10`
+- `"NE3XSのAdaptive Parallel Routerを設計する。"` → `T = 12`
 
 For rating $Q \in \{4, 5\}$ and current supply-demand multiplier $D \in [0.5, 2.0]$:
 $$R_{\text{raw}} = \left( B + \alpha \cdot \ln\left(1 + \frac{T}{\tau}\right) \right) \cdot \left(\frac{Q}{5}\right) \cdot D$$
@@ -111,7 +116,7 @@ An asker may send a direct voluntary tip (`1 EMP` to `200 EMP`) to any active hu
 ## 5. Anti-Sybil, Anti-Collusion & Anti-Farming Invariants
 
 Because NE3XS intentionally avoids AI content surveillance and collects no email/phone numbers, EMP abuse is prevented structurally:
-1. **Starter Grant Sybil Shield:** New Passkey accounts receive `20.00 EMP` up to **2 starter grants per `/24` IPv4 (or `/48` IPv6) subnet per 24 hours** (tracked via salted subnet hash in `rate_limit_buckets`). Signups beyond this subnet cap still succeed cleanly with `0 EMP` starter grant.
+1. **Starter Grant Sybil Shield:** New Passkey accounts receive `20.00 EMP` up to **2 starter grants per `/24` IPv4 (or `/48` IPv6) subnet per 24 hours** (tracked via `HMAC-SHA256(SUBNET_HASH_SALT, subnet)` in `rate_limit_buckets`). Signups beyond this subnet cap still succeed cleanly with `0 EMP` starter grant.
 2. **Anti-Sybil Transfer Gate:**
    - Utility sinks (`priority`, `fanout`, `context`, `ttl`) are usable immediately with starter EMP.
    - Peer-to-peer EMP outflows (`bounty_reserve`, `direct_tip`) require **either** `account_age >= 24 hours` **or** `>= 1` earned Controlled Mining award, and accounts `< 7 days` old are capped at `50 EMP / 24h` in total peer outflows to any single recipient.

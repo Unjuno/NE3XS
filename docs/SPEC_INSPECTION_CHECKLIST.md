@@ -1,6 +1,6 @@
 # NE3XS — Specification Inspection & Implementation Traceability Matrix
 
-Use this checklist to **inspect and audit Dots's implementation** against the NE3XS specification safely and efficiently. Every requirement and hard invariant maps directly to its governing spec, database table(s), API endpoint(s), and verification test ID.
+Use this checklist to **inspect and audit Dots's implementation** against the NE3XS specification safely and efficiently. Every requirement and hard invariant maps directly to its governing spec, database table(s), API endpoint(s), verification test ID, and ready-to-run read-only SQL audit query.
 
 ---
 
@@ -10,7 +10,7 @@ Run before any code review or milestone sign-off:
 ```bash
 python3 scripts/verify_spec.py
 ```
-Must exit `0` with zero schema, feature-flag, math-vector, cross-reference, or secret-hygiene violations.
+Must exit `0` with zero schema, trigger, feature-flag, math-vector, token-vector, cross-reference, or secret-hygiene violations.
 
 ---
 
@@ -20,14 +20,14 @@ Any single `FAIL` below is an automatic release blocker.
 
 | ID | Hard Invariant | DB / Code Enforcement | Verification Test | Status |
 |---|---|---|---|---|
-| `INV-01` | Zero negative EMP balances | `wallets` `CHECK (available_micro_emp >= 0)`, `CHECK (reserved_micro_emp >= 0)` + `FOR UPDATE` | `C-01`, `/api/audit/ledger-invariants` | `[ ]` |
+| `INV-01` | Zero negative EMP balances | `wallets` `CHECK (available_micro_emp >= 0)`, `CHECK (reserved_micro_emp >= 0)` + `FOR UPDATE` | `C-01`, SQL Audit #2 | `[ ]` |
 | `INV-02` | Server-authoritative EMP (zero client mint) | All mutations server-side + `idempotency_keys` (`request_hash` + `in_progress` lock) | `C-01`, `C-02` | `[ ]` |
-| `INV-03` | Immutable zero-sum double-entry ledger | `trg_ledger_entries_immutable` & `trg_mining_awards_immutable` triggers | `C-01`, `C-04`, `/api/audit/ledger-invariants` | `[ ]` |
-| `INV-04` | Single-mint per response (`<= 50 EMP`) | `mining_awards` `UNIQUE (response_id)` + `CHECK (awarded_micro_emp <= 50000000)` + `409 ALREADY_RATED` | `U-01`, `C-02` | `[ ]` |
+| `INV-03` | Immutable zero-sum double-entry ledger & tamper-evident audit | `trg_ledger_entries_immutable`, `trg_mining_awards_immutable`, `trg_audit_logs_no_update` | `C-01`, `C-04`, SQL Audit #1, #3, #5 | `[ ]` |
+| `INV-04` | Single-mint per response (`<= 50 EMP`) | `mining_awards` `UNIQUE (response_id)` + `CHECK (awarded_micro_emp <= 50000000)` + `409 ALREADY_RATED` | `U-01`, `C-02`, SQL Audit #4 | `[ ]` |
 | `INV-05` | Zero fiat / crypto / ads / paid auto-scaling | No payment SDKs; dynamic queue + `rate_limit_buckets` + `429 QUEUE_SATURATED` | Code inspection + `docs/ROUTING_PROTOCOL.md` §5 | `[ ]` |
 | `INV-06` | Zero server-side persistent chat media | No `BYTEA` in `prompts`/`responses`; P2P WebRTC only (`report_evidence` `<= 2 MiB` isolated) | `migrations/0001_initial_schema.sql`, `U-06` | `[ ]` |
 | `INV-07` | Zero AI surveillance / banned-word filters | Post-report only (`/api/reports`, `/api/mod/reports`); no LLM moderation calls | Code inspection + `docs/SECURITY.md` §3 | `[ ]` |
-| `INV-08` | Per-prompt ephemeral anonymity | HMAC alias `Human #XXXX`; zero peer `user_id` or `credential_id` in JSON | `U-03`, `S-02` | `[ ]` |
+| `INV-08` | Per-prompt ephemeral anonymity | 4-hex HMAC alias `Human #XXXX`; zero peer `user_id` or `credential_id` in JSON | `U-03`, `S-02` | `[ ]` |
 | `INV-09` | Strict participant & block isolation | Server verifies participant on prompt/signal; bidirectional `blocks` exclusion + `block_ref` | `S-01`, E2E #7 | `[ ]` |
 | `INV-10` | Public repo secret hygiene & 18+ gate | `.gitignore`, `scripts/verify_spec.py`, server-bound `webauthn_challenges.age_confirmed` | `S-04`, `verify_spec.py` | `[ ]` |
 
@@ -59,5 +59,64 @@ Any single `FAIL` below is an automatic release blocker.
 | `REQ-20` | Language routing (`ja`/`en` UI, Unicode) | `ROUTING_PROTOCOL` §3 | `user_settings.languages`, `prompts.target_language` | `PATCH /api/me/settings`, `POST /api/prompts` | E2E #2 |
 | `REQ-21` | `NE3XS` + Phase 1–5 AI abstraction | `ARCHITECTURE` §4 | `prompts.inference_mode`, `responses.provider_type` | `POST /api/prompts` | `FF_AI_INFERENCE_PROVIDERS` |
 | `REQ-22` | Autonomous ops + Single-Flight GC + Dots | `ARCHITECTURE` §6–§7, `DEPLOYMENT` §4 | `system_config.gc_lease`, `feature_flags` | `POST /api/internal/gc`, `PATCH /api/admin/flags/:key` | `C-06` |
-| `REQ-23` | Free-tier 10GB cap + priority queue | `ARCHITECTURE` §6, `ROUTING_PROTOCOL` §5 | `rate_limit_buckets`, `system_config` | `GET /api/health` | Load / Watermark |
+| `REQ-23` | Free-tier 10GB cap + priority queue | `ARCHITECTURE` §6, `ROUTING_PROTOCOL` §5 | `rate_limit_buckets`, `system_config` | `GET /api/health` | SQL Audit #6 |
 | `REQ-24` | Public launch on `ne3xs.com` + Legal gates | `DEPLOYMENT` §3, §5 | `WEBAUTHN_RP_ID=ne3xs.com` | `GET /api/health` | PoC #8 + Legal `UNCERTAIN` |
+
+---
+
+## 4. Ready-to-Run Read-Only SQL Audit Suite (Safe Live Inspection)
+
+Execute these read-only queries against staging or production PostgreSQL during implementation inspection. Every violation query MUST return **0 rows** (and Query #5 MUST return **3 rows**):
+
+```sql
+-- Audit #1: Zero-sum double-entry conservation (MUST return 0 rows)
+SELECT tx_id, SUM(delta_micro_emp) AS net_sum
+FROM ledger_entries
+GROUP BY tx_id
+HAVING SUM(delta_micro_emp) <> 0;
+
+-- Audit #2: Wallet-to-ledger reconciliation & non-negativity (MUST return 0 rows)
+WITH ledger_totals AS (
+  SELECT
+    SUBSTRING(account_id FROM 6)::uuid AS user_id,
+    COALESCE(SUM(delta_micro_emp) FILTER (WHERE bucket = 'available'), 0) AS ledger_avail,
+    COALESCE(SUM(delta_micro_emp) FILTER (WHERE bucket = 'reserved'), 0) AS ledger_res
+  FROM ledger_entries
+  WHERE account_id LIKE 'user:%'
+  GROUP BY 1
+)
+SELECT w.user_id, w.available_micro_emp, COALESCE(l.ledger_avail, 0) AS ledger_avail,
+       w.reserved_micro_emp, COALESCE(l.ledger_res, 0) AS ledger_res
+FROM wallets w
+LEFT JOIN ledger_totals l ON l.user_id = w.user_id
+WHERE w.available_micro_emp < 0
+   OR w.reserved_micro_emp < 0
+   OR w.available_micro_emp <> COALESCE(l.ledger_avail, 0)
+   OR w.reserved_micro_emp <> COALESCE(l.ledger_res, 0);
+
+-- Audit #3: Escrow-to-reserved wallet reconciliation (MUST return 0 rows)
+WITH escrow_totals AS (
+  SELECT asker_id, SUM(total_micro_emp - released_micro_emp - refunded_micro_emp) AS open_escrow
+  FROM bounty_escrows
+  GROUP BY asker_id
+)
+SELECT w.user_id, w.reserved_micro_emp, COALESCE(e.open_escrow, 0) AS open_escrow
+FROM wallets w
+LEFT JOIN escrow_totals e ON e.asker_id = w.user_id
+WHERE w.reserved_micro_emp <> COALESCE(e.open_escrow, 0);
+
+-- Audit #4: Single-mint & hard-cap verification (MUST return 0 rows)
+SELECT id, response_id, awarded_micro_emp
+FROM mining_awards
+WHERE awarded_micro_emp < 0 OR awarded_micro_emp > 50000000 OR asker_id = responder_id;
+
+-- Audit #5: Immutability triggers installed & enabled (MUST return 3 rows)
+SELECT tgname, tgenabled
+FROM pg_trigger
+WHERE tgname IN ('trg_ledger_entries_immutable', 'trg_mining_awards_immutable', 'trg_audit_logs_no_update')
+  AND NOT tgisinternal;
+
+-- Audit #6: ChatGPT Sites 10 GB storage watermark check (target < 70% = 7.0 GiB)
+SELECT pg_database_size(current_database()) AS db_bytes,
+       ROUND(pg_database_size(current_database()) / 1073741824.0, 3) AS db_gib;
+```

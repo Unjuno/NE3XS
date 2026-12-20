@@ -35,8 +35,8 @@ To prevent cross-prompt tracking while maintaining internal reputation, blocks, 
 
 ```text
 raw_mac = HMAC-SHA256(key = ALIAS_HMAC_SECRET, msg = prompt_id + ":" + user_id)
-hex_code = UPPER(HEX(raw_mac[0..2]))   // 3 hex bytes -> e.g., "8F2A"
-display_alias = "Human #" + hex_code[0..3]
+hex_code = UPPER(HEX(raw_mac[0..1]))   // First 2 bytes = 4 uppercase hex chars -> e.g., "8F2A"
+display_alias = "Human #" + hex_code
 ```
 
 - **Determinism Within One Prompt:** If responder $U$ sends multiple consecutive responses to Prompt $P_1$, all display `Human #8F2A`, so the asker can follow their thread coherently.
@@ -54,7 +54,7 @@ NE3XS explicitly rejects automated AI conversation monitoring, banned-word filte
 3. **Instant Bidirectional Blocking (`POST /api/blocks`):** Any user can block the ephemeral author of a prompt or response (resolved server-side via `prompt_id` / `response_id` without ever revealing the target's persistent `user_id`; listed via opaque `block_ref`). Blocked pairs are immediately excluded from all future routing and signaling.
 4. **Underage (18+) Enforcement:** If a user is reported and verified to be under 18, their account `status` is immediately set to `suspended`, active sessions are revoked, and pending routing assignments are terminated.
 5. **Non-Content Structural Protections (Always Active):**
-   - PostgreSQL-native per-IP/subnet and per-account rate limiting (`rate_limit_buckets`) on signup, prompt creation, response submission, signaling, and reporting.
+   - PostgreSQL-native per-IP/subnet (hashed with `SUBNET_HASH_SALT`) and per-account rate limiting (`rate_limit_buckets`) on signup, prompt creation, response submission, signaling, and reporting.
    - EMP anti-Sybil & anti-collusion caps (`docs/EMP_PROTOCOL.md` §5).
    - Strict payload byte limits (`16 KiB` text/signaling, `2 MiB` report evidence) and strict XSS/HTML escaping (Markdown rendered safely without raw HTML execution).
 
@@ -69,14 +69,14 @@ NE3XS explicitly rejects automated AI conversation monitoring, banned-word filte
 | `auditor` | Read-only access to `audit_logs`, aggregate metrics, ledger invariant checks | Read user chat content, mutate any data |
 | `admin` / `owner` | Manage `feature_flags`, `system_config`, emergency kill switches, role assignments | Direct manual `UPDATE`/`DELETE` on `ledger_entries` or `wallets` (strictly forbidden by invariant) |
 
-Every privileged action (`moderator`, `admin`, `owner`) MUST write an immutable record to `audit_logs` containing `actor_user_id`, `action`, `target_type`, `target_id`, `reason`, and `created_at`.
+Every privileged action (`moderator`, `admin`, `owner`) MUST write a tamper-evident record to `audit_logs` (`UPDATE` physically forbidden by `trg_audit_logs_no_update`; `DELETE` permitted only for rows `> 30 days` old during `>= 80%` storage-watermark GC) containing `actor_user_id`, `action`, `target_type`, `target_id`, `reason`, and `created_at`.
 
 ---
 
 ## 5. HTTP Security Headers & Input Validation
 
 All responses MUST include:
-- `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; connect-src 'self' wss://ne3xs.com` *(allowing `blob:` strictly for verified local/P2P media rendering while blocking external hosts and inline scripts)*.
+- `Content-Security-Policy`: `default-src 'self'; script-src 'self' 'nonce-<per-request-nonce>'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; connect-src 'self' wss://<WEBAUTHN_RP_ID>` *(Next.js App Router middleware injects a per-request CSP nonce for hydration scripts; `blob:` is allowed strictly for verified local/P2P media rendering; `wss://` matches configured `WEBAUTHN_RP_ID` across preview and production)*.
 - `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: no-referrer`

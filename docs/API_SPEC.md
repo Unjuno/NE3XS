@@ -111,7 +111,7 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 ### 3.3 Ratings & Controlled Mining
 - **`POST /api/responses/:responseId/rate`** *(Auth; asker-only + `Idempotency-Key`)*
   - Body: `{ "rating": 5 }` (`1–5` integer). **Immutable once rated** (re-rating returns `409 ALREADY_RATED`).
-  - If `rating >= 4`, executes Controlled Mining formula (`docs/EMP_PROTOCOL.md` §2) inside the same ACID transaction (returning `awardedMicroEmp: 0` with `capReason: "RESPONDER_INACTIVE" | "NON_HUMAN_PROVIDER"` if responder is inactive or AI).
+  - If `rating >= 4`, executes Controlled Mining formula (`docs/EMP_PROTOCOL.md` §2) inside the same ACID transaction (returning `awardedMicroEmp: 0` with `capReason: "RESPONDER_INACTIVE"` if human responder is inactive, or `"NON_HUMAN_PROVIDER"` without inserting into `mining_awards` if `provider_type = 'ai'`).
   - **Response (`200`):** `{ "responseId": "...", "rating": 5, "miningAward": { "awardedMicroEmp": 13788898, "capReason": null } }`.
 
 ---

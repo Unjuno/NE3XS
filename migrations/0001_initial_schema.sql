@@ -218,7 +218,7 @@ CREATE TABLE mining_awards (
   token_count INTEGER NOT NULL CHECK (token_count >= 1),
   supply_demand_factor NUMERIC(4, 3) NOT NULL CHECK (supply_demand_factor BETWEEN 0.500 AND 2.000),
   awarded_micro_emp BIGINT NOT NULL CHECK (awarded_micro_emp >= 0 AND awarded_micro_emp <= 50000000),
-  cap_reason TEXT, -- NULL if uncapped, else 'RESPONSE_CAP' | 'USER_DAILY_CAP' | 'GLOBAL_DAILY_CAP' | 'PAIRWISE_CAP_REACHED' | 'BURST_CAP_REACHED' | 'RESPONDER_INACTIVE' | 'NON_HUMAN_PROVIDER'
+  cap_reason TEXT CHECK (cap_reason IS NULL OR cap_reason IN ('RESPONSE_CAP', 'USER_DAILY_CAP', 'GLOBAL_DAILY_CAP', 'PAIRWISE_CAP_REACHED', 'BURST_CAP_REACHED', 'NEW_ACCOUNT_CAP', 'MIN_SUBSTANCE_NOT_MET', 'RESPONDER_INACTIVE')),
   ledger_tx_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (asker_id <> responder_id)
@@ -380,6 +380,10 @@ CREATE TABLE audit_logs (
 );
 
 CREATE INDEX idx_audit_logs_created ON audit_logs(created_at DESC);
+
+CREATE TRIGGER trg_audit_logs_no_update
+  BEFORE UPDATE ON audit_logs
+  FOR EACH ROW EXECUTE FUNCTION prevent_ledger_mutation();
 
 CREATE TABLE feature_flags (
   key TEXT PRIMARY KEY,
