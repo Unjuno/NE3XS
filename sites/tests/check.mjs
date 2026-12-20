@@ -221,53 +221,93 @@ assert.ok(!JSON.stringify(ask).includes(b.u));
 assert.equal(ask.reserved, 3 * M);
 const follow = {
   ...p,
-  kind: "unicast",
-  n: 1,
   body: "How did that work?",
   follow: r,
   parent: first.id,
 };
 assert.equal((await call(c, "prompt", follow)).status, 404);
 assert.equal(
-  (await call(a, "prompt", { ...follow, kind: "adaptive" })).status,
+  (await call(a, "prompt", { ...follow, kind: "unicast", n: 1 })).status,
   400,
 );
 assert.equal(
   (await call(a, "prompt", { ...follow, context: ["unexpected"] })).status,
   400,
 );
-q("update users set seen=? where id=?").run(now - 50, b.u);
-assert.equal((await call(a, "prompt", follow)).status, 409);
-q("update users set seen=? where id=?").run(now, b.u);
+const recipients = (child) =>
+  q("select u from assignments where p=? and skip=0 order by rowid")
+    .all(child)
+    .map((row) => row.u);
+const closeChild = async (child) =>
+  assert.equal((await call(a, "close", { p: child })).status, 200);
+q("update users set seen=? where id=?").run(now - 60, b.u);
+const queued = await call(a, "prompt", follow);
+assert.equal(queued.status, 200);
+assert.deepEqual(recipients(queued.id), []);
+q("update users set mode='answer',seen=0 where id=?").run(c.u);
+await sync(c);
+assert.deepEqual(recipients(queued.id), [c.u]);
+await closeChild(queued.id);
+const offline = await call(a, "prompt", follow);
+assert.deepEqual(recipients(offline.id), [c.u]);
+await closeChild(offline.id);
+q("update users set seen=unixepoch() where id=?").run(b.u);
 const fk = id(),
   again = await call(a, "prompt", follow, fk);
 assert.ok(again.ok, JSON.stringify(again));
 assert.deepEqual(await call(a, "prompt", follow, fk), again);
-assert.equal((await call(a, "prompt", follow)).status, 409);
-assert.equal(
-  q("select count(*) n from prompts where kind='follow'").get().n,
-  1,
-);
-const delivered = (await sync(b)).prompts.find((x) => x.id === again.id);
-assert.equal(delivered.kind, "follow");
-assert.deepEqual(JSON.parse(delivered.context), [p.body, reply.body]);
-assert.equal(delivered.delivered, 1);
-assert.ok(!(await sync(c)).prompts.some((x) => x.id === again.id));
-assert.equal((await call(c, "reply", { ...reply, p: again.id })).status, 404);
-assert.equal((await call(b, "skip", { p: again.id })).status, 200);
-assert.ok(!(await sync(b)).prompts.some((x) => x.id === again.id));
-assert.equal((await call(a, "close", { p: again.id })).status, 200);
+assert.deepEqual(recipients(again.id), [b.u, c.u]);
+for (const account of [b, c]) {
+  const result = await sync(account),
+    delivered = result.prompts.find((x) => x.id === again.id);
+  assert.equal(delivered.kind, "adaptive");
+  assert.equal(delivered.continuation, 1);
+  assert.equal(delivered.returningToMe, +(account === b));
+  assert.deepEqual(JSON.parse(delivered.context), [p.body, reply.body]);
+  assert.equal(delivered.delivered, 1);
+  assert.ok(!JSON.stringify(result).includes(b.u));
+  assert.equal(
+    (await call(account, "reply", { ...reply, p: again.id })).status,
+    200,
+  );
+}
+const answers = (await sync(a)).replies.filter((r) => r.p === again.id);
+assert.deepEqual(answers.map((x) => x.previousRespondent).sort(), [0, 1]);
+assert.equal((await call(d, "reply", { ...reply, p: again.id })).status, 404);
+q("update users set mode='answer',seen=0 where id=?").run(d.u);
+await sync(d);
+assert.equal(recipients(again.id).length, 2);
+await closeChild(again.id);
+q("insert into blocks values(?,?)").run(b.u, c.u);
+const skipped = await call(a, "prompt", follow);
+assert.deepEqual(recipients(skipped.id), [b.u, d.u]);
+q("delete from blocks where u=? and v=?").run(b.u, c.u);
+assert.equal((await call(b, "skip", { p: skipped.id })).status, 200);
+assert.ok(!(await sync(b)).prompts.some((x) => x.id === skipped.id));
+assert.deepEqual(recipients(skipped.id), [d.u, c.u]);
+await closeChild(skipped.id);
 q("insert into blocks values(?,?)").run(b.u, a.u);
-assert.equal((await call(a, "prompt", follow)).status, 409);
+assert.equal((await call(a, "prompt", follow)).status, 404);
 q("delete from blocks where u=? and v=?").run(b.u, a.u);
-assert.equal(
-  q("select count(*) n from assignments where p=?").get(again.id).n,
-  1,
-);
+q("update users set mode='ask' where id in (?,?)").run(c.u, d.u);
 console.log(
-  "Direct follow-up, atomic rollback, replay, offline, skip, blocks and third-party isolation OK",
+  "Adaptive follow-up, priority, parallel replies, context, replay, queue, offline fallback, early stop, legacy rejection, skip and blocks OK",
 );
 
+// Even beyond the router's 64-candidate sample, the prior answerer must win a slot.
+const extra = Array.from({ length: 70 }, () => id());
+for (const user of extra)
+  q(
+    "insert into users(id,created,age,mode,seen) values(?,?,1,'answer',unixepoch())",
+  ).run(user, now);
+q("update users set seen=unixepoch() where id=?").run(b.u);
+const crowded = await call(a, "prompt", follow);
+assert.equal(recipients(crowded.id).length, 3);
+assert.equal(recipients(crowded.id)[0], b.u);
+await closeChild(crowded.id);
+for (const user of extra)
+  q("update users set mode='idle' where id=?").run(user);
+console.log("Prior respondent wins first of three slots in a 71-person pool");
 let ratings = await Promise.all(
   Array.from({ length: 10 }, () => call(a, "rate", { r, q: 5 })),
 );

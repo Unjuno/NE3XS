@@ -41,7 +41,7 @@ In direct mode migration 0006 stores invitation metadata and short-lived SDP. Ex
 
 ## Delivery and inbox
 
-Migration 0007 adds an atomic 500-question ceiling and routing indexes. The adaptive path tries one recipient immediately, with alternate candidates if a capacity race occurs. Background sweeps prioritize unassigned questions before expanding to 3, 6 and 10. A reply releases capacity. Direct follow-ups remain exclusive. Answered conversations stay accessible in the sidebar and a collapsed section.
+Migration 0007 adds an atomic 500-question ceiling and routing indexes. The adaptive path tries one recipient immediately, with alternate candidates if a capacity race occurs. Background sweeps prioritize unassigned questions before expanding to 3, 6 and 10. A reply releases capacity. New follow-ups are adaptive prompts. Migration 0009 retains the preferred respondent internally. The original question and selected answer are included for everyone receiving the new prompt. The prior respondent gets first preference if eligible, including before candidate sampling, and up to two others can receive it immediately. Old exclusive conversations stay exclusive. Old unicast follow-up submissions are rejected to avoid broadening their recipients. Answered conversations stay accessible in the sidebar and a collapsed section.
 
 The synthetic burst test submits 120 prompts across two languages, checks delivery to 40 responders with 3 slots each, matches 120 scripted replies to the original askers, and races 12 requests for the last slot. The in-memory SQLite adapter cannot measure production network latency or human response quality.
 

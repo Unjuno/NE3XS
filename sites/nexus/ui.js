@@ -69,7 +69,7 @@ function ledgerName(kind) {
   );
 }
 function whoLabel(r) {
-  return promptBy(r.p)?.kind === "follow"
+  return r.previousRespondent || promptBy(r.p)?.kind === "follow"
     ? t("先ほどの回答者", "Same respondent")
     : r.alias;
 }
@@ -241,8 +241,8 @@ function notice(s) {
 }
 const errors = () => ({
   FOLLOW_UNAVAILABLE: t(
-    "今はこの人に送れません。ほかの人には送信していません。",
-    "This person is unavailable. Nothing was sent to anyone else.",
+    "元の会話を確認できず、送信できませんでした。",
+    "Could not verify the original conversation. Nothing was sent.",
   ),
   NOT_FOUND: t(
     "この会話は終了したか、利用できません。",
@@ -627,7 +627,8 @@ function render() {
     .filter((x) => !answered.has(x.id))
     .sort(
       (a, b) =>
-        Number(b.kind === "follow") - Number(a.kind === "follow") ||
+        Number(!!b.returningToMe || b.kind === "follow") -
+          Number(!!a.returningToMe || a.kind === "follow") ||
         a.created - b.created,
     );
   document.documentElement.lang = en ? "en" : "ja";
@@ -725,7 +726,7 @@ function render() {
           (q) =>
             '<article class="incoming"><div class="entryTag">' +
             icon("ask") +
-            (q.kind === "follow"
+            (q.returningToMe || q.kind === "follow"
               ? t("あなたへの続きの質問", "Follow-up for you")
               : t("新しい質問", "New question")) +
             "</div>" +
@@ -783,7 +784,7 @@ function render() {
       ? t("端末の履歴", "Local archive")
       : closed
         ? t("終了", "Closed")
-        : p.kind === "follow"
+        : p.continuation || p.kind === "follow"
           ? t("会話の続き", "Follow-up")
           : p.bounty
             ? t("懸賞 ", "Bounty ") + emp(p.bounty)
@@ -806,7 +807,7 @@ function render() {
     if (ctx.length)
       out +=
         '<details class="prior" ' +
-        (p.kind === "follow" ? "open" : "") +
+        (p.continuation || p.kind === "follow" ? "open" : "") +
         "><summary>" +
         t("これまでの会話", "Earlier conversation") +
         "</summary>" +
@@ -874,7 +875,7 @@ function render() {
         '<article class="response"><div class="row"><span class="humanMark" aria-hidden="true">' +
         (a
           ? icon("answer")
-          : p.kind === "follow"
+          : r.previousRespondent || p.kind === "follow"
             ? icon("follow")
             : sigil(r.alias)) +
         '</span><b class="green">' +
@@ -896,7 +897,7 @@ function render() {
       if (!a) {
         out +=
           '<div class="row actions">' +
-          (canTalk
+          (canTalk && p.kind !== "follow"
             ? btn("follow", icon("follow") + t("続きを聞く", "Follow up"), r.id)
             : "") +
           (live
@@ -925,14 +926,16 @@ function render() {
   }
   if (a && p) {
     const next = queue.find(
-      (x) => x.id !== p.id && (x.kind === "follow" || answered.has(p.id)),
+      (x) =>
+        x.id !== p.id &&
+        (x.returningToMe || x.kind === "follow" || answered.has(p.id)),
     );
     if (next)
       out +=
         '<div class="nextReply">' +
         btn(
           "open",
-          next.kind === "follow"
+          next.returningToMe || next.kind === "follow"
             ? t("続きの質問が届きました →", "A follow-up arrived →")
             : t("次の質問へ →", "Next question →"),
           next.id,
@@ -1238,7 +1241,7 @@ function guide() {
         ],
         [
           "Pick up the conversation",
-          "Follow up with just that person, or use ••• to quote a reply in a new question.",
+          "Follow-ups prioritize the previous respondent and share your question and the selected answer with other respondents too.",
         ],
         [
           "Take a turn answering",
@@ -1256,7 +1259,7 @@ function guide() {
         ],
         [
           "気になる答えから、次の質問へ",
-          "「続きを聞く」で、その人だけにもう一問。別の人にも聞きたいときは「•••」から回答を引用できます。",
+          "「続きを聞く」では前の回答者を優先し、元の質問と選んだ回答を添えて、ほかの人にも届けます。",
         ],
         [
           "今度はあなたが回答者に",
@@ -1889,13 +1892,13 @@ async function action(a, id, q) {
         "</b><div>" +
         e(r.body) +
         "</div></div><label>" +
-        t("この回答者だけに送信", "Send only to this person") +
+        t("続きの質問", "Your follow-up") +
         '<textarea id="followBody" name="question" required maxlength="6000" rows="3" placeholder="' +
         t("もう少し教えてほしいことは？", "What else would you like to know?") +
         '"></textarea></label><small>' +
         t(
-          "元の質問とこの回答を添えて送ります。",
-          "Includes the original question and this answer.",
+          "この回答者を優先し、元の質問とこの回答を添えて、ほかの人にも届けます。",
+          "This respondent gets priority. Other people can also receive your original question, this answer and your follow-up.",
         ) +
         "</small>",
       t("送信", "Send"),
@@ -1908,8 +1911,8 @@ async function action(a, id, q) {
           body: v.question.trim(),
           context: [],
           lang: en ? "en" : "ja",
-          kind: "unicast",
-          n: 1,
+          kind: "adaptive",
+          n: 3,
           days: 1,
           priority: 0,
           bounty: 0,

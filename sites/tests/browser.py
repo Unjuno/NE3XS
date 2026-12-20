@@ -177,6 +177,7 @@ with sync_playwright() as p:
  a.wait_for_selector('#order',timeout=16000)
  a.select_option('#order','who')
  a.locator('[data-a=follow]').first.click()
+ assert 'ほかの人にも' in a.inner_text('#fields') and not a.locator('#fields select,#fields input').count()
  a.fill('#followBody','Which chapter should I start with?')
  a.click('#apply');a.wait_for_selector('dialog',state='hidden')
  a.wait_for_selector('.prior')
@@ -194,7 +195,7 @@ with sync_playwright() as p:
  a.click('#x')
  assert 'reading habit' in a.locator('.replyText').text_content()
  assert api(a)['balance']==18000000
- print('PASS direct conversation across accounts, reply menu and optional rating')
+ print('PASS adaptive continuation across accounts, reply menu and optional rating')
  print('PASS profile removed from both roles and API')
  for page,mode in [(a,'answer'),(b,'ask')]:api(page,'mode',dict(mode=mode,lang=['ja'],tags='',cap=3))
  second=api(b,'prompt',question)['id']
