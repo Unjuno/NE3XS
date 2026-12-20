@@ -409,8 +409,8 @@ function terms() {
     t("利用条件とプライバシー", "Terms and privacy") +
     "</summary><p>" +
     t(
-      "試験運用。投稿と選択した文脈は配信相手に共有されます。個人情報、違法投稿、嫌がらせ、なりすましは禁止。問題は投稿の通報ボタンから。通報時に対象投稿を最大30日保存し、担当者が確認します。本文の削除処理は受付期限の24時間後から。端末履歴は設定から消去できます。認証・取引記録はサービス運用中保持します。EMPは無償、換金不可。",
-      "Test service. Recipients see posts and selected context. No personal data, illegal content, harassment or impersonation. Report a post for review. Report snapshots retained up to 30 days. Text cleanup begins 24h after expiry. Clear device history in settings. Authentication and transaction records retained during operation. EMP has no cash value.",
+      "試験運用。投稿と選択した文脈は配信相手に共有されます。個人情報、違法投稿、嫌がらせ、なりすましは禁止。問題は投稿の通報ボタンから。通報時に対象投稿を最大30日保存し、担当者が確認します。本文は受付期限の24時間後から順次削除。続きの復元に必要な本文は、参照する質問の期限後24時間まで保持し、その後順次削除。端末履歴は設定から消去できます。認証・取引記録はサービス運用中保持します。EMPは無償、換金不可。",
+      "Test service. Recipients see posts and selected context. No personal data, illegal content, harassment or impersonation. Report a post for review. Report snapshots retained up to 30 days. Text cleanup starts 24h after expiry of the last question referencing it, including for context recovery. Clear device history in settings. Authentication and transaction records retained during operation. EMP has no cash value.",
     ) +
     "</p></details>"
   );
@@ -429,7 +429,13 @@ async function cache(save, generation = syncGeneration) {
     store = db
       .transaction("archive", save ? "readwrite" : "readonly")
       .objectStore("archive");
-  if (save) store.put(saved, accountScope);
+  if (save)
+    await new Promise((resolve, reject) => {
+      const tx = store.transaction;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      store.put(saved, accountScope);
+    });
   else {
     const result = await new Promise((resolve, reject) => {
       let r = store.get(accountScope);
@@ -502,7 +508,7 @@ async function sync(force = false) {
     mode = v.mode;
     if (!changed && !force) return;
     if (active && !promptBy(active)) reset();
-    for (let p of v.prompts.filter((p) => p.mine)) {
+    for (let p of v.prompts.filter((p) => p.mine).reverse()) {
       let item = { ...p, replies: v.replies.filter((r) => r.p === p.id) };
       archive = [item, ...archive.filter((x) => x.id !== p.id)].slice(0, 150);
     }

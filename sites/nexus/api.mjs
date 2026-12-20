@@ -665,7 +665,7 @@ async function handle(req, env) {
       let candidates = await all(
         "select id,tags,cap," +
           busy +
-          " busy,(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select sum(rating) from responses where u=users.id),0) total,(select count(*) from assignments where u=users.id) received,(select count(distinct p) from responses where u=users.id) answered from users where " +
+          " busy,coalesce((select rated from retired_stats where u=users.id),0)+(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select total from retired_stats where u=users.id),0)+coalesce((select sum(rating) from responses where u=users.id),0) total,coalesce((select received from retired_stats where u=users.id),0)+(select count(*) from assignments where u=users.id) received,coalesce((select answered from retired_stats where u=users.id),0)+(select count(distinct p) from responses where u=users.id) answered from users where " +
           eligible +
           " and not exists(select 1 from assignments where u=users.id and p=?) " +
           (p.preferred
@@ -728,13 +728,48 @@ async function handle(req, env) {
   const earnedSQL =
     "exists(select 1 from movements where dst=? and kind='mine')";
   const aged = me.created <= now - day;
+  async function lookup(ids) {
+    if (!ids.length) return new Map();
+    const list = JSON.stringify([...new Set(ids)]);
+    const rows = await all(
+      "select r.id,r.u author,r.body a,p.body q from responses r join prompts p on p.id=r.p where r.id in(select value from json_each(?)) union all select id,author,a,q from dag_seed where id in(select value from json_each(?))",
+      list,
+      list,
+    );
+    return new Map(rows.map((r) => [r.id, r]));
+  }
+  function renderPath(refs, visible, map) {
+    return JSON.stringify(
+      visible.flatMap(([i, q, a]) => {
+        const r = map.get(refs[i]);
+        if (!r?.q || !r.a) fail("REFRESH_CONTEXT", 409);
+        return [
+          q === null ? r.q : r.q.slice(0, q - 1) + "…",
+          a === null ? r.a : r.a.slice(0, a - 1) + "…",
+        ];
+      }),
+    );
+  }
+  function encodePath(refs, turns, stored, indices, items) {
+    return [
+      JSON.stringify(stored.map((i) => refs[i])),
+      JSON.stringify(
+        indices.map((i, n) => [
+          stored.indexOf(i),
+          ...turns[i].map((v, j) =>
+            v === items[n * 2 + j] ? null : items[n * 2 + j].length,
+          ),
+        ]),
+      ),
+    ];
+  }
   async function branch(rid, parent) {
     const row = await one(
       `select r.u,r.body reply,p.body question,p.lang,p.tag,p.context,f.preferred,fc.authors,fc.trimmed,
- cp.tier,cp.pins,cp.overflow,cp.lost
+ cp.tier,cp.pins,cp.overflow,cp.lost,dp.refs,dp.visible
  from responses r join prompts p on p.id=r.p
  left join follow_routes f on f.child=p.id left join follow_context fc on fc.child=p.id
- left join context_plans cp on cp.child=p.id
+ left join dag_paths dp on dp.child=p.id left join context_plans cp on cp.child=p.id
  where r.id=? and p.id=? and p.u=? and p.kind!='follow' and p.closed=0 and p.expires>unixepoch()
  and not exists(select 1 from blocks where (u=p.u and v=r.u) or (v=p.u and u=r.u))`,
       rid,
@@ -742,6 +777,29 @@ async function handle(req, env) {
       u,
     );
     if (!row) fail("NOT_FOUND", 404);
+    if (row.refs) {
+      const refs = JSON.parse(row.refs),
+        visible = JSON.parse(row.visible),
+        map = await lookup(refs);
+      const turns = refs.map((id) => {
+        const r = map.get(id);
+        if (!r?.q || !r.a) fail("REFRESH_CONTEXT", 409);
+        return [r.q, r.a];
+      });
+      const sources = refs.map((id) => map.get(id).author);
+      row.context = renderPath(refs, visible, map);
+      row.authors = JSON.stringify(visible.map(([i]) => sources[i]));
+      return {
+        row,
+        turns: [...turns, [row.question, row.reply]],
+        sources: [...sources, row.u],
+        refs: [...refs, rid],
+        visibleRefs: [...visible.map(([i]) => refs[i]), rid],
+        tier: row.tier ?? 0,
+        pins: JSON.parse(row.pins || "[]"),
+        lost: !!(row.lost ?? row.trimmed),
+      };
+    }
     const entries = row.preferred ? JSON.parse(row.context) : [];
     const sources = row.preferred
       ? row.authors
@@ -756,10 +814,26 @@ async function handle(req, env) {
       turns.splice(pos, replace ? 1 : 0, pair);
       sources.splice(pos, replace ? 1 : 0, author);
     }
+    const seeds = turns.map(([q, a], i) => [
+      "legacy:" + parent + ":" + i,
+      q,
+      a,
+      sources[i],
+    ]);
+    const hidden = new Set(
+      JSON.parse(row.overflow || "[]")
+        .filter((x) => !x[3])
+        .map((x) => x[0]),
+    );
+    const refs = seeds.map((x) => x[0]);
+    const visibleRefs = refs.filter((_, i) => !hidden.has(i));
     turns.push([row.question, row.reply]);
     sources.push(row.u);
     return {
       row,
+      seeds,
+      refs: [...refs, rid],
+      visibleRefs: [...visibleRefs, rid],
       turns,
       sources,
       tier: row.tier ?? 0,
@@ -812,14 +886,36 @@ async function handle(req, env) {
           now,
         )
       ) {
+        const usage =
+          (await sql("select 1 as ready").all()).meta?.size_after ?? null;
         await db.batch([
+          sql(
+            "insert or replace into storage_checks values(1,?,?,?)",
+            now,
+            usage,
+            usage == null
+              ? null
+              : ([90, 80, 70].find((x) => usage >= (10737418240 * x) / 100) ??
+                  0),
+          ),
           refund("closed=1 or expires<=?", now),
           sql(
-            "update prompts set body='',context='[]' where expires<? and body!=''",
+            "delete from dag_paths where child in(select id from prompts where expires<?)",
             now - day,
           ),
           sql(
-            "update responses set body='' where body!='' and p in(select id from prompts where expires<?)",
+            "delete from dag_seed where id not in(select e.value from dag_paths d,json_each(d.refs) e)",
+          ),
+          sql(
+            "update prompts set context='[]' where expires<? and context!='[]'",
+            now - day,
+          ),
+          sql(
+            "update prompts set body='' where expires<? and body!='' and id not in(select r.p from dag_paths d,json_each(d.refs) e join responses r on r.id=e.value)",
+            now - day,
+          ),
+          sql(
+            "update responses set body='' where body!='' and p in(select id from prompts where expires<?) and id not in(select e.value from dag_paths d,json_each(d.refs) e)",
             now - day,
           ),
           ...["sessions", "challenges", "limits", "peer_links"].map((t) =>
@@ -833,6 +929,19 @@ async function handle(req, env) {
             "delete from context_plans where child in (select id from prompts where expires<?)",
             now - day,
           ),
+          // Roll up only fully scrubbed, unreferenced threads, in the same atomic batch.
+          sql(
+            `insert into retirement select id from prompts where expires<? and body='' and not exists(select 1 from responses r where r.p=prompts.id and r.body!='') order by expires limit 500`,
+            now - 30 * day,
+          ),
+          sql(`insert into retired_stats select a.u,count(r.rating),coalesce(sum(r.rating),0),count(distinct a.p),count(distinct r.p)
+            from assignments a left join responses r on r.p=a.p and r.u=a.u where a.p in(select p from retirement) group by a.u
+            on conflict(u) do update set rated=rated+excluded.rated,total=total+excluded.total,received=received+excluded.received,answered=answered+excluded.answered`),
+          sql("delete from branches where child in(select p from retirement)"),
+          sql("delete from responses where p in(select p from retirement)"),
+          sql("delete from assignments where p in(select p from retirement)"),
+          sql("delete from prompts where id in(select p from retirement)"),
+          sql("delete from retirement"),
           sql("delete from reports where at<?", now - 30 * day),
           sql(
             "update users set net=null where net is not null and created<?",
@@ -859,7 +968,7 @@ async function handle(req, env) {
         await dispatch();
     }
     let prompts = await all(
-      "select id,body,context,lang,tag,kind,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+      "select id,body,context,lang,tag,kind,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
         " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
         access +
@@ -877,6 +986,17 @@ async function handle(req, env) {
       u,
       u,
     );
+    const paths = [];
+    for (const p of prompts) {
+      if (p.dagRefs)
+        paths.push([p, JSON.parse(p.dagRefs), JSON.parse(p.dagVisible)]);
+      delete p.dagRefs;
+      delete p.dagVisible;
+    }
+    const selected = await lookup(
+      paths.flatMap(([, refs, v]) => v.map(([i]) => refs[i])),
+    );
+    for (const [p, refs, v] of paths) p.context = renderPath(refs, v, selected);
     let replies = await all(
       "select r.id,r.p,r.body,r.rating,r.ask,r.at,a.alias,exists(select 1 from follow_routes where child=r.p and preferred=r.u) previousRespondent,r.u=? mine from responses r join assignments a on a.u=r.u and a.p=r.p join prompts on prompts.id=r.p where prompts.expires>? and prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
         access +
@@ -1041,7 +1161,8 @@ async function handle(req, env) {
     )
       fail("CONTEXT_OR_FANOUT");
     // Reject legacy exclusive clients. Their send dialog promised a single recipient.
-    let savedPlan = null,
+    let savedPath = null,
+      savedPlan = null,
       upgrade = 0;
     if (b.plan && (!b.follow || !b.inherit)) fail("INVALID_INPUT");
     let target = null,
@@ -1060,6 +1181,13 @@ async function handle(req, env) {
         fail("INVALID_INPUT");
       const pathData = await branch(b.follow, b.parent);
       target = pathData.row;
+      if (pathData.seeds?.length && (b.plan || b.inherit))
+        tx.push(
+          sql(
+            `insert or ignore into dag_seed select json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]') from json_each(?)`,
+            JSON.stringify(pathData.seeds),
+          ),
+        );
       if (b.plan) {
         const { turns, sources, tier, lost } = pathData;
         const requested = b.plan.tier;
@@ -1072,17 +1200,18 @@ async function handle(req, env) {
         authors = chosen.indices.map((i) => sources[i]);
         b.context = chosen.items;
         trimmed = lost || chosen.trimmed;
-        const extra = chosen.extra.map(({ pos, i }) => [
-          pos,
-          turns[i],
-          sources[i],
-          chosen.indices.includes(i),
-        ]);
+        savedPath = encodePath(
+          pathData.refs,
+          turns,
+          chosen.stored,
+          chosen.indices,
+          chosen.items,
+        );
         savedPlan = [
           requested,
           JSON.stringify(chosen.storedPins),
           JSON.stringify(chosen.visiblePins),
-          JSON.stringify(extra),
+          "[]",
           +(lost || chosen.stored.length < turns.length),
         ];
       } else {
@@ -1104,6 +1233,19 @@ async function handle(req, env) {
         );
         sources.push(target.u);
         authors = window.pairs.map((i) => sources[i]);
+        if (!inherit || !target.overflow || target.overflow === "[]") {
+          const refs = inherit ? pathData.visibleRefs : [b.follow];
+          const turns = refs.map(
+            (id) => pathData.turns[pathData.refs.indexOf(id)],
+          );
+          savedPath = encodePath(
+            refs,
+            turns,
+            window.pairs,
+            window.pairs,
+            window.items,
+          );
+        }
         b.context = window.items;
         trimmed = window.trimmed;
       }
@@ -1131,7 +1273,7 @@ async function handle(req, env) {
         p,
         u,
         b.body,
-        JSON.stringify(b.context),
+        savedPath ? "[]" : JSON.stringify(b.context),
         b.lang,
         b.tag,
         b.kind,
@@ -1169,13 +1311,15 @@ async function handle(req, env) {
         sql(
           "insert into follow_context(child,authors,trimmed) values(?,?,?)",
           p,
-          JSON.stringify(authors),
+          JSON.stringify(savedPath ? [...new Set(authors)] : authors),
           +trimmed,
         ),
         guard(safeQuote("?", "?"), u, u, p),
         clear,
       );
     }
+    if (savedPath)
+      tx.push(sql("insert into dag_paths values(?,?,?)", p, ...savedPath));
     if (savedPlan)
       tx.push(
         sql(
