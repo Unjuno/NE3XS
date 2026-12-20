@@ -1066,7 +1066,7 @@ async function handle(req, env) {
       u,
       Number(url.searchParams.get("cursor")) || 0,
     );
-    return json({
+    const state = {
       fee: await userFee(market.fee),
       incoming: !!(await one(
         "select 1 from peer_links where dst=? and expires>? and phase in ('invite','https_invite') limit 1",
@@ -1089,7 +1089,16 @@ async function handle(req, env) {
       lang: me.lang,
       tags: me.tags,
       cap: me.cap,
-    });
+    };
+    if (req.headers.has("X-NE3XS-Revision")) {
+      const tag = await hash(
+        JSON.stringify({ ...state, serverTime: 0, events: [] }),
+      );
+      if (!events.length && req.headers.get("X-NE3XS-Revision") === tag)
+        return json({ unchanged: true, serverTime: state.serverTime });
+      return json({ ...state, revision: tag });
+    }
+    return json(state);
   }
   if (path === "logout") {
     await sql("delete from sessions where id=?", sid).run();

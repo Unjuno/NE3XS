@@ -278,7 +278,41 @@ const errors = () => ({
   ),
   LOGIN: t("再ログインしてください", "Sign in again"),
 });
-let blockedMonth;
+let blockedMonth,
+  hiddenTimer,
+  revision = "",
+  wire,
+  wireVersion = 0,
+  readingLive = false;
+function restoreFrame(frame) {
+  if (typeof frame === "number") {
+    if (!wire) throw Error("Missing base");
+    return { ...wire, events: [], serverTime: frame };
+  }
+  if (!frame.v) return frame;
+  if (frame.full) wire = frame.full;
+  else {
+    if (!wire || frame.b !== wireVersion) throw Error("Sync reset");
+    const apply = (patch, rows) =>
+      patch
+        ? patch.map((x) => {
+            if (typeof x !== "number") return x;
+            if (!rows[x]) throw Error("Missing row");
+            return rows[x];
+          })
+        : rows;
+    wire = {
+      ...wire,
+      ...frame.m,
+      prompts: apply(frame.p, wire.prompts),
+      replies: apply(frame.r, wire.replies),
+      events: frame.e || [],
+      serverTime: frame.t,
+    };
+  }
+  wireVersion = frame.v;
+  return { ...wire };
+}
 let streamSocket,
   retryLive = 0,
   seq = 0;
@@ -286,6 +320,9 @@ const pendingReads = new Map();
 function stopLive() {
   const s = streamSocket;
   streamSocket = null;
+  wire = null;
+  wireVersion = 0;
+  readingLive = false;
   if (s) s.close();
   for (const done of [...pendingReads.values()]) done(null);
 }
@@ -294,7 +331,7 @@ function liveRead(path) {
     !data ||
     document.hidden ||
     data.pressure >= 2 ||
-    mode === "idle" ||
+    (mode === "idle" && !streamSocket) ||
     Date.now() < retryLive ||
     !window.WebSocket
   )
@@ -304,23 +341,38 @@ function liveRead(path) {
       const s = (streamSocket = new WebSocket(
         "wss://" + location.host + "/api/live",
       ));
-      s.onclose = () => {
+      s.onclose = (event) => {
         if (s === streamSocket) {
-          retryLive = Date.now() + 60000;
+          retryLive = event.reason === "renew" ? 0 : Date.now() + 60000;
           stopLive();
         }
       };
       s.onmessage = (e) => {
         if (s !== streamSocket) return;
-        const [key, status, v] = JSON.parse(e.data);
-        pendingReads.get(key)?.({ ok: status === 200, json: async () => v });
+        try {
+          const [key, status, body] = JSON.parse(e.data);
+          const done = pendingReads.get(key);
+          if (!done) return;
+          const v = status === 200 && done.sync ? restoreFrame(body) : body;
+          done({ ok: status === 200, json: async () => v });
+        } catch {
+          stopLive();
+        }
       };
     } catch {
       retryLive = Date.now() + 60000;
     }
     return null;
   }
-  if (streamSocket.readyState !== 1 || pendingReads.size >= 2) return null;
+  if (!path) return null;
+  const syncPath = path.startsWith("sync/");
+  if (
+    streamSocket.readyState !== 1 ||
+    pendingReads.size >= 2 ||
+    (syncPath && readingLive)
+  )
+    return null;
+  if (syncPath) readingLive = true;
   return new Promise((resolve) => {
     const key = ++seq;
     const timeout = setTimeout(() => {
@@ -329,11 +381,15 @@ function liveRead(path) {
     }, 6500);
     pendingReads.set(key, (value) => {
       pendingReads.delete(key);
+      if (syncPath) readingLive = false;
       clearTimeout(timeout);
       resolve(value);
     });
     try {
-      streamSocket.send(JSON.stringify([key, path]));
+      pendingReads.get(key).sync = syncPath;
+      streamSocket.send(
+        JSON.stringify(syncPath ? [key, path, wireVersion] : [key, path]),
+      );
     } catch {
       stopLive();
     }
@@ -341,7 +397,8 @@ function liveRead(path) {
 }
 window.addEventListener("pagehide", stopLive);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) stopLive();
+  clearTimeout(hiddenTimer);
+  if (document.hidden) hiddenTimer = setTimeout(stopLive, 60000);
 });
 async function api(path, payload, requestKey) {
   let headers = { "X-NE3XS-Client": "1" },
@@ -352,7 +409,11 @@ async function api(path, payload, requestKey) {
     init.method = "POST";
     init.body = JSON.stringify(payload);
   }
-  if (["finish", "logout", "mode"].includes(path)) stopLive();
+  if (["finish", "logout"].includes(path)) {
+    stopLive();
+    revision = "";
+  }
+  if (path.startsWith("sync/")) headers["X-NE3XS-Revision"] = revision || "-";
   let res =
       (!payload &&
         /^(sync\/events|rtc\/list)\?/.test(path) &&
@@ -536,10 +597,17 @@ async function sync(force = false) {
   try {
     let v = await api("sync/events?cursor=" + cursor);
     if (generation !== syncGeneration) return;
+    if (offline) force = true;
     offline = false;
     // Clock updates must not trigger a redraw while the user is reading.
     if (Number.isFinite(v.serverTime)) clockOffset = v.serverTime - Date.now();
     delete v.serverTime;
+    if (v.unchanged) {
+      if (force || offline) render();
+      return;
+    }
+    revision = v.revision || "";
+    delete v.revision;
     if (!data || scope !== v.local) {
       archive = [];
       cursor = 0;
@@ -589,6 +657,7 @@ async function sync(force = false) {
     if (v.pressure === 3 && data?.pressure !== 3) notice(errors().BUDGET_PAUSE);
     data = v;
     mode = v.mode;
+    if (!streamSocket) liveRead(null);
     if (!changed && !force) return;
     if (active && !promptBy(active)) reset();
     for (let p of v.prompts.filter((p) => p.mine).reverse()) {
@@ -604,6 +673,8 @@ async function sync(force = false) {
   } catch (err) {
     if (generation !== syncGeneration) return;
     if (err.code === "LOGIN") {
+      stopLive();
+      revision = "";
       mode = "ask";
       scope = "";
       cursor = 0;
