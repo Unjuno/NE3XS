@@ -599,7 +599,7 @@ function panel(kind, trigger, title, body, submit, fn) {
   return sheet(title, body, submit, fn, {
     kind,
     trigger,
-    inline: kind === "follow" || kind === "options",
+    inline: kind === "follow",
   });
 }
 const byAction = (action, id) => () =>
@@ -621,16 +621,6 @@ document.addEventListener(
       !ev.target.closest("button,a,select,input,textarea")
     )
       return;
-    if (surface.kind === "options" && ev.target.closest("#composer textarea"))
-      return;
-    if (surface.kind === "options" && ev.target.closest("#send,#amount")) {
-      if (!$("#sheet").reportValidity()) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        return;
-      }
-      cb(Object.fromEntries(new FormData($("#sheet"))));
-    }
     if (!dismissPanel() || same) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -675,18 +665,10 @@ function sheet(title, body, submit, fn, presentation = null) {
     surface.trigger()?.setAttribute("aria-expanded", "true");
     dialog.show();
     positionPanel();
-    if (surface.kind === "switcher")
-      $("#fields [data-a=mode]:has(span)")?.focus({ preventScroll: true });
     if (surface.inline)
       requestAnimationFrame(() => {
         if (surface !== presentation) return;
         dialog.scrollIntoView({ block: "nearest" });
-        if (
-          surface.kind === "options" &&
-          dialog.offsetHeight + $("#composer").offsetHeight + 22 <
-            $("#scroll").clientHeight
-        )
-          $("#composer").scrollIntoView({ block: "nearest" });
       });
   } else dialog.showModal();
   $("#fields").scrollTop = 0;
@@ -1269,8 +1251,25 @@ function price() {
       ? t("報酬希望", "Request") + (ask ? " " + ask : "")
       : t("懸賞", "Bounty") + (cfg.bounty ? " " + cfg.bounty : ""));
   $("#amount").hidden = !data;
-  $("#options").innerHTML = icon("settings") + t("詳細", "Options");
+  $("#options").innerHTML = icon("settings") + t("配信設定", "Options");
   $("#options").hidden = mode === "answer";
+  showChoices();
+  if (!$("#deliveryOptions").hidden) {
+    const cost = amount;
+    const extra = 2 * (cfg.days - 1);
+    const base = cost - extra - [0, 2, 5][cfg.priority] - cfg.bounty;
+    const breakdown = [
+      base ? t("基本・文脈 ", "Base & context ") + base : "",
+      cfg.priority ? t("優先度 ", "Priority ") + [0, 2, 5][cfg.priority] : "",
+      extra ? t("期間 ", "Duration ") + extra : "",
+      cfg.bounty ? t("懸賞 ", "Bounty ") + cfg.bounty : "",
+    ].filter(Boolean);
+    $("#costDetail").textContent =
+      shortage(cost) ||
+      (breakdown.length
+        ? breakdown.join(" + ") + " EMP"
+        : t("標準・1日は追加消費なし", "Standard for 1 day · no extra EMP"));
+  }
   return amount;
 }
 function timeLeft(expires) {
@@ -1405,6 +1404,7 @@ function backToQuestion(keep) {
 }
 
 function render() {
+  if (mode !== "ask" && !$("#deliveryOptions").hidden) closeDelivery();
   if (
     previousPrompt !== active ||
     !data ||
@@ -1486,11 +1486,11 @@ function render() {
   $("#send").ariaLabel = t("送信", "Send");
   $("#theme").ariaLabel = t("明暗を切り替え", "Toggle light and dark");
   $("#language").textContent = en ? "JA" : "EN";
-  $("#model").innerHTML =
-    '<span class="dot"></span> ' +
-    (mode === "answer" ? t("回答中", "Answering") : "Human") +
-    " " +
-    icon("down");
+  for (const item of all("#model button")) {
+    item.textContent =
+      item.dataset.id === "ask" ? t("質問", "Ask") : t("回答", "Answer");
+    item.setAttribute("aria-pressed", String(item.dataset.id === mode));
+  }
   $("#model").ariaLabel = t(
     "質問・回答の切り替え",
     "Switch between ask and answer",
@@ -1524,6 +1524,7 @@ function render() {
     "匿名でやりとりできます。個人情報は書かないでください。",
     "People write the replies. Keep personal information private.",
   );
+  if ($("#composer").hidden && !$("#deliveryOptions").hidden) closeDelivery();
   let out = "";
   if (a && !p)
     out =
@@ -1835,6 +1836,7 @@ function safety(id) {
 const save = () => t("保存", "Save"),
   confirmText = () => t("確定", "Confirm");
 function reset() {
+  clearDelivery();
   retryDraft = null;
   active = "";
   selected = [];
@@ -1923,6 +1925,7 @@ function settings() {
         localStorage.setItem("whileWaiting:" + scope, v.offers);
       en = (localStorage.locale = v.locale) === "en";
       cfg.lang = replyLanguage();
+      closeDelivery();
       paint();
       render();
     },
@@ -2142,28 +2145,13 @@ function guide() {
     () => {},
   );
 }
-$("#model").onclick = () =>
-  panel(
-    "switcher",
-    () => $("#model"),
-    t("モード", "Mode"),
-    Object.entries(modes())
-      .map(([k, l]) =>
-        btn(
-          "mode",
-          icon(k) + l + (mode === k ? '<span aria-hidden="true">✓</span>' : ""),
-          k,
-        ),
-      )
-      .join(""),
-  );
-
 $("#how").onclick = guide;
 $("#settings").onclick = settings;
 $("#language").onclick = () => {
   en = !en;
   localStorage.locale = en ? "en" : "ja";
   cfg.lang = replyLanguage();
+  closeDelivery();
   render();
 };
 $("#theme").onclick = () => {
@@ -2225,106 +2213,176 @@ const langs = [
   ["pt", "Português"],
 ];
 const languageName = (code) => langs.find(([k]) => code === k)?.[1] || code;
-$("#options").onclick = () => {
-  const custom = !langs.some(([k]) => k === cfg.lang);
-  panel(
-    "options",
-    () => $("#options"),
-    t("質問の詳細", "Question options"),
-    '<div class="preferences">' +
-      select(
-        t("回答してほしい言語", "Reply language"),
-        "lang",
-        [
-          ["auto", t("表示言語に合わせる", "Match display language")],
-          ...langs,
-          ["other", t("その他", "Other")],
-        ],
-        !localStorage.replyLanguage ? "auto" : custom ? "other" : cfg.lang,
-      ) +
-      input(
-        t("言語コード（例：it）", "Language code (e.g. it)"),
-        "code",
-        custom ? cfg.lang : "",
-        "text",
-        'required pattern="[a-z]{2,3}" maxlength=3 autocapitalize=none',
-      ) +
-      input(
-        t("分野タグ（任意）", "Topics (optional)"),
-        "tag",
-        cfg.tag,
-        "text",
-        'maxlength=40 placeholder="' +
-          t("例：旅行、写真", "Travel, photography") +
-          '"',
-      ) +
-      '<div class="pair">' +
-      select(
-        t("優先度", "Priority"),
-        "priority",
-        [
-          [0, t("標準", "Standard")],
-          [1, t("優先", "Priority") + " +2 EMP"],
-          [2, t("最優先", "Highest") + " +5 EMP"],
-        ],
-        cfg.priority,
-      ) +
-      select(
-        t("受付期間", "Duration"),
-        "days",
-        Array.from({ length: 7 }, (_, i) => [
-          i + 1,
-          i +
-            1 +
-            t("日", i ? " days" : " day") +
-            (i ? " +" + i * 2 + " EMP" : ""),
-        ]),
-        cfg.days,
-      ) +
-      "</div>" +
-      '<div class="estimate" aria-live="polite"></div></div>',
-    t("適用", "Apply"),
-    (v) => {
-      cfg = read(v);
-      if (v.lang === "auto") localStorage.removeItem("replyLanguage");
-      else localStorage.replyLanguage = cfg.lang;
-      price();
-    },
-  );
-  const read = (v) => ({
-    ...cfg,
-    kind: "adaptive",
-    n: 3,
-    lang:
-      v.lang === "auto"
-        ? en
-          ? "en"
-          : "ja"
-        : v.lang === "other"
-          ? v.code
-          : v.lang,
-    tag: v.tag.trim(),
-    priority: +v.priority,
-    days: +v.days,
-  });
-  $("#apply").before($(".estimate"));
-  function update() {
-    const code = $("[name=code]");
-    code.disabled = code.parentElement.hidden =
-      $("[name=lang]").value !== "other";
-    const v = read(Object.fromEntries(new FormData($("#sheet")))),
-      cost = estimate(v);
-    $(".estimate").hidden = !cost;
-    $(".estimate").textContent =
-      t("送信時の合計  ", "Total on send  ") +
-      cost +
-      " EMP" +
-      (cfg.bounty ? t("（懸賞込み）", " incl. bounty") : "") +
-      (shortage(cost) ? " · " + shortage(cost) : "");
+const priorityLabels = () => [
+  t("標準", "Standard"),
+  t("優先", "Priority"),
+  t("最優先", "Highest"),
+];
+const durationLabel = () =>
+  cfg.days + t("日", cfg.days === 1 ? " day" : " days");
+function showChoices() {
+  const bar = $("#choices"),
+    items = [];
+  if (mode === "ask") {
+    if (localStorage.replyLanguage)
+      items.push(["language", languageName(cfg.lang)]);
+    if (cfg.tag) items.push(["tag", cfg.tag]);
+    if (cfg.priority) items.push(["priority", priorityLabels()[cfg.priority]]);
+    if (cfg.days > 1) items.push(["days", durationLabel()]);
   }
-  $("#fields").oninput = update;
-  update();
+  bar.hidden = !items.length || !$("#deliveryOptions").hidden;
+  const markup = items
+    .map(
+      ([key, label]) =>
+        '<button type="button" data-clear="' +
+        key +
+        '" aria-label="' +
+        e(t(label + "を解除", "Remove " + label)) +
+        '"><span>' +
+        e(label) +
+        "</span> ×</button>",
+    )
+    .join("");
+  if (bar.innerHTML !== markup) bar.innerHTML = markup;
+}
+function clearDelivery() {
+  Object.assign(cfg, { priority: 0, days: 1, bounty: 0, tag: "" });
+  closeDelivery();
+}
+function closeDelivery() {
+  const box = $("#deliveryOptions");
+  box.hidden = true;
+  box.replaceChildren();
+  $("#options").setAttribute("aria-expanded", "false");
+  $("#workspace").style.removeProperty("margin-top");
+  showChoices();
+}
+$("#choices").onclick = (ev) => {
+  const key = ev.target.closest("[data-clear]")?.dataset.clear;
+  if (!key || busy) return;
+  if (key === "language") {
+    localStorage.removeItem("replyLanguage");
+    cfg.lang = replyLanguage();
+  }
+  if (key === "priority") cfg.priority = 0;
+  if (key === "days") cfg.days = 1;
+  if (key === "tag") cfg.tag = "";
+  price();
 };
+function openDelivery() {
+  const box = $("#deliveryOptions");
+  const custom = !langs.some(([key]) => key === cfg.lang);
+  if (box.hidden && !$("#hero").hidden) {
+    const top = getComputedStyle($("#workspace")).marginTop;
+    $("#workspace").style.marginTop = top;
+  }
+  box.hidden = false;
+  $("#options").setAttribute("aria-expanded", "true");
+  box.innerHTML =
+    '<div class="targets">' +
+    select(
+      t("回答言語", "Replies in"),
+      "lang",
+      [["auto", t("自動", "Auto")], ...langs, ["other", t("その他", "Other")]],
+      !localStorage.replyLanguage ? "auto" : custom ? "other" : cfg.lang,
+    ) +
+    input(
+      t("分野タグ", "Topic"),
+      "tag",
+      cfg.tag,
+      "text",
+      'maxlength=40 placeholder="' + t("例：旅行", "e.g. travel") + '"',
+    ) +
+    input(
+      t("言語コード", "Language code"),
+      "code",
+      custom ? cfg.lang : "",
+      "text",
+      'required pattern="[a-z]{2,3}" maxlength=3 autocapitalize=none placeholder="it"',
+    ) +
+    '</div><div class="dispatchRow"><span>' +
+    t("優先度", "Priority") +
+    '</span><div class="segments">' +
+    priorityLabels()
+      .map(
+        (label, i) =>
+          '<button type="button" data-priority="' +
+          i +
+          '">' +
+          label +
+          (i ? " +" + [0, 2, 5][i] : "") +
+          "</button>",
+      )
+      .join("") +
+    '</div></div><div class="dispatchRow"><span>' +
+    t("受付期間", "Duration") +
+    '</span><div class="stepper"><button type="button" data-day="-1" aria-label="' +
+    t("1日短く", "One day less") +
+    '">−</button><b></b><button type="button" data-day="1" aria-label="' +
+    t("1日長く", "One day more") +
+    '">+</button></div><button type="button" id="restoreDefaults">' +
+    t("リセット", "Reset") +
+    '</button></div><small id="costDetail" role="status"></small>';
+  const lang = box.querySelector("[name=lang]"),
+    code = box.querySelector("[name=code]"),
+    tag = box.querySelector("[name=tag]");
+  function update() {
+    code.disabled = code.parentElement.hidden = lang.value !== "other";
+    if (lang.value === "auto") localStorage.removeItem("replyLanguage");
+    else if (code.disabled || code.validity.valid)
+      localStorage.replyLanguage = code.disabled ? lang.value : code.value;
+    cfg.lang = replyLanguage();
+    cfg.tag = tag.value.trim();
+    for (const el of box.querySelectorAll("[data-priority]"))
+      el.setAttribute(
+        "aria-pressed",
+        String(+el.dataset.priority === cfg.priority),
+      );
+    box.querySelector(".stepper b").textContent = durationLabel();
+    box.querySelector('[data-day="-1"]').disabled = cfg.days === 1;
+    box.querySelector('[data-day="1"]').disabled = cfg.days === 7;
+    price();
+  }
+  box.oninput = update;
+  box.onclick = (ev) => {
+    const b = ev.target.closest("button");
+    if (!b || busy) return;
+    if (b.id === "restoreDefaults") {
+      localStorage.removeItem("replyLanguage");
+      lang.value = "auto";
+      tag.value = code.value = "";
+      cfg.priority = 0;
+      cfg.days = 1;
+    } else if (b.dataset.priority) cfg.priority = +b.dataset.priority;
+    else if (b.dataset.day)
+      cfg.days = Math.min(7, Math.max(1, cfg.days + Number(b.dataset.day)));
+    update();
+  };
+  box.onkeydown = (ev) => {
+    if (ev.key === "Enter" && ev.target.matches("input") && !ev.isComposing) {
+      ev.preventDefault();
+      if (!code.reportValidity()) return;
+      closeDelivery();
+      draft.focus();
+    }
+  };
+  update();
+  requestAnimationFrame(() => {
+    if (!box.hidden) $("#composer").scrollIntoView({ block: "nearest" });
+  });
+}
+$("#options").onclick = () => {
+  if (busy) return;
+  if ($("#deliveryOptions").hidden) openDelivery();
+  else if ($("#deliveryOptions [name=code]").reportValidity()) closeDelivery();
+};
+$("#composer").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !ev.isComposing && !$("#deliveryOptions").hidden) {
+    ev.preventDefault();
+    closeDelivery();
+    $("#options").focus();
+  }
+});
 function amount(action, id) {
   if (action === "tip" && tipReason())
     return sheet(
@@ -2416,10 +2474,6 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
-  if (surface?.kind === "switcher" && a === "mode") {
-    dismissPanel();
-    if (id === mode) return;
-  }
   if (a === "offers") {
     localStorage.setItem("whileWaiting:" + scope, offersOn() ? "off" : "on");
     render();
@@ -3056,7 +3110,7 @@ async function action(a, id, q) {
 }
 document.addEventListener("click", async (ev) => {
   let el = ev.target.closest("[data-a]");
-  if (!el) return;
+  if (!el || (el.closest("#model") && el.dataset.id === mode)) return;
   el.disabled = true;
   try {
     await action(el.dataset.a, el.dataset.id, el.dataset.q);
@@ -3175,12 +3229,9 @@ async function submitDraft(path, payload) {
 }
 $("#composer").onsubmit = async (ev) => {
   ev.preventDefault();
-  if (surface?.kind === "options") {
-    if (!$("#sheet").reportValidity()) return;
-    cb(Object.fromEntries(new FormData($("#sheet"))));
-  }
   if (surface && !dismissPanel()) return;
   if (!draft.value.trim()) return;
+  closeDelivery();
   if (!data) return signin({ mode: "ask", body: draft.value });
   if (busy || $("#send").disabled) return;
   let body = draft.value.trim();
@@ -3268,7 +3319,7 @@ $("#composer").onsubmit = async (ev) => {
           };
         }
         selected = [];
-        cfg.bounty = 0;
+        clearDelivery();
       }
       draft.value = "";
       const returning = !!sideRoot;
@@ -3307,7 +3358,7 @@ $("#composer").onsubmit = async (ev) => {
           )) +
         "</p><p>" +
         t(
-          "回答してEMPを獲得するか、質問の詳細を見直してください。",
+          "回答してEMPを獲得するか、配信設定を見直してください。",
           "Earn EMP by answering or change delivery options.",
         ) +
         "</p>",

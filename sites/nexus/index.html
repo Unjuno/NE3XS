@@ -54,7 +54,11 @@
     <main>
       <header>
         <button id="menu" data-i="panel" aria-label="Menu"></button
-        ><span class="miniBrand">NE3XS</span><button id="model"></button>
+        ><span class="miniBrand">NE3XS</span>
+        <div id="model" role="group">
+          <button type="button" data-a="mode" data-id="ask"></button
+          ><button type="button" data-a="mode" data-id="answer"></button>
+        </div>
         <div class="right">
           <button id="theme" data-i="moon" aria-label="Theme"></button
           ><button id="language"></button><button id="account"></button>
@@ -72,12 +76,19 @@
           <form id="composer">
             <div id="context"></div>
             <textarea rows="2" maxlength="6000" required></textarea>
+            <div id="choices" hidden></div>
             <div class="toolbar">
-              <button type="button" id="options"></button
+              <button
+                type="button"
+                id="options"
+                aria-expanded="false"
+                aria-controls="deliveryOptions"
+              ></button
               ><button type="button" id="amount"></button
               ><span class="right" id="price"></span
               ><button id="send" data-i="up" aria-label="Send"></button>
             </div>
+            <div id="deliveryOptions" hidden></div>
           </form>
           <button type="button" id="how"></button>
         </div>

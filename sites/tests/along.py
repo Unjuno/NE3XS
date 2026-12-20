@@ -32,11 +32,10 @@ with sync_playwright() as p:
  a=account(390)
  b=account(1280)
  for pg in (a,b):
-  pg.click('#model')
   assert pg.locator('dialog:modal').count()==0
-  pg.click('.switcher [data-id=answer]')
+  pg.click('#model [data-id=answer]')
   pg.wait_for_selector('nav .active[data-id=answer]',state='attached')
-  pg.click('#model');pg.click('.switcher [data-id=ask]')
+  pg.click('#model [data-id=ask]')
   pg.wait_for_selector('#composer textarea:visible')
   pg.click('#amount')
   assert pg.locator('dialog:modal').count()==0 and pg.locator('[data-emp]').count()==4

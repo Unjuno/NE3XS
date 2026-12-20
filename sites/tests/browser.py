@@ -31,9 +31,7 @@ with sync_playwright() as p:
   assert page.locator('.demo, .steps, [data-a=contact]').count()==0
   assert page.locator('[data-a=terms]').count()==1
   page.click('#apply')
-  page.click('#model')
-  assert page.is_visible('.switcher') and not page.is_visible('dialog:modal')
-  page.click('#x')
+  assert page.get_attribute('#model [data-id=ask]','aria-pressed')=='true'
   page.emulate_media(reduced_motion='no-preference')
   page.click('#account')
   page.check('#age')
@@ -80,14 +78,16 @@ with sync_playwright() as p:
  assert 'icon' not in api(a)
  question=dict(body='One question',lang='ja',context=[],tag='',kind='adaptive',n=3,priority=1,days=1,bounty=5)
  api(a,'prompt',question,403)
- # Settings should not submit a question or silently apply a cancelled fee.
+ # Settings should not submit a question or silently apply a cleared fee.
  a.click('#options')
  assert a.locator('[name=n]').count()==0
  assert not a.locator('[name=kind],nav [data-id=idle]').count()
- a.select_option('[name=priority]','1')
- a.select_option('[name=days]','2')
- assert '4 EMP' in a.inner_text('#sheet > .estimate')
- a.click('#x')
+ a.click('[data-priority="1"]')
+ a.click('[data-day="1"]')
+ assert '4 EMP' in a.inner_text('#price') and '期間' in a.inner_text('#costDetail')
+ a.click('#options')
+ assert a.inner_text('#price')=='4 EMP'
+ a.click('[data-clear=priority]');a.click('[data-clear=days]')
  assert a.inner_text('#price')==''
  a.click('#settings')
  a.select_option('[name=shortcut]','mod')
@@ -100,15 +100,15 @@ with sync_playwright() as p:
  a.fill('textarea','')
  a.click('#language')
  a.click('#options')
- assert a.is_visible('#workspace .options') and not a.is_visible('dialog:modal')
+ assert a.is_visible('#composer #deliveryOptions') and not a.is_visible('dialog')
  a.select_option('[name=lang]','ko')
- a.click('#apply')
+ a.click('#options')
  a.reload()
  a.wait_for_selector('#account:has-text("アカウント")')
  a.click('#options')
  assert a.input_value('[name=lang]')=='ko'
  a.select_option('[name=lang]','auto')
- a.click('#apply')
+ a.click('#options')
  b.click('#menu')
  b.click('nav [data-id=answer]')
  b.click('[data-a=prefs]')
@@ -125,11 +125,12 @@ with sync_playwright() as p:
  b.click('#x')
  print('PASS route preview, cancel, locale, shortcut and mobile availability persistence')
  a.click('#options')
- a.select_option('select[name=priority]','1')
- a.click('#apply')
+ a.click('[data-priority="1"]')
+ a.click('#options')
  a.fill('textarea','How do I pick a book?')
  a.click('#send'); a.click('#apply')
  a.wait_for_selector('.bubble')
+ assert a.evaluate("document.querySelector('#choices').hidden && !document.querySelector('#price').textContent")
  b.wait_for_selector('#feed h2'); b.reload()
  b.wait_for_selector('article',timeout=22000)
  b.click('article [data-a=open]')
@@ -215,9 +216,9 @@ with sync_playwright() as p:
  assert api(third)['balance']==0
  assert not api(third)['prompts']
  third.wait_for_function("document.querySelector('#price').textContent.includes('無料')")
- third.click('#options');third.select_option('[name=priority]','1')
- assert 'あと2 EMP' in third.inner_text('#sheet > .estimate')
- third.click('#x')
+ third.click('#options');third.click('[data-priority="1"]')
+ assert 'あと2 EMP' in third.inner_text('#costDetail')
+ third.click('#options')
  assert api(b)['transferUnlocked']
  b.click('#menu')
  b.click('#wallet')
