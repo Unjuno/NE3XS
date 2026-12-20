@@ -180,6 +180,18 @@ assert.equal(
 q("insert into blocks values(?,?)").run(a.u, b.u);
 assert.equal((await call(b, "rtc/list?p=" + first.id)).status, 404);
 q("delete from blocks where u=?").run(a.u);
+assert.equal(
+  (await call(b, "rtc/end", { ...peer, reason: "no_route" })).status,
+  404,
+);
+assert.equal(
+  (await call(a, "rtc/end", { ...peer, reason: "no_route" })).status,
+  200,
+);
+assert.equal(
+  (await call(b, "rtc/list?p=" + first.id)).links[0].phase,
+  "no_route",
+);
 q("update peer_links set expires=0").run();
 assert.equal((await call(b, "rtc/list?p=" + first.id)).links.length, 0);
 assert.equal((await call(b, "rtc/end", peer)).status, 200);

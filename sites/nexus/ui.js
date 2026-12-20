@@ -1946,13 +1946,13 @@ function peerPanel(message, actions = "") {
 function progress(message) {
   peerPanel(message, btn("cancelPeer", t("中止", "Cancel")));
 }
-function endPeer(x, msg = "", signal = true) {
+function endPeer(x, msg = "", signal = true, reason = undefined) {
   if (!x || transfer !== x) return;
   transfer = null;
   clearTimeout(x.timer);
   x.pc?.close();
   if (signal && (!x.complete || x.sending))
-    api("rtc/end", { id: x.id }).catch(() => {});
+    api("rtc/end", { id: x.id, reason }).catch(() => {});
   peerPanel(msg);
   nextPoll = Date.now() + 3000;
 }
@@ -2192,8 +2192,14 @@ function attachChannel(x, ch) {
     }
   };
 }
-async function describe(x, offer) {
-  const pc = (x.pc = new RTCPeerConnection({ iceServers: [{ urls: x.stun }] }));
+async function describe(x, offer, retry = false) {
+  const endpoint =
+    retry && x.stun === "stun:stun.l.google.com:19302"
+      ? "stun:stun1.l.google.com:19302"
+      : x.stun;
+  const pc = (x.pc = new RTCPeerConnection({
+    iceServers: [{ urls: endpoint }],
+  }));
   pc.onconnectionstatechange = () => {
     if (!x.complete && pc.connectionState === "failed")
       endPeer(x, interrupted());
@@ -2203,7 +2209,11 @@ async function describe(x, offer) {
     pc.ondatachannel = (ev) => attachChannel(x, ev.channel);
     await pc.setRemoteDescription({ type: "offer", sdp: x.offer });
   }
-  progress(t("接続先を確認しています…", "Finding a connection…"));
+  progress(
+    retry
+      ? t("接続先を再確認しています…（2/2）", "Retrying connection (2/2)…")
+      : t("接続先を確認しています…", "Finding a connection…"),
+  );
   await pc.setLocalDescription(
     offer ? await pc.createOffer() : await pc.createAnswer(),
   );
@@ -2220,12 +2230,29 @@ async function describe(x, offer) {
   if (transfer !== x) return;
   const { type, sdp } = pc.localDescription;
   if (!/^a=candidate:/m.test(sdp)) {
+    if (!retry) {
+      pc.onconnectionstatechange = null;
+      pc.ondatachannel = null;
+      if (x.channel) {
+        x.channel.onopen =
+          x.channel.onmessage =
+          x.channel.onerror =
+          x.channel.onclose =
+            null;
+        x.channel = null;
+      }
+      pc.close();
+      if (transfer === x) return describe(x, offer, true);
+      return;
+    }
     endPeer(
       x,
       t(
-        "接続候補がありません。回線とSTUN設定を確認してください。",
-        "No ICE candidates. Check network and STUN settings.",
+        "この回線では直接接続できず、ファイルは届いていません。別の回線でお試しください。",
+        "No direct route on this network. File not delivered. Try another network.",
       ),
+      true,
+      "no_route",
     );
     return;
   }
@@ -2280,6 +2307,16 @@ async function peerPoll() {
         x,
         x.complete ? "" : t("転送が終了しました", "Transfer ended"),
         false,
+      );
+      return;
+    }
+    if (link.phase === "no_route") {
+      endPeer(
+        x,
+        t(
+          "相手の回線で直接接続できず、ファイルは届いていません。",
+          "The other device could not find a direct route. File not delivered.",
+        ),
       );
       return;
     }

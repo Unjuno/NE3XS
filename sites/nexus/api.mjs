@@ -79,7 +79,7 @@ const enabled = (mime) =>
 const schema = {
   "rtc/invite": { r: id, mime: z.enum(formats), bytes: int(1, 10485760) },
   "rtc/accept": { id },
-  "rtc/end": { id },
+  "rtc/end": { id, reason: z.literal("no_route").optional() },
   "rtc/describe": {
     id,
     type: z.enum(["offer", "answer"]),
@@ -453,7 +453,12 @@ async function handle(req, env) {
     if (path === "rtc/invite") {
       if (!enabled(b.mime)) fail("FEATURE_DISABLED", 403);
       const key = uuid();
-      await sql("delete from peer_links where expires<=?", now).run();
+      await sql(
+        "delete from peer_links where expires<=? or (phase='no_route' and (src=? or dst=?))",
+        now,
+        u,
+        u,
+      ).run();
       const created = await one(
         `insert or ignore into peer_links(id,r,src,dst,mime,bytes,phase,expires)
          select ?,r.id,?,iif(p.u=?,r.u,p.u),?,?,'invite',? ${pair}
@@ -472,6 +477,20 @@ async function handle(req, env) {
       );
       if (!created) fail("UNAVAILABLE", 404);
       return json({ id: key });
+    }
+    if (path === "rtc/end" && b.reason === "no_route") {
+      if (
+        !(await one(
+          `update peer_links set phase='no_route',sdp=null,expires=unixepoch()+20 where id=? and ((phase='accepted' and src=?) or (phase='offer' and dst=?)) and ${live} returning id`,
+          b.id,
+          u,
+          u,
+          u,
+          u,
+        ))
+      )
+        fail("NOT_FOUND", 404);
+      return json({ ok: true });
     }
     if (path === "rtc/end") {
       if (
