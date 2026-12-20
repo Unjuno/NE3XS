@@ -23,4 +23,4 @@ If you discover a security vulnerability in NE3XS:
 1. **Do not** open a public GitHub issue with exploit details.
 2. Use GitHub Private Vulnerability Reporting (Security Advisories) on `Unjuno/NE3XS` or contact the maintainer privately via the repository owner's profile contact.
 3. Include reproduction steps, affected endpoints/components, and potential impact.
-4. Critical vulnerabilities affecting authentication, ledger integrity, participant isolation, or secret exposure will trigger the relevant fail-safe circuit breaker (`FF_MAINTENANCE_READONLY` or feature-level flag) immediately upon verification.
+4. Critical vulnerabilities affecting authentication, ledger integrity, participant isolation, or secret exposure will trigger the relevant fail-safe circuit breaker (`FF_EMP_MUTATIONS_PAUSED`, `FF_MAINTENANCE_READONLY`, or feature-level flag) immediately upon verification.

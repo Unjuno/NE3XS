@@ -13,6 +13,7 @@ NE3XS follows a **spec-first, invariant-verified** development workflow.
 Every pull request must include:
 - Clear summary of changes and linked spec section(s).
 - Automated unit and integration tests covering happy paths, edge cases, and concurrency/security boundaries.
+- Clean `python3 scripts/verify_spec.py` output (`0` errors) and completed `docs/SPEC_INSPECTION_CHECKLIST.md` Sign-Off Record.
 - Verification that no secrets, `.env` files, or real user data are included.
 - For EMP or routing changes: deterministic simulation or concurrency test output proving zero negative balances and invariant compliance.
 

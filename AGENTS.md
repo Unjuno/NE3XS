@@ -16,7 +16,7 @@ When resolving any ambiguity during implementation, follow this strict precedenc
    - `docs/API_SPEC.md` (HTTP/realtime/signaling contracts)
    - `docs/DATABASE_SCHEMA.md` & `migrations/0001_initial_schema.sql` (Data model)
    - `docs/ARCHITECTURE.md` & `docs/DEPLOYMENT.md` (Infra, ChatGPT Sites PoC, operations)
-   - `docs/TESTING_AND_ACCEPTANCE.md` (Unit, concurrency, security, and 2-user live E2E gates)
+   - `docs/SPEC_INSPECTION_CHECKLIST.md` & `scripts/verify_spec.py` (Inspection matrix, SQL audits & automated verifier)
 3. Existing verified tests in `tests/`.
 
 If a specification conflict is discovered, **do not silently guess**—document the conflict, propose a spec PR, or pause with status `UNCERTAIN`.
@@ -71,7 +71,7 @@ When operating in post-launch maintenance mode (`Build Once, Operate Autonomousl
 ## 5. Verification & Completion Reporting Protocol
 
 Classify every build or milestone strictly as:
-- **`PASS`**: All automated unit/integration/concurrency tests pass **AND** real multi-user E2E verification (at least 2 independent Passkey accounts on separate browser contexts) succeeds on the deployed environment.
+- **`PASS`**: `python3 scripts/verify_spec.py` exits `0`, all automated unit/integration/concurrency tests pass, **AND** real multi-user E2E verification (at least 2 independent Passkey accounts on separate browser contexts) succeeds on the deployed environment.
 - **`FAIL`**: Any invariant, build check, security check, or E2E test fails.
 - **`UNCERTAIN`**: Technical build passes, but external gates remain unverified (e.g., legal review of Telecommunications Business Act / Payment Services Act / APPI, `NE3XS` trademark clearance, or unexecuted live-network PoC items).
 
