@@ -3194,6 +3194,12 @@ paint();
 render();
 sync(true);
 async function loop() {
+  // A write or a foreground refresh already owns the connection. Recheck
+  // readiness locally instead of falling into the five-second quiet interval.
+  if (data && !document.hidden && (busy || syncing)) {
+    setTimeout(loop, 250);
+    return;
+  }
   const started = performance.now();
   if (
     data?.pressure !== 3 ||
@@ -3212,9 +3218,14 @@ async function loop() {
     recentAnswer ||
     (mode === "answer" && !active) ||
     (mode === "ask" && active && !data?.replies.some((r) => r.p === active));
+  const urgent =
+    waiting && mode === "ask" && streamSocket?.readyState === 1 && !transfer;
   const interval =
-    waiting && !document.hidden && data && !busy && !syncing
-      ? Math.max(750, 2200 - (performance.now() - started))
+    waiting && !document.hidden && data
+      ? Math.max(
+          urgent ? 300 : 750,
+          (urgent ? 1600 : 2200) - (performance.now() - started),
+        )
       : 5000;
   const slow = data?.pressure === 2 ? 15000 : data?.pressure === 1 ? 7000 : 0;
   const quiet =
