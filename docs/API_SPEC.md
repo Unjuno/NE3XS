@@ -32,7 +32,7 @@
   }
 }
 ```
-Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED (403)`, `FEATURE_DISABLED (403)`, `TRANSFER_GATE_LOCKED (403)`, `NOT_FOUND (404)`, `GONE (410)`, `VALIDATION_ERROR (400)`, `NON_HUMAN_PROVIDER (400)`, `INSUFFICIENT_EMP (409)`, `ALREADY_RATED (409)`, `IDEMPOTENCY_IN_PROGRESS (409)`, `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD (409)`, `CONFLICT (409)`, `QUEUE_SATURATED (429)`, `RATE_LIMITED (429)`, `MAINTENANCE_READONLY (503)`.
+Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED (403)`, `FEATURE_DISABLED (403)`, `TRANSFER_GATE_LOCKED (403)`, `NOT_FOUND (404)`, `GONE (410)`, `VALIDATION_ERROR (400)`, `NON_HUMAN_PROVIDER (400)`, `INSUFFICIENT_EMP (409)`, `ALREADY_RATED (409)`, `IDEMPOTENCY_IN_PROGRESS (409)`, `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD (409)`, `CONFLICT (409)`, `QUEUE_SATURATED (429)`, `RATE_LIMITED (429)`, `EMP_MUTATIONS_PAUSED (503)`, `MAINTENANCE_READONLY (503)`.
 
 ---
 
@@ -158,7 +158,7 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 | Method | Path | Allowed Roles | Purpose |
 |---|---|---|---|
 | `GET` | `/api/mod/reports?status=open&limit=50` | `moderator`, `admin`, `owner` | View **only** explicitly reported items, `content_snapshot`, and attached `report_evidence` metadata. |
-| `POST` | `/api/mod/reports/:reportId/resolve` | `moderator`, `admin`, `owner` | Body: `{ "status": "resolved_action_taken|resolved_dismissed", "suspendTarget": true|false, "reason": "..." }`. If `suspendTarget=true`, immediately sets target `status='suspended'`, revokes sessions & active assignments. Always writes `audit_logs`. |
+| `POST` | `/api/mod/reports/:reportId/resolve` | `moderator`, `admin`, `owner` | Body: `{ "status": "resolved_action_taken|resolved_dismissed", "suspendTarget": true|false, "reason": "..." }`. If `suspendTarget=true`, immediately sets target `status='suspended'`, revokes sessions & active responder assignments, closes all of the target's `queued`/`open` prompts (expiring their dispatches so no other user receives them), and refunds any unreleased `bounty_escrows` atomically. Always writes `audit_logs`. |
 | `GET` | `/api/audit/logs?cursor=<id>&limit=50` | `auditor`, `admin`, `owner` | Read-only paginated view of `audit_logs`. |
 | `GET` | `/api/audit/ledger-invariants` | `auditor`, `admin`, `owner` | Read-only SQL verification returning `{ "zeroSumViolations": 0, "negativeWallets": 0, "escrowDrift": 0, "status": "ok|violation" }`. |
 | `PATCH` | `/api/admin/flags/:key` | `admin`, `owner` | Body: `{ "enabled": true|false, "reason": "..." }`. Toggles a `feature_flags` circuit breaker and writes `audit_logs`. |

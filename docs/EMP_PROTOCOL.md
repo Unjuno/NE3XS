@@ -93,7 +93,7 @@ Because voluntary bounties are **asker-released** and Controlled Mining is **ask
 ### 3.1 Prompt Bounties (Escrow Flow)
 1. **Reserve on Prompt Creation:** Asker attaches `bounty_micro_emp` (min `1 EMP`, max `500 EMP`). Server atomically writes `bounty_reserve` (`available -> reserved`) and creates a `bounty_escrows` row.
 2. **Release to Responder(s):** Asker awards all or part of the escrowed bounty (`POST /api/emp/bounties/:promptId/release`). Server atomically writes `bounty_release` (`asker:reserved -> responder:available`).
-3. **Automatic Expiry / Delete Refund:** When the prompt expires, closes, or the asker deletes their account, any unreleased escrow is **automatically refunded** (`asker:reserved -> asker:available`).
+3. **Automatic Expiry / Delete / Suspension Refund:** When the prompt expires, closes, or the asker deletes or is suspended from their account, any unreleased escrow is **automatically refunded** (`asker:reserved -> asker:available`), setting `bounty_escrows.status = 'refunded'` once `released_micro_emp + refunded_micro_emp = total_micro_emp` (enforced by SQL `CHECK`). While `FF_EMP_MUTATIONS_PAUSED=true`, EMP-mutating endpoints return `503 EMP_MUTATIONS_PAUSED` without affecting free text chat.
 
 ### 3.2 Direct Post-Response Tip
 An asker may send a direct voluntary tip (`1 EMP` to `200 EMP`) to any active human responder who answered their prompt (`POST /api/emp/tips`), transferring atomically from `user:<asker>` to `user:<responder>` with zero platform fee.

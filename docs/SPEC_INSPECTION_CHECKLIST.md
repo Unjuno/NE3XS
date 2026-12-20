@@ -85,11 +85,13 @@ WITH ledger_totals AS (
   WHERE account_id LIKE 'user:%'
   GROUP BY 1
 )
-SELECT w.user_id, w.available_micro_emp, COALESCE(l.ledger_avail, 0) AS ledger_avail,
+SELECT COALESCE(w.user_id, l.user_id) AS user_id,
+       w.available_micro_emp, COALESCE(l.ledger_avail, 0) AS ledger_avail,
        w.reserved_micro_emp, COALESCE(l.ledger_res, 0) AS ledger_res
 FROM wallets w
-LEFT JOIN ledger_totals l ON l.user_id = w.user_id
-WHERE w.available_micro_emp < 0
+FULL OUTER JOIN ledger_totals l ON l.user_id = w.user_id
+WHERE w.user_id IS NULL
+   OR w.available_micro_emp < 0
    OR w.reserved_micro_emp < 0
    OR w.available_micro_emp <> COALESCE(l.ledger_avail, 0)
    OR w.reserved_micro_emp <> COALESCE(l.ledger_res, 0);
@@ -100,10 +102,12 @@ WITH escrow_totals AS (
   FROM bounty_escrows
   GROUP BY asker_id
 )
-SELECT w.user_id, w.reserved_micro_emp, COALESCE(e.open_escrow, 0) AS open_escrow
+SELECT COALESCE(w.user_id, e.asker_id) AS user_id,
+       w.reserved_micro_emp, COALESCE(e.open_escrow, 0) AS open_escrow
 FROM wallets w
-LEFT JOIN escrow_totals e ON e.asker_id = w.user_id
-WHERE w.reserved_micro_emp <> COALESCE(e.open_escrow, 0);
+FULL OUTER JOIN escrow_totals e ON e.asker_id = w.user_id
+WHERE w.user_id IS NULL
+   OR w.reserved_micro_emp <> COALESCE(e.open_escrow, 0);
 
 -- Audit #4: Single-mint & hard-cap verification (MUST return 0 rows)
 SELECT id, response_id, awarded_micro_emp
@@ -120,3 +124,19 @@ WHERE tgname IN ('trg_ledger_entries_immutable', 'trg_mining_awards_immutable', 
 SELECT pg_database_size(current_database()) AS db_bytes,
        ROUND(pg_database_size(current_database()) / 1073741824.0, 3) AS db_gib;
 ```
+
+---
+
+## 5. Inspection Sign-Off Record (Copy into PR / Release Review)
+
+| Field | Result |
+|---|---|
+| **Inspector / Reviewer** | `____________________` |
+| **Target Commit SHA & Environment** | `____________________` (`local` / `preview` / `ne3xs.com`) |
+| **`python3 scripts/verify_spec.py`** | `[ ] PASS (0 errors)` / `[ ] FAIL` |
+| **8-Item ChatGPT Sites PoC Gate** | `[ ] 8/8 PASS` / `[ ] Partial (list fallbacks)` / `[ ] FAIL` |
+| **Hard Invariants (`INV-01` – `INV-10`)** | `[ ] 10/10 PASS` / `[ ] FAIL` |
+| **Read-Only SQL Audit Suite (#1 – #6)** | `[ ] 6/6 PASS` / `[ ] FAIL` |
+| **2-User Live Passkey E2E (#1 – #8)** | `[ ] 8/8 PASS` / `[ ] FAIL` |
+| **External Legal / Trademark Gates** | `[ ] Cleared` / `[ ] UNCERTAIN (blocks public GA)` |
+| **Final Inspection Verdict** | `[ ] PASS` / `[ ] FAIL` / `[ ] UNCERTAIN` |

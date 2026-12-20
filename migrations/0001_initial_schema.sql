@@ -254,7 +254,13 @@ CREATE TABLE bounty_escrows (
   status TEXT NOT NULL DEFAULT 'held' CHECK (status IN ('held', 'partially_released', 'released', 'refunded')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  CHECK (released_micro_emp + refunded_micro_emp <= total_micro_emp)
+  CHECK (released_micro_emp + refunded_micro_emp <= total_micro_emp),
+  CHECK (
+    (status = 'held' AND released_micro_emp = 0 AND refunded_micro_emp = 0) OR
+    (status = 'partially_released' AND released_micro_emp > 0 AND released_micro_emp + refunded_micro_emp < total_micro_emp) OR
+    (status = 'released' AND released_micro_emp = total_micro_emp AND refunded_micro_emp = 0) OR
+    (status = 'refunded' AND refunded_micro_emp > 0 AND released_micro_emp + refunded_micro_emp = total_micro_emp)
+  )
 );
 
 -- Concurrent-safe Stripe-grade idempotency lock + response cache
