@@ -2082,3 +2082,50 @@ article.response {
 #quick[hidden] {
   display: none;
 }
+
+/* The ask field grows upward from its send control. */
+#composer[data-ask] {
+  --rim:color-mix(in srgb,var(--ink) 18%,var(--paper));
+  border:1px solid var(--rim);
+  border-radius:25px;
+  padding:12px 10px 9px;
+  box-shadow:0 3px 12px #152c2010, 0 1px 2px #152c2007;
+  transition:border-color .17s,box-shadow .17s;
+}
+#composer[data-ask]:focus-within {
+  border-color:color-mix(in srgb,var(--ink) 58%,var(--paper));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 8%,transparent),0 4px 14px #152c200d;
+}
+#composer[data-ask] textarea {
+  padding:9px 10px;min-height:46px;line-height:28px;font-size:17px;
+  color:var(--ink);caret-color:var(--green);max-height:min(32dvh,260px);
+  resize:none;overflow-y:auto;
+}
+#composer[data-ask] textarea::placeholder{color:var(--soft);opacity:.88}
+#composer[data-ask] #context:not(:empty){margin:3px 10px}
+#composer[data-ask] .toolbar{margin:2px 0 0;gap:3px;align-items:center}
+#composer[data-ask] #send{
+  width:46px;height:46px;border-radius:50%;transition:background .17s,color .17s,transform .14s;
+}
+#composer[data-ask] #send:disabled{color:var(--soft);background:color-mix(in srgb,var(--ink) 7%,var(--paper))}
+#composer[data-ask] #send:enabled{background:var(--ink);color:var(--paper)}
+#composer[data-ask] #send:enabled:active{transform:scale(.93)}
+#composer[data-ask] #send svg{height:23px;width:23px;stroke-width:1.9}
+#composer[data-ask] .toolbar :is(#amount,#boost){border-radius:13px}
+#composer[data-ask] #price{font-variant-numeric:tabular-nums}
+body.guest #composer[data-ask]:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;
+  padding:8px 9px;border-radius:29px;
+}
+body.guest #composer[data-ask] #context{grid-column:1/-1}
+body.guest #composer[data-ask] .toolbar{margin:0}
+body.guest #composer[data-ask] #price:empty{display:none}
+body.guest #composer[data-ask] textarea{min-width:0}
+@media (max-width:480px){
+  #composer[data-ask] textarea{font-size:16px;padding-inline:8px}
+  #composer[data-ask] .toolbar{gap:1px}
+  #composer[data-ask] #price{padding-right:5px}
+}
+@media (prefers-reduced-motion:reduce){
+  #composer[data-ask],#composer[data-ask] #send{transition:none}
+}

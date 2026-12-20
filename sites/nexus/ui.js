@@ -962,7 +962,14 @@ let lastWork = -Infinity,
   touched = -Infinity,
   sentPulse = -Infinity,
   editing = "";
+function fitAsk(){
+  if(CSS.supports("field-sizing","content"))return;
+  draft.style.height="";
+  if(mode==="ask" && draft.offsetWidth){draft.style.height="auto";draft.style.height=draft.scrollHeight+"px"}
+}
+window.addEventListener("resize",fitAsk);
 draft.addEventListener("input", () => {
+  fitAsk();
   editing = mode === "answer" && draft.value.trim() ? active : "";
   touched = performance.now();
   updateSend();
@@ -1643,6 +1650,8 @@ function render() {
     "匿名の誰かが答えます。使い方 →",
     "Real people answer here. How it works →",
   );
+  $("#composer").toggleAttribute("data-ask",!a);
+  draft.rows = a ? 2 : 1;
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
     : selected.length
@@ -1652,6 +1661,7 @@ function render() {
   $("#composer").hidden =
     (!a && p && !selected.length) ||
     (a && (!p || p.closed || p.expires < serverSeconds()));
+  fitAsk();
   $("#note").textContent = t(
     "匿名でやりとりできます。個人情報は書かないでください。",
     "People write the replies. Keep personal information private.",
