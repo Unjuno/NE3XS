@@ -335,6 +335,7 @@ function packRead(path, socket) {
   const last = socket.waitingFor;
   socket.waitingFor = flag?.startsWith("wait=") ? flag : null;
   if (!flag) return Number(id);
+  if (path.includes("&typing=")) return path;
   if (flag === "work=1") return "a" + id;
   return last === flag ? "w" + id : path;
 }
@@ -835,7 +836,27 @@ async function cache(save, generation = syncGeneration) {
       archive = result;
   }
 }
-let lastWork = -Infinity;
+let lastWork = -Infinity,
+  touched = -Infinity,
+  sentPulse = -Infinity,
+  editing = "";
+draft.addEventListener("input", () => {
+  editing = mode === "answer" && draft.value.trim() ? active : "";
+  touched = performance.now();
+});
+function writingHint() {
+  const now = performance.now();
+  if (
+    !active ||
+    editing !== active ||
+    !draft.value.trim() ||
+    now - touched > 4000 ||
+    now - sentPulse < 3000
+  )
+    return "";
+  sentPulse = now;
+  return "&typing=" + active;
+}
 for (const event of ["input", "pointerdown", "keydown", "wheel", "touchmove"])
   document.addEventListener(
     event,
@@ -878,7 +899,7 @@ async function sync(force = false, starter) {
                 active &&
                 !document.hidden &&
                 performance.now() - lastWork < 30000
-              ? "&work=1"
+              ? "&work=1" + writingHint()
               : ""),
       ));
     if (generation !== syncGeneration) return;
@@ -1194,7 +1215,10 @@ function invitation(q, side = false, paused = false) {
   const meta = [
     e(q.tag),
     q.rescue
-      ? t("初回答の評価報酬 ×1.2（上限あり）", "First reply ×1.2 (capped)")
+      ? t(
+          "初回答の評価報酬 ×" + q.rescue + "（上限あり）",
+          "First reply ×" + q.rescue + " (capped)",
+        )
       : data.premium
         ? t("需給加算あり", "Demand bonus")
         : "",
@@ -1466,17 +1490,22 @@ function render() {
     if (!rs.length && !a && !closed) {
       const waiting = p.accepted
         ? t("送信しました。配信状況を確認中です", "Sent. Checking delivery")
-        : p.delivered
-          ? t(
-              "回答者に配信しました。返信待ちです",
-              "Sent to a respondent. Waiting for a reply",
-            )
-          : p.kind === "follow"
+        : p.writing
+          ? t("回答を入力中です", "Someone is typing")
+          : p.delivered
             ? t(
-                "今は返信を受け付けていません",
-                "Not accepting replies right now",
+                "回答者に配信しました。返信待ちです",
+                "Sent to a respondent. Waiting for a reply",
               )
-            : t("回答できる人を探しています", "Looking for someone to answer");
+            : p.kind === "follow"
+              ? t(
+                  "今は返信を受け付けていません",
+                  "Not accepting replies right now",
+                )
+              : t(
+                  "回答できる人を探しています",
+                  "Looking for someone to answer",
+                );
       out +=
         '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
         waiting +

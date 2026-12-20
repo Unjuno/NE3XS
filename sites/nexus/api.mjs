@@ -171,10 +171,11 @@ export function quote(b) {
 }
 // Only assignment metadata. Sample at most 24 retained interactions per person.
 // Length buckets use character counts, never semantic or keyword inspection.
-const recent = `(select json_group_array(json_array(tag,lang,brief,skip,stars,shortReply)) from (
+const recent = `(select json_group_array(json_array(tag,lang,brief,skip,stars,shortReply,delay,age)) from (
  select h.tag,h.lang,length(h.body)<=140 brief,a.skip,
  (select coalesce(max(coalesce(r.rating,3)),0) from responses r where r.u=a.u and r.p=a.p) stars,
- (select length(body)<=140 from responses r where r.u=a.u and r.p=a.p order by rowid limit 1) shortReply
+ (select length(body)<=140 from responses r where r.u=a.u and r.p=a.p order by rowid limit 1) shortReply,
+ (select min(at)-a.at from responses r where r.u=a.u and r.p=a.p) delay,unixepoch()-a.at age
  from assignments a join prompts h on h.id=a.p
  where a.u=users.id order by a.at desc,a.rowid desc limit 24))`;
 export function affinity(history, tag, lang, brief) {
@@ -201,6 +202,56 @@ export function affinity(history, tag, lang, brief) {
     count++;
   }
   return (0.28 * total) / (count + 3);
+}
+// Smoothed estimate of a prompt reply. Ignore still-live opportunities.
+export function forecast(history, tag, brief) {
+  let wins = 2,
+    n = 4,
+    quality = 0,
+    specialty = "",
+    best = 0;
+  const topics = new Map(),
+    wanted = new Set(
+      tag
+        .toLowerCase()
+        .split(/[,、 ]+/)
+        .filter(Boolean),
+    );
+  for (const [topic, , short, skip, stars, , delay, age] of history) {
+    if (!stars && !skip && age < 60) continue;
+    const keys = topic
+        .toLowerCase()
+        .split(/[,、 ]+/)
+        .filter(Boolean),
+      same = keys.some((k) => wanted.has(k));
+    const weight = (same ? 3 : 1) * (brief === short ? 1 : 0.65);
+    n += weight;
+    if (stars) {
+      wins += weight * (delay <= 30 ? 1 : delay <= 60 ? 0.7 : 0.3);
+      if (stars >= 4) {
+        for (const key of new Set(keys)) {
+          const value = (topics.get(key) || 0) + 1;
+          topics.set(key, value);
+          if (value > best) {
+            best = value;
+            specialty = key;
+          }
+        }
+        if (same) quality++;
+      }
+    }
+  }
+  return {
+    prob: wins / n,
+    skill: quality / (3 + quality),
+    specialty: best >= 2 ? specialty : "",
+  };
+}
+export function width(count, prob, congested) {
+  return congested || count < 5 ? 1 : count >= 12 && prob < 0.62 ? 3 : 2;
+}
+export function bonus(age) {
+  return age >= 60 ? 2 : age >= 30 ? 1.5 : age >= 15 ? 1.2 : 1;
 }
 export function score(c, tag) {
   let a = new Set(
@@ -337,6 +388,10 @@ async function handle(req, env, usage) {
     return rows;
   };
   const syncRequest = !post && path === "sync/events";
+  const composing = syncRequest && url.searchParams.get("typing");
+  const watching = syncRequest && url.searchParams.get("wait");
+  const signalLive = composing && id.safeParse(composing).success;
+  const watchLive = watching && id.safeParse(watching).success;
   const account =
     " from sessions s join users a on a.id=s.u where s.id=? and s.expires>? and a.active=1";
   const minute = Math.floor(now / 60);
@@ -385,8 +440,12 @@ async function handle(req, env, usage) {
         "select a.*,(select v from secrets where k='alias') secret" +
           marketFields +
           watched +
+          (watchLive
+            ? `,exists(select 1 from composing t join prompts h on h.id=t.p join assignments i on i.p=t.p and i.u=t.u where t.p=? and h.u=a.id and i.skip=0 and t.until_ts>unixepoch() and not exists(select 1 from blocks where (u=t.u and v=a.id) or (v=t.u and u=a.id))) writing`
+            : "") +
           parent +
           account,
+        ...(watchLive ? [watching] : []),
         ...(parent ? [b.p] : []),
         sid,
         now,
@@ -401,6 +460,21 @@ async function handle(req, env, usage) {
         now,
         signal ? 30 : post ? 60 : 90,
       ),
+      ...(signalLive
+        ? [
+            sql(
+              `insert into composing
+ select h.id,a.id,unixepoch(),unixepoch()+6 from prompts h join assignments i on i.p=h.id join users a on a.id=i.u join sessions s on s.u=a.id
+ where h.id=? and s.id=? and s.expires>? and a.active=1 and i.skip=0 and h.closed=0 and h.expires>unixepoch()
+ and changes()=1 and not exists(select 1 from responses where p=h.id)
+ and not exists(select 1 from blocks where (u=a.id and v=h.u) or (u=h.u and v=a.id))
+ on conflict(p) do update set u=excluded.u,until_ts=excluded.until_ts where composing.until_ts<=unixepoch()+3 and (composing.u=excluded.u or composing.until_ts<=unixepoch())`,
+              composing,
+              sid,
+              now,
+            ),
+          ]
+        : []),
       ...(command
         ? [
             sql(
@@ -419,7 +493,7 @@ async function handle(req, env, usage) {
     if (!check[1].results.length) fail("QUEUE_SATURATED", 429);
     secret = me.secret;
     preflightSize = check[1].meta?.size_after;
-    previous = check[2]?.results[0];
+    previous = command ? check[2].results[0] : undefined;
     if (me.replyOwner) replyParent = { id: b.p, u: me.replyOwner };
   }
   const u = me?.id;
@@ -958,11 +1032,20 @@ async function handle(req, env, usage) {
         select id,lang from users where mode='answer' and active=1 and seen>=? and ${busy}<cap
       )
       select id,u,kind,tag,lang,length(body)<=140 brief,(select preferred from follow_routes where child=prompts.id) preferred, case when kind!='adaptive' then n
-        when created > ?-15 then 3 when created > ?-45 then 6 else 10 end as wave,
+        when created > ?-15 then 3 when created > ?-45 then 6
+        when created<=unixepoch()-60 and ${pressure === 0 && !target ? "1" : "0"}=1 and not exists(select 1 from waiting_first where until_ts>unixepoch())
+        and not exists(select 1 from follow_routes where child=prompts.id) and context='[]'
+        and exists(select 1 from available_users spare where spare.id<>prompts.u
+          and instr(','||spare.lang||',',','||prompts.lang||',')>0
+          and not exists(select 1 from assignments where p=prompts.id and u=spare.id)
+          and not exists(select 1 from blocks where (u=spare.id and v=prompts.u) or (v=spare.id and u=prompts.u))
+          limit 1 offset 43) then 12 else 10 end as wave,
         (select count(*) from assignments where p=prompts.id and skip=0) as occupied, ${takenAliases}
       from prompts where ${open} and kind!='follow' ${target ? "and id=?" : ""}
         and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))
         and occupied < wave
+        and (occupied=0 or not exists(select 1 from composing t join assignments i on i.p=t.p and i.u=t.u and i.skip=0
+          where t.p=prompts.id and t.until_ts>unixepoch() and t.started>unixepoch()-7 and not exists(select 1 from blocks where (u=t.u and v=prompts.u) or (v=t.u and u=prompts.u))))
         ${
           target
             ? ""
@@ -982,7 +1065,7 @@ async function handle(req, env, usage) {
         (item) =>
           item.lang === p.lang && item.occupied === 0 && item.id !== p.id,
       );
-      const wave =
+      let wave =
         p.kind === "adaptive" && !p.preferred && (firstPass || queued)
           ? 1
           : p.wave;
@@ -991,7 +1074,7 @@ async function handle(req, env, usage) {
       let candidates = await all(
         // Sample eligible users before loading per-person histories. Keep the
         // preferred respondent in the shortlist, then score exactly as before.
-        "with shortlist as materialized (select id,tags,cap from users where " +
+        "with shortlist as materialized (select id,tags,cap,seen from users where " +
           eligible +
           " and not exists(select 1 from assignments where u=users.id and p=?) " +
           (p.preferred
@@ -1000,11 +1083,11 @@ async function handle(req, env, usage) {
               " order by (users.id=?) desc,random() limit 64"
             : "order by random() limit 64") +
           ") " +
-          "select id,tags,cap," +
+          "select id,tags,cap,seen," +
           recent +
           " signals," +
           busy +
-          " busy,coalesce((select rated from retired_stats where u=users.id),0)+(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select total from retired_stats where u=users.id),0)+coalesce((select sum(rating) from responses where u=users.id),0) total,coalesce((select received from retired_stats where u=users.id),0)+(select count(*) from assignments where u=users.id) received,coalesce((select answered from retired_stats where u=users.id),0)+(select count(distinct p) from responses where u=users.id) answered from shortlist as users",
+          " busy,coalesce(old.rated,0)+(select count(*) from responses where u=users.id and rating is not null) count,coalesce(old.total,0)+coalesce((select sum(rating) from responses where u=users.id),0) total,coalesce(old.received,0)+(select count(*) from assignments where u=users.id) received,coalesce(old.answered,0)+(select count(distinct p) from responses where u=users.id) answered from shortlist as users left join retired_stats old on old.u=users.id",
         now - 45,
         p.u,
         p.lang,
@@ -1014,16 +1097,50 @@ async function handle(req, env, usage) {
         ...(p.preferred ? [p.id, p.preferred] : []),
       );
       // Include the preferred respondent before sampling. Recheck capacity at insertion.
+      // Two last chances only for a plain root with plenty of unused capacity.
+      if (wave === 12 && p.kind === "adaptive" && candidates.length < 44) {
+        wave = 10;
+        if (p.occupied >= wave) continue;
+        slots = wave - p.occupied;
+      }
       let rookie = candidates.find((c) => c.count < 10);
       if (candidates.length >= 20)
         slots = Math.min(slots, Math.ceil(candidates.length / 4));
-      for (let c of candidates)
+      const specialists = new Map();
+      for (const c of candidates) {
+        const h = c.signals === "[]" ? [] : JSON.parse(c.signals);
+        const f = h.length ? forecast(h, p.tag, p.brief) : null;
+        c.prob =
+          (f?.prob ?? 0.5) *
+          (1 - (0.6 * c.busy) / c.cap) *
+          (now - c.seen > 15 ? 0.65 : 1);
+        c.specialty = f?.specialty;
+        if (c.specialty)
+          specialists.set(c.specialty, (specialists.get(c.specialty) || 0) + 1);
         c.rank =
           score(c, p.tag) +
-          (Math.random() < 0.15
-            ? 0
-            : affinity(JSON.parse(c.signals), p.tag, p.lang, p.brief)) +
-          (slots >= 3 && rookie === c ? 2 : 0);
+          0.62 * (c.prob - 0.5) +
+          0.24 * (f?.skill || 0) +
+          (h.length ? affinity(h, p.tag, p.lang, p.brief) : 0);
+      }
+      // Soft reserve: never exclude a scarce expert if nobody else can help.
+      for (const c of candidates)
+        if (
+          c.specialty &&
+          !p.tag
+            .toLowerCase()
+            .split(/[,、 ]+/)
+            .includes(c.specialty) &&
+          specialists.get(c.specialty) <= 2 &&
+          c.busy >= c.cap - 1
+        )
+          c.rank -= 0.38;
+      if (
+        rookie &&
+        candidates.length > 1 &&
+        (slots >= 3 || Math.random() < 0.15)
+      )
+        rookie.rank += 2;
       let tx = [];
       const aliasForUser = aliasFor(p);
       const rankedCandidates = candidates.sort(
@@ -1078,7 +1195,7 @@ async function handle(req, env, usage) {
           and not exists(select 1 from assignments where p=? and (skip=0 or u=users.id))
           and exists(select 1 from prompts where id=? and ${open}
             and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
-          order by c.key limit 1 returning p`,
+          order by c.key limit (case when exists(select 1 from waiting_first where pending<>? and until_ts>unixepoch()) then 1 else ? end) returning p`,
             p.id,
             now,
             JSON.stringify(ranked),
@@ -1089,6 +1206,12 @@ async function handle(req, env, usage) {
             p.u,
             p.id,
             p.id,
+            p.id,
+            width(
+              candidates.length,
+              rankedCandidates[0].prob,
+              pressure || from > 0 || !direct,
+            ),
           ).first();
           if (assigned) break;
         }
@@ -1131,6 +1254,7 @@ async function handle(req, env, usage) {
       where viewer.id=? and viewer.active=1 and viewer.mode='ask'
       and own.closed=0 and own.expires>unixepoch() and not exists(select 1 from responses where p=own.id)
       and prompts.u<>viewer.id and prompts.closed=0 and prompts.expires>unixepoch()
+      and not exists(select 1 from composing t join assignments i on i.p=t.p and i.u=t.u and i.skip=0 where t.p=prompts.id and t.until_ts>unixepoch() and t.started>unixepoch()-7 and not exists(select 1 from blocks where (u=t.u and v=prompts.u) or (v=t.u and u=prompts.u)))
       and prompts.kind='adaptive' and instr(','||viewer.lang||',',','||prompts.lang||',')>0
       and not exists(select 1 from responses where p=prompts.id)
       and not exists(select 1 from assignments where p=prompts.id and u=viewer.id)
@@ -1355,6 +1479,7 @@ async function handle(req, env, usage) {
       JSON.stringify([
         sid,
         me.stream_rev,
+        me.writing,
         me.mode,
         me.cap,
         me.tags,
@@ -1441,6 +1566,7 @@ async function handle(req, env, usage) {
             "delete from owner_daily where day_jst<date(?,'unixepoch','+9 hours','start of month','-3 months')",
             now,
           ),
+          sql("delete from composing where until_ts<=?", now),
           sql("delete from waiting_first where until_ts<=?", now),
           refund("closed=1 or expires<=?", now),
           sql(
@@ -1522,7 +1648,7 @@ async function handle(req, env, usage) {
     ] = (
       await db.batch([
         sql(
-          "select id,body,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,(kind='adaptive' and exists(select 1 from assignments a where a.p=prompts.id and a.u=? and a.at>=prompts.created+120)) rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+          "select id,body,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,coalesce((select a.at-prompts.created from assignments a where a.p=prompts.id and a.u=? and prompts.kind='adaptive' and a.at>=prompts.created+15),0) rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
             escrow +
             " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
             access +
@@ -1593,6 +1719,9 @@ async function handle(req, env, usage) {
     ).map((row) => row.results);
     const paths = [];
     for (const p of prompts) {
+      if (me.writing && p.mine && p.id === waitFor && !p.covered)
+        p.writing = true;
+      if (p.rescue) p.rescue = bonus(p.rescue);
       if (p.dagRefs)
         paths.push([p, JSON.parse(p.dagRefs), JSON.parse(p.dagVisible)]);
       delete p.dagRefs;
@@ -2055,16 +2184,16 @@ async function handle(req, env, usage) {
             const rescue =
               p.kind === "adaptive" &&
               (await one(
-                "select 1 from assignments a where a.p=? and a.u=? and a.at>=? and ?=(select id from responses where p=a.p order by rowid limit 1)",
+                "select a.at from assignments a where a.p=? and a.u=? and a.at>=? and ?=(select id from responses where p=a.p order by rowid limit 1)",
                 p.id,
                 v,
-                p.created + 120,
+                p.created + 15,
                 r.id,
               ));
             let cap = reward(
               tokens(r.body),
               b.q,
-              Math.min(3, d * (rescue ? 1.2 : 1)),
+              Math.min(3, d * (rescue ? bonus(rescue.at - p.created) : 1)),
             );
             tx.push(
               sql(
@@ -2161,10 +2290,13 @@ async function handle(req, env, usage) {
         and not exists(select 1 from responses where p=prompts.id)
         and u<>? and instr(','||?||',',','||lang||',')>0
         and not exists(select 1 from assignments where p=prompts.id and u=?)
+        and ${safeQuote("prompts.id", "?")}
         and ${blocked}
         order by ${queueOrder} limit 1`,
         u,
         me.lang,
+        u,
+        u,
         u,
         u,
         u,

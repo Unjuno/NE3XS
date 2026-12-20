@@ -93,9 +93,8 @@ export async function sample(db, now, pressure) {
  (select coalesce(sum(cap),0) from users where mode='answer' and active=1 and seen>?) slots,
  (select count(*) from prompts where created>?) volume,
  count(*) filter(where kind='mine') awards,
- count(*) filter(where kind='mine' and exists(
- select 1 from assignments a join prompts p on p.id=a.p where a.p=movements.p and a.u=movements.dst and p.kind='adaptive' and a.at>=p.created+120
- and movements.r=(select id from responses where responses.p=a.p order by rowid limit 1))) rescued,
+ coalesce(sum((select case when a.at>=p.created+60 then 5 when a.at>=p.created+30 then 2.5 else 1 end from assignments a join prompts p on p.id=a.p where a.p=movements.p and a.u=movements.dst and p.kind='adaptive' and a.at>=p.created+15
+ and movements.r=(select id from responses where responses.p=a.p order by rowid limit 1))) filter(where kind='mine'),0) rescued,
  coalesce(sum(amount) filter(where kind='mine'),0)/1e6 minted,
  coalesce(sum(amount) filter(where kind='utility'),0)/1e6 burned
  from movements where kind in ('mine','utility') and at>?`,

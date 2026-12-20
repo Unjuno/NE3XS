@@ -88,7 +88,7 @@ const second = q("select id from responses where p=? and u=?").get(rescue, c.u);
 const d0 = q("select factor from market").get().factor;
 for (const [ref, multiplier] of [
   [second, 1],
-  [first, 1.2],
+  [first, 2],
 ]) {
   assert.equal((await call(a, "rate", { r: ref.id, q: 5 })).status, 200);
   assert.equal(
