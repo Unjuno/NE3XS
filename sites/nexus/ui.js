@@ -95,6 +95,10 @@ function shortage(cost) {
     emp(cost * 1e6 - data.balance) + " more needed",
   );
 }
+let featured = null,
+  sideRoot = "",
+  pausedReply = null;
+const offersOn = () => localStorage.getItem("whileWaiting:" + scope) !== "off";
 let readReplies = new Set();
 function historyButtons(hist, a) {
   const unread = new Set();
@@ -437,7 +441,11 @@ function liveRead(path, body, token) {
           body
             ? [key, path, body, token, 1]
             : syncPath
-              ? [key, Number(path.split("=")[1]), wireVersion]
+              ? [
+                  key,
+                  path.includes("&wait=") ? path : Number(path.split("=")[1]),
+                  wireVersion,
+                ]
               : [key, path],
         ),
       );
@@ -651,7 +659,20 @@ async function sync(force = false) {
   const generation = ++syncGeneration;
   syncing = true;
   try {
-    let v = await api("sync/events?cursor=" + cursor);
+    const offer =
+      data &&
+      mode === "ask" &&
+      active &&
+      !document.hidden &&
+      offersOn() &&
+      !selected.length &&
+      !data.replies.some((r) => r.p === active && !r.mine) &&
+      !data.prompts.some(
+        (p) => p.id === active && (p.closed || p.expires <= serverSeconds()),
+      );
+    let v = await api(
+      "sync/events?cursor=" + cursor + (offer ? "&wait=" + active : ""),
+    );
     if (generation !== syncGeneration) return;
     if (offline) force = true;
     offline = false;
@@ -667,6 +688,10 @@ async function sync(force = false) {
     if (!data || scope !== v.local) {
       archive = [];
       cursor = 0;
+      if (scope && scope !== v.local) reset();
+      featured = null;
+      sideRoot = "";
+      pausedReply = null;
       scope = v.local;
       readReplies = new Set();
       try {
@@ -691,7 +716,39 @@ async function sync(force = false) {
           !data.replies.some((old) => old.id === r.id),
       )
     )
-      notice(t("別の質問に回答が届きました", "Another question has a reply"));
+      notice(
+        sideRoot
+          ? t("自分の質問に回答が届きました", "Your question has a reply")
+          : t("別の質問に回答が届きました", "Another question has a reply"),
+      );
+    else if (data?.local === v.local && !document.hidden) {
+      const mine = v.history.find((h) => h.kind === "mine" && h.delta > 0);
+      if (
+        mine &&
+        !data.history.some(
+          (h) =>
+            h.kind === "mine" && h.at === mine.at && h.delta === mine.delta,
+        )
+      )
+        notice(
+          t("あなたの回答が評価されました　+", "Your reply earned +") +
+            emp(mine.delta),
+        );
+      else if (
+        v.prompts.some(
+          (p) =>
+            p.returningToMe &&
+            !p.mine &&
+            !data.prompts.some((x) => x.id === p.id),
+        )
+      )
+        notice(
+          t(
+            "あなたの回答から会話が続いています",
+            "Someone followed up on your answer",
+          ),
+        );
+    }
     let changed =
       JSON.stringify({ ...v, events: [] }) !==
       JSON.stringify({ ...data, events: [] });
@@ -712,7 +769,23 @@ async function sync(force = false) {
       v.pressure === 3 ? new Date().toISOString().slice(0, 7) : null;
     if (v.pressure === 3 && data?.pressure !== 3) notice(errors().BUDGET_PAUSE);
     data = v;
-    mode = v.mode;
+    if (
+      sideRoot &&
+      (v.mode !== "ask" || !v.prompts.some((x) => x.id === active && !x.mine))
+    ) {
+      const root = sideRoot;
+      sideRoot = "";
+      reset();
+      if (v.mode === "ask") active = root;
+    }
+    if (
+      pausedReply &&
+      !v.prompts.some((x) => x.id === pausedReply.id && !x.closed)
+    )
+      pausedReply = null;
+    if (pausedReply && v.replies.some((r) => r.mine && r.p === pausedReply.id))
+      pausedReply = null;
+    mode = sideRoot ? "answer" : v.mode;
     if (!streamSocket) liveRead(null);
     if (!changed && !force) return;
     if (active && !promptBy(active)) reset();
@@ -742,6 +815,9 @@ async function sync(force = false) {
       stopLive();
       revision = "";
       mode = "ask";
+      featured = null;
+      sideRoot = "";
+      pausedReply = null;
       scope = "";
       cursor = 0;
       data = null;
@@ -890,6 +966,58 @@ function threadHistory(items, trimmed, expanded = false, id = "", pinned = []) {
   );
 }
 let waitTimer;
+function invitation(q, side = false, paused = false) {
+  const label = paused
+    ? t("書きかけの回答", "Unsent reply")
+    : q.returningToMe || q.kind === "follow"
+      ? t("あなたへの続きの質問", "A follow-up for you")
+      : side
+        ? t("あなたなら、どう答える？", "What would you say?")
+        : t("新しい質問", "New question");
+  const meta = [
+    e(q.tag),
+    q.rescue
+      ? t("初回答の評価報酬 ×1.2（上限あり）", "First reply ×1.2 (capped)")
+      : data.premium
+        ? t("需給加算あり", "Demand bonus")
+        : "",
+    q.bounty ? t("懸賞 ", "Bounty ") + emp(q.bounty) : "",
+    side ? "" : timeLeft(q.expires),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    '<article class="incoming solo" data-card="' +
+    e(q.id) +
+    '"><div class="entryTag">' +
+    icon("ask") +
+    label +
+    '</div><div class="previewText">' +
+    e(q.body) +
+    "</div>" +
+    (meta ? "<small>" + meta + "</small>" : "") +
+    '<div class="choices">' +
+    btn(
+      "open",
+      paused ? t("続きを書く", "Resume") : t("回答する", "Answer"),
+      q.id,
+    ) +
+    (paused ? "" : btn("skip", t("次の質問 →", "Next question →"), q.id)) +
+    "</div></article>"
+  );
+}
+function backToQuestion(keep) {
+  const id = sideRoot;
+  if (keep) pausedReply = { root: id, id: active, text: draft.value, ask };
+  else pausedReply = null;
+  sideRoot = "";
+  reset();
+  active = id;
+  mode = "ask";
+  render();
+  $("#scroll").scrollTop = 0;
+}
+
 function render() {
   if (
     previousPrompt !== active ||
@@ -969,10 +1097,10 @@ function render() {
   $("#language").textContent = en ? "JA" : "EN";
   $("#model").innerHTML = '<span class="dot"></span> Human ' + icon("down");
   $("#histLabel").textContent = a
-    ? t("届いた質問", "Inbox")
+    ? t("回答した質問", "My replies")
     : t("最近の質問", "Recent");
   let hist = a
-    ? [...queue, ...inbox.filter((x) => x.covered || answered.has(x.id))]
+    ? inbox.filter((x) => answered.has(x.id))
     : [...mine, ...archive.filter((x) => !mine.some((y) => y.id === x.id))];
   $("#hist").innerHTML =
     historyButtons(hist, a) ||
@@ -1006,54 +1134,13 @@ function render() {
   if (a && !p)
     out =
       '<div class="row"><h2>' +
-      t("届いた質問", "Inbox") +
-      " · " +
-      queue.length +
+      t("あなたなら、どう答える？", "What would you say?") +
       "</h2>" +
       btn("prefs", icon("settings") + t("受付設定", "Availability")) +
       "</div>" +
-      (queue.length && !localStorage.getItem("rewardHint:" + scope)
-        ? "<small>" +
-          t(
-            "回答に評価がつくと報酬を得られます。懸賞は別枠です。",
-            "Rated answers can earn EMP. Bounties are separate.",
-          ) +
-          "</small>"
-        : "") +
-      (queue
-        .map(
-          (q) =>
-            '<article class="incoming"><div class="entryTag">' +
-            icon("ask") +
-            (q.returningToMe || q.kind === "follow"
-              ? t("あなたへの続きの質問", "Follow-up for you")
-              : t("新しい質問", "New question")) +
-            "</div>" +
-            e(q.body) +
-            "<p>" +
-            [
-              e(q.tag),
-              timeLeft(q.expires),
-              data.premium
-                ? t("需給加算あり（上限あり）", "Demand bonus (capped)")
-                : "",
-              q.rescue
-                ? t(
-                    "初回答の評価報酬 ×1.2（上限あり）",
-                    "First rated reply ×1.2 (caps apply)",
-                  )
-                : "",
-              q.bounty ? t("懸賞 ", "Bounty ") + emp(q.bounty) : "",
-            ]
-              .filter(Boolean)
-              .join(" · ") +
-            "</p>" +
-            btn("open", t("回答する", "Answer"), q.id) +
-            btn("skip", t("スキップ", "Skip"), q.id) +
-            "</article>",
-        )
-        .join("") ||
-        '<div class="standby"><div class="beacon">' +
+      (queue.length
+        ? invitation(queue[0])
+        : '<div class="standby"><div class="beacon">' +
           icon("answer") +
           "</div><strong>" +
           t("質問を待っています", "Listening for questions") +
@@ -1063,19 +1150,6 @@ function render() {
             "Matching questions will appear here.",
           ) +
           "</p></div>");
-  if (a && !p && inbox.length > queue.length) {
-    out +=
-      '<details class="answered"><summary>' +
-      t("回答がついた質問", "Answered questions") +
-      " · " +
-      (inbox.length - queue.length) +
-      "</summary>" +
-      inbox
-        .filter((x) => x.covered || answered.has(x.id))
-        .map((x) => btn("open", e(x.body), x.id))
-        .join("") +
-      "</details>";
-  }
   if (p) {
     let live = data.prompts.some((x) => x.id === p.id),
       rs = (
@@ -1099,7 +1173,14 @@ function render() {
             : "";
     out =
       '<div class="row threadHead">' +
-      btn("back", "← " + (a ? t("受信箱", "Inbox") : t("戻る", "Back"))) +
+      (sideRoot
+        ? btn(
+            "return",
+            data.replies.some((r) => r.p === sideRoot && !r.mine)
+              ? t("● 回答を見る", "● View reply")
+              : t("← 自分の質問", "← My question"),
+          )
+        : btn("back", "← " + (a ? t("受信箱", "Inbox") : t("戻る", "Back")))) +
       (p.parent && promptBy(p.parent)
         ? btn("open", t("元の質問", "Original question"), p.parent)
         : "") +
@@ -1107,7 +1188,9 @@ function render() {
       status +
       "</small>" +
       (a
-        ? btn("skip", t("スキップ", "Skip"))
+        ? answered.has(p.id)
+          ? ""
+          : btn("skip", t("スキップ", "Skip"))
         : btn("back", icon("plus") + t("新しい質問", "New question"))) +
       (live && (a || !closed) ? moreBtn("") : "") +
       "</div>";
@@ -1168,31 +1251,37 @@ function render() {
       out +=
         '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
         waiting +
-        "</div>" +
-        '<small id="waitHint" hidden>' +
-        t(
-          data.premium
-            ? t(
-                "回答者が不足中。評価報酬の係数が上昇中です。",
-                "More answers needed. Higher reward factor.",
-              )
-            : "画面を閉じても、履歴から回答を確認できます。",
-          data.premium
-            ? "More answers needed. Higher reward factor."
-            : "You can return to this question from your history.",
-        ) +
-        " " +
-        btn("mode", t("待ちながら回答する", "Answer while waiting"), "answer") +
-        "</small>";
-      const remaining = Math.max(
-        0,
-        (data.premium ? 5000 : 15000) - (serverSeconds() - p.created) * 1000,
-      );
-      clearTimeout(waitTimer);
-      waitTimer = setTimeout(() => {
-        const hint = $("#waitHint");
-        if (active === p.id && hint) hint.hidden = false;
-      }, remaining);
+        "</div>";
+      const card =
+        offersOn() &&
+        !selected.length &&
+        !pausedReply &&
+        (queue.find((x) => featured?.id === x.id && featured.root === p.id) ||
+          queue[0]);
+      if (card) {
+        featured = { id: card.id, root: p.id };
+        out += invitation(card, true);
+      } else if (!pausedReply) {
+        out +=
+          '<small id="waitHint" hidden>' +
+          t(
+            "画面を閉じても、履歴から回答を確認できます。",
+            "Replies will be in your history.",
+          ) +
+          "</small>";
+        clearTimeout(waitTimer);
+        waitTimer = setTimeout(
+          () => {
+            const hint = $("#waitHint");
+            if (active === p.id && hint) hint.hidden = false;
+          },
+          Math.max(0, 15000 - (serverSeconds() - p.created) * 1000),
+        );
+      }
+    }
+    if (!a && pausedReply?.root === p.id && !selected.length) {
+      const saved = promptBy(pausedReply.id);
+      if (saved) out += invitation(saved, true, true);
     }
     for (let r of rs) {
       const canTalk = !a && live && !closed;
@@ -1250,13 +1339,32 @@ function render() {
       out += "</article>";
     }
   }
-  if (a && p) {
+  if (
+    !a &&
+    p &&
+    offersOn() &&
+    !selected.length &&
+    !pausedReply &&
+    featured?.root === p.id &&
+    data.replies.some((r) => r.p === p.id)
+  ) {
+    const held = queue.find((x) => x.id === featured.id);
+    if (held) out += invitation(held, true);
+  }
+  if (a && p && !sideRoot) {
     const next = queue.find(
       (x) =>
         x.id !== p.id &&
         (x.returningToMe || x.kind === "follow" || answered.has(p.id)),
     );
-    if (next)
+    if (
+      next &&
+      answered.has(p.id) &&
+      !next.returningToMe &&
+      next.kind !== "follow"
+    )
+      out += invitation(next);
+    else if (next)
       out +=
         '<div class="nextReply">' +
         btn(
@@ -1269,9 +1377,9 @@ function render() {
         "</div>";
   }
   $("#feed").classList.toggle("inbox", a && !p);
-  const expanded = $(".answered")?.open;
+
   $("#feed").innerHTML = out;
-  if (expanded && $(".answered")) $(".answered").open = true;
+
   price();
   updateSend();
 }
@@ -1330,6 +1438,17 @@ function settings() {
       ) +
       "</small>" +
       (data
+        ? select(
+            t("回答待ちのとき", "While waiting"),
+            "offers",
+            [
+              ["on", t("届いた質問を1件表示", "Show one question")],
+              ["off", t("自分の質問だけ表示", "My question only")],
+            ],
+            offersOn() ? "on" : "off",
+          )
+        : "") +
+      (data
         ? "<details><summary>" +
           t("この端末の履歴", "History on this device") +
           "</summary><p>" +
@@ -1356,6 +1475,8 @@ function settings() {
     (v) => {
       theme = localStorage.theme = v.theme;
       localStorage.shortcut = v.shortcut;
+      if (data && v.offers)
+        localStorage.setItem("whileWaiting:" + scope, v.offers);
       en = (localStorage.locale = v.locale) === "en";
       cfg.lang = replyLanguage();
       paint();
@@ -1571,7 +1692,7 @@ function guide() {
         ],
         [
           "Take a turn answering",
-          "Switch to Answer. Pick a question or skip it. Eligible replies rated 4 or 5 stars can earn EMP for priority delivery and bounties. EMP has no cash value.",
+          "Answer a question while waiting, or switch to Answer. Swipe left to skip. Matches use topics, language, length, ratings and skips. Eligible replies rated 4 or 5 stars can earn EMP. No cash value.",
         ],
       ]
     : [
@@ -1589,7 +1710,7 @@ function guide() {
         ],
         [
           "今度はあなたが回答者に",
-          "「回答する」に切り替え、気になる質問に返信。★4以上などの条件を満たすと、優先配信や懸賞に使えるEMPを獲得できます。換金はできません。",
+          "回答待ちにも1件ずつ届きます。左にスワイプして次へ。分野・言語・文の長さや評価・スキップに応じて配信します。★4以上などの条件でEMPを獲得できます。換金はできません。",
         ],
       ];
   const examples = en
@@ -1943,8 +2064,39 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
-  if (busy && ["mode", "back", "open", "logout", "skip", "close"].includes(a))
+  if (
+    busy &&
+    ["return", "mode", "back", "open", "logout", "skip", "close"].includes(a)
+  )
     return;
+  if (
+    sideRoot &&
+    (a === "return" || a === "back" || (a === "mode" && id === "ask"))
+  ) {
+    backToQuestion(!!draft.value.trim());
+    return;
+  }
+  if (
+    a === "open" &&
+    mode === "ask" &&
+    active &&
+    data?.prompts.some((x) => x.id === id && !x.mine && !x.closed)
+  ) {
+    if (draft.value.trim() || selected.length) return;
+    sideRoot = active;
+    reset();
+    active = id;
+    mode = "answer";
+    if (pausedReply?.id === id) {
+      draft.value = pausedReply.text;
+      ask = pausedReply.ask;
+      pausedReply = null;
+    }
+    render();
+    $("#scroll").scrollTop = 0;
+    draft.focus({ preventScroll: true });
+    return;
+  }
   if (a === "attach") return attachment({ r: id });
   if (a === "receivePeer" && pending?.id === id) return attachment(pending);
   if (a === "denyPeer") {
@@ -1980,6 +2132,7 @@ async function action(a, id, q) {
       tags: data.tags,
       cap: data.cap,
     });
+    sideRoot = "";
     reset();
     await sync(true);
     return;
@@ -1992,6 +2145,11 @@ async function action(a, id, q) {
       return;
     reset();
     active = id;
+    if (id && pausedReply?.id === id) {
+      draft.value = pausedReply.text;
+      ask = pausedReply.ask;
+      pausedReply = null;
+    }
     render();
     $("#scroll").scrollTop = 0;
     return;
@@ -2113,6 +2271,9 @@ async function action(a, id, q) {
     syncGeneration++;
     syncing = false;
     data = null;
+    featured = null;
+    sideRoot = "";
+    pausedReply = null;
     scope = "";
     cursor = 0;
     archive = [];
@@ -2482,7 +2643,7 @@ async function action(a, id, q) {
       confirmText(),
       async (v) => {
         await api(a, { p: active, ...(id ? { r: id } : {}), ...v });
-        if (a === "block") reset();
+        if (a === "block") sideRoot ? backToQuestion(false) : reset();
         await sync(true);
       },
     );
@@ -2493,8 +2654,24 @@ async function action(a, id, q) {
     )
       return;
     dialog.close();
-    await api(a, { p: id || active });
-    reset();
+    const target = id || active;
+    if (
+      a === "skip" &&
+      draft.value.trim() &&
+      !confirm(t("下書きを破棄して次へ進みますか？", "Discard draft and skip?"))
+    )
+      return;
+    if (
+      pausedReply?.id === target &&
+      !confirm(
+        t("この回答の下書きを破棄しますか？", "Discard the saved draft?"),
+      )
+    )
+      return;
+    await api(a, { p: target });
+    if (pausedReply?.id === target) pausedReply = null;
+    if (sideRoot) backToQuestion(false);
+    else if (!(a === "skip" && target !== active)) reset();
   }
   await sync(true);
 }
@@ -2510,6 +2687,37 @@ document.addEventListener("click", async (ev) => {
     el.disabled = false;
   }
 });
+let touchStart;
+$("#feed").addEventListener(
+  "touchstart",
+  (ev) => {
+    const card = ev.target.closest(".solo");
+    const finger = ev.touches[0];
+    touchStart =
+      card && ev.touches.length === 1 && !ev.target.closest("button")
+        ? { card, x: finger.clientX, y: finger.clientY }
+        : null;
+  },
+  { passive: true },
+);
+$("#feed").addEventListener(
+  "touchend",
+  (ev) => {
+    const start = touchStart;
+    touchStart = null;
+    if (
+      !start ||
+      !start.card.isConnected ||
+      ev.touches.length ||
+      window.getSelection()?.toString()
+    )
+      return;
+    const end = ev.changedTouches[0];
+    if (start.x - end.clientX > 80 && Math.abs(start.y - end.clientY) < 35)
+      start.card.querySelector('[data-a="skip"]')?.click();
+  },
+  { passive: true },
+);
 $("#feed").onchange = (ev) => {
   if (ev.target.id === "order") {
     sort = ev.target.value;
@@ -2598,7 +2806,16 @@ $("#composer").onsubmit = async (ev) => {
         cfg.bounty = 0;
       }
       draft.value = "";
+      const returning = !!sideRoot;
+      if (returning) {
+        backToQuestion(false);
+        notice(t("回答を送りました", "Reply sent"));
+      }
       await sync(true);
+      if (returning) {
+        $("#scroll").scrollTop = 0;
+        return;
+      }
       $("#scroll").scrollTop = $("#scroll").scrollHeight;
     } finally {
       busy = false;
@@ -3328,6 +3545,7 @@ async function loop() {
       (r) => r.p === active && r.mine && r.at >= serverSeconds() - 90,
     );
   const waiting =
+    !!sideRoot ||
     recentAnswer ||
     (mode === "answer" && !active) ||
     (mode === "ask" && active && !data?.replies.some((r) => r.p === active));

@@ -147,7 +147,7 @@ export async function socket(req, env) {
         !Number.isSafeInteger(key) ||
         typeof path !== "string" ||
         (!write &&
-          !/^(sync\/events\?cursor=\d{1,18}|rtc\/list\?p=[a-f0-9-]{36})$/.test(
+          !/^(sync\/events\?cursor=\d{1,18}(?:&wait=[a-f0-9-]{36})?|rtc\/list\?p=[a-f0-9-]{36})$/.test(
             path,
           ))
       )

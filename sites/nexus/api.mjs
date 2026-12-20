@@ -164,6 +164,39 @@ export function quote(b) {
         : 0)
   );
 }
+// Only assignment metadata. Sample at most 24 retained interactions per person.
+// Length buckets use character counts, never semantic or keyword inspection.
+const recent = `(select json_group_array(json_array(tag,lang,brief,skip,stars,shortReply)) from (
+ select h.tag,h.lang,length(h.body)<=140 brief,a.skip,
+ (select coalesce(max(coalesce(r.rating,3)),0) from responses r where r.u=a.u and r.p=a.p) stars,
+ (select length(body)<=140 from responses r where r.u=a.u and r.p=a.p order by rowid limit 1) shortReply
+ from assignments a join prompts h on h.id=a.p
+ where a.u=users.id order by a.at desc,a.rowid desc limit 24))`;
+export function affinity(history, tag, lang, brief) {
+  const topics = new Set(
+    tag
+      .toLowerCase()
+      .split(/[,、 ]+/)
+      .filter(Boolean),
+  );
+  let total = 0,
+    count = 0;
+  for (const [topic, language, short, skip, stars, shortReply] of history) {
+    if (!skip && !stars) continue;
+    const match = topic
+      .toLowerCase()
+      .split(/[,、 ]+/)
+      .some((x) => topics.has(x));
+    const weight =
+      (match ? 0.55 : 0) +
+      (lang === language ? 0.28 : 0) +
+      (short === brief ? 0.1 : 0);
+    const signal = stars ? Math.min(1, (stars - 2) / 3) : -1;
+    total += weight * signal + (stars && shortReply === brief ? 0.07 : 0);
+    count++;
+  }
+  return (0.28 * total) / (count + 3);
+}
 export function score(c, tag) {
   let a = new Set(
       tag
@@ -660,7 +693,9 @@ async function handle(req, env) {
     where f.child=${child})`;
   // First delivery remains ahead of fan-out. Protect old work, then rescue
   // near the end of a short visit, then give new arrivals a chance.
-  const queueOrder = `case when kind!='adaptive' then 0 when created<=unixepoch()-1800 then -3 when priority>0 or (created<=unixepoch()-420 and created>unixepoch()-540) then -2 when created>unixepoch()-120 then -1 else 0 end,created-case priority when 2 then 300 when 1 then 120 else 0 end,id`;
+  const queueTier = (prefix = "") =>
+    `case when ${prefix}kind!='adaptive' then 0 when ${prefix}created<=unixepoch()-1800 then -3 when ${prefix}priority>0 or (${prefix}created<=unixepoch()-420 and ${prefix}created>unixepoch()-540) then -2 when ${prefix}created>unixepoch()-120 then -1 else 0 end`;
+  const queueOrder = `${queueTier()},created-case priority when 2 then 300 when 1 then 120 else 0 end,id`;
   async function dispatch(target = null, firstPass = false) {
     const busy =
       "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))";
@@ -673,7 +708,7 @@ async function handle(req, env) {
       with available_users as materialized (
         select id,lang from users where mode='answer' and active=1 and seen>=? and ${busy}<cap
       )
-      select id,u,kind,tag,lang,(select preferred from follow_routes where child=prompts.id) preferred, case when kind!='adaptive' then n
+      select id,u,kind,tag,lang,length(body)<=140 brief,(select preferred from follow_routes where child=prompts.id) preferred, case when kind!='adaptive' then n
         when created > ?-15 then 3 when created > ?-45 then 6 else 10 end as wave,
         (select count(*) from assignments where p=prompts.id and skip=0) as occupied
       from prompts where ${open} and kind!='follow' ${target ? "and id=?" : ""}
@@ -706,6 +741,8 @@ async function handle(req, env) {
       let slots = wave - p.occupied;
       let candidates = await all(
         "select id,tags,cap," +
+          recent +
+          " signals," +
           busy +
           " busy,coalesce((select rated from retired_stats where u=users.id),0)+(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select total from retired_stats where u=users.id),0)+coalesce((select sum(rating) from responses where u=users.id),0) total,coalesce((select received from retired_stats where u=users.id),0)+(select count(*) from assignments where u=users.id) received,coalesce((select answered from retired_stats where u=users.id),0)+(select count(distinct p) from responses where u=users.id) answered from users where " +
           eligible +
@@ -728,7 +765,12 @@ async function handle(req, env) {
       if (candidates.length >= 20)
         slots = Math.min(slots, Math.ceil(candidates.length / 4));
       for (let c of candidates)
-        c.rank = score(c, p.tag) + (slots >= 3 && rookie === c ? 2 : 0);
+        c.rank =
+          score(c, p.tag) +
+          (Math.random() < 0.15
+            ? 0
+            : affinity(JSON.parse(c.signals), p.tag, p.lang, p.brief)) +
+          (slots >= 3 && rookie === c ? 2 : 0);
       let tx = [];
       for (let c of candidates
         .sort(
@@ -767,15 +809,81 @@ async function handle(req, env) {
       if (tx.length) await db.batch(tx);
     }
   }
+  // Pull one adaptive invitation while a visible, unanswered question is open.
+  // The INSERT repeats all authorization and wave checks to handle concurrent tabs.
+  async function offerWhileWaiting(root) {
+    const source = `from prompts cross join users as viewer
+      join prompts as own on own.id=? and own.u=viewer.id
+      where viewer.id=? and viewer.active=1 and viewer.mode='ask'
+      and own.closed=0 and own.expires>unixepoch() and not exists(select 1 from responses where p=own.id)
+      and prompts.u<>viewer.id and prompts.closed=0 and prompts.expires>unixepoch()
+      and prompts.kind='adaptive' and instr(','||viewer.lang||',',','||prompts.lang||',')>0
+      and not exists(select 1 from responses where p=prompts.id)
+      and not exists(select 1 from assignments where p=prompts.id and u=viewer.id)
+      and not exists(select 1 from assignments a join prompts z on z.id=a.p
+         where a.u=viewer.id and a.skip=0 and z.closed=0 and z.expires>unixepoch()
+         and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))
+      and not exists(select 1 from blocks where (u=viewer.id and v=prompts.u) or (v=viewer.id and u=prompts.u))
+      and ${safeQuote("prompts.id", "viewer.id")}
+      and (select count(*) from assignments where p=prompts.id and skip=0) <
+       case when prompts.created>unixepoch()-15 then 3 when prompts.created>unixepoch()-45 then 6 else 10 end`;
+    const candidates = await all(
+      `select prompts.id,prompts.tag,prompts.lang,length(prompts.body)<=140 brief,
+     exists(select 1 from follow_routes f where f.child=prompts.id and f.preferred=viewer.id) returningHere,
+     ${queueTier("prompts.")} tier
+     ${source} order by returningHere desc,tier,prompts.created limit 12`,
+      root,
+      u,
+    );
+    if (!candidates.length) return;
+    if (candidates.length > 1) {
+      const history = JSON.parse(
+        (await one("select " + recent + " signals from users where id=?", u))
+          .signals,
+      );
+      for (const p of candidates)
+        p.rank =
+          score(
+            {
+              tags: me.tags,
+              count: 0,
+              total: 0,
+              answered: 0,
+              received: 0,
+              busy: 0,
+              cap: 1,
+            },
+            p.tag,
+          ) + affinity(history, p.tag, p.lang, p.brief);
+      candidates.sort(
+        (a, b) =>
+          b.returningHere - a.returningHere ||
+          a.tier - b.tier ||
+          (a.tier === -3 ? 0 : b.rank - a.rank),
+      );
+    }
+    const p = candidates[0],
+      alias =
+        "Human #" +
+        (await mac(secret, p.id + ":" + u)).slice(0, 4).toUpperCase();
+    await sql(
+      `insert or ignore into assignments select prompts.id,viewer.id,?,?,0 ${source} and prompts.id=?`,
+      alias,
+      now,
+      root,
+      u,
+      p.id,
+    ).run();
+  }
   const earnedSQL =
     "exists(select 1 from movements where dst=? and kind='mine')";
   const aged = me.created <= now - day;
-  // Never mint substitute starter funds. Waive only a one-EMP base fee.
+  // Two introductory base fees during the first day. Extras are never waived.
   const introductory =
-    "not exists(select 1 from movements where dst=? and kind='grant') and not exists(select 1 from prompts where u=? limit 1 offset 1)";
+    "not exists(select 1 from prompts where u=? limit 1 offset 1)";
   async function userFee(fee) {
-    if (fee !== 1 || aged || pressure) return fee;
-    return (await one("select 1 where " + introductory, u, u)) ? 0 : fee;
+    if (!fee || aged || pressure) return fee;
+    return (await one("select 1 where " + introductory, u)) ? 0 : fee;
   }
 
   async function lookup(ids) {
@@ -928,7 +1036,10 @@ async function handle(req, env) {
     }
     if (path !== "sync/events") fail("NOT_FOUND", 404);
     const market = await sample(db, now, pressure);
-    if (me.seen <= now - (me.mode === "answer" ? 5 : 15)) {
+    const waitFor = url.searchParams.get("wait");
+    const waiting =
+      me.mode === "ask" && id.safeParse(waitFor).success && pressure < 3;
+    if (me.seen <= now - (me.mode === "answer" || waiting ? 5 : 15)) {
       const ack = Number(url.searchParams.get("cursor"));
       // Events invalidate full authorized snapshots. Other devices reconstruct from source.
       if (Number.isSafeInteger(ack) && ack > 0)
@@ -1022,6 +1133,7 @@ async function handle(req, env) {
         ))
       )
         await dispatch();
+      if (waiting) await offerWhileWaiting(waitFor);
     }
     // One round trip and one authorized read snapshot for all independent rows.
     const [
@@ -1095,8 +1207,8 @@ async function handle(req, env) {
           now,
         ),
         sql("select id from keys where u=?", u),
-        market.fee === 1 && !aged && !pressure
-          ? sql("select 1 where " + introductory, u, u)
+        market.fee > 0 && !aged && !pressure
+          ? sql("select 1 where " + introductory, u)
           : sql("select 1 where 0"),
       ])
     ).map((row) => row.results);
@@ -1350,7 +1462,7 @@ async function handle(req, env) {
     if (pressure >= 3) fail("BUDGET_PAUSE", 429);
     const market = await sample(db, now, pressure);
     const fee = await userFee(market.fee);
-    if (fee !== market.fee) tx.push(guard(introductory, u, u), clear);
+    if (fee !== market.fee) tx.push(guard(introductory, u), clear);
 
     const charge = target ? Math.ceil(fee / 2) : fee;
     if ((b.fee ?? 0) !== charge) fail("PRICE_CHANGED", 409);
@@ -1488,6 +1600,7 @@ async function handle(req, env) {
       if (path === "skip")
         tx.push(
           sql("update assignments set skip=1 where p=? and u=?", p.id, u),
+          sql("update users set seen=0 where id=? and mode='ask'", u),
         );
       else
         tx.push(

@@ -67,7 +67,7 @@ Authenticated same-origin WebSockets multiplex sync and peer reads plus a narrow
 
 Run node tests/economy.mjs after npm run build. Five fixed synthetic demand levels over 365 days, 120 tokens and five stars, 80% effective routing price, no behavioral model, no starter grants or individual mining limits in the aggregate projection. Separate integration checks cover actual transactions and receipt races.
 
-Uncredited accounts on shared networks can start with two posts in the first 24 hours when the base fee is 1 EMP and estimated budget pressure is zero. This does not change grant eligibility, extras, or any media price. The eligibility guard is checked inside the same transaction as the post.
+New accounts get the first two base fees waived during the first 24 hours at normal budget pressure. This does not change grant eligibility, extras, or any media price. The eligibility guard is checked inside the same transaction as the post.
 
 ### Delta sync
 Socket reads accept an optional third field for the client's last applied version. Each read still runs the authorized sync, presence and dispatch path. The socket retains per-connection fingerprints and row order, never old chat bodies. The first frame or a version or account mismatch sends a complete snapshot. A timestamp means no change. Changed lists use previous indices for retained rows, full objects for changed rows and implicit removal by omission. Events are independent of the timestamp. HTTPS fallback compares a scoped digest and returns a small acknowledgement on unchanged reads. Legacy clients retain full snapshots. A short background grace period and role changes keep the socket open. Logout, authentication and page exit disconnect it. Run node tests/delta.mjs for decoder, isolation, fallback and encoding checks.
@@ -76,3 +76,11 @@ Socket reads accept an optional third field for the client's last applied versio
 ### Capacity and live measurements
 
 See [500 DAU](CAPACITY_500.md) for the 2026-12-20 release and scenarios. The socket refreshes pressure on activity after one minute and renews after twenty. Soft pressure preserves the live cadence. Acknowledged invalidations can retire after one minute, remaining invalidations after one day. Authorization is recomputed from the source tables. Ledger entries are still immutable. New application-generated transaction keys use compact 128-bit random identifiers. Rate-controlled demand premiums only affect eligible work and taper as mining overtakes utility consumption.
+
+### Answer while waiting
+
+An active Ask view may add its open prompt ID as the wait parameter on the existing sync request. A device setting disables this. The server checks that the caller owns the unanswered prompt. At the presence refresh it offers at most one pending adaptive assignment, rechecking the same conditions at insertion. A block, self-match, incompatible language, closed or expired question, blocked quote author, full wave or earlier assignment prevents delivery. There is no global transition to Answer. Swiping left or choosing Next skips the invitation. Explicit Answer mode still supports its configured parallel capacity. The main view presents one card at a time.
+
+Recent assignment metadata (up to 24 retained rows) adjusts candidate order. Topics, language, coarse message length, ratings and skips are bounded signals. The previous respondent, new participant opportunity and random exploration still matter. No generated questions, synthetic replies, semantic classification, or extra paid service. Drafts parked via View reply are held in tab memory and cleared on sign-out. Do not expect them to survive a reload. Follow-ups, awards and incoming replies use existing authorized state.
+
+Run node tests/along.mjs and, after npm run build, python3 tests/along.py. The latter exercises two Chromium browsers with virtual passkeys, an incoming reply while composing, draft restoration, automatic return, skipping and opting out.

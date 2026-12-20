@@ -1381,3 +1381,54 @@ dialog:has(.preferences) {
   margin-bottom: 10px;
   color: var(--green);
 }
+
+/* A single optional prompt shares the same reading column as the conversation. */
+#feed .solo {
+  margin: 14px auto 0;
+  padding: clamp(18px, 3vw, 28px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: none;
+  touch-action: pan-y pinch-zoom;
+  overflow-wrap: anywhere;
+}
+.solo .previewText {
+  font-size: clamp(17px, 2.2vw, 21px);
+  line-height: 1.65;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.solo small {
+  color: var(--soft);
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.solo .choices {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.solo .choices button {
+  min-height: 44px;
+}
+.solo [data-a="skip"] {
+  color: var(--soft);
+}
+.threadHead [data-a="return"] {
+  color: var(--green);
+  font-weight: 650;
+}
+#feed.inbox h2 {
+  font-size: clamp(16px, 2vw, 22px);
+  letter-spacing: -0.03em;
+}
+#feed.inbox [data-a="prefs"] {
+  font-size: 12px;
+  white-space: nowrap;
+}
