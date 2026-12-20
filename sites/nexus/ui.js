@@ -443,7 +443,7 @@ function liveRead(path, body, token) {
             : syncPath
               ? [
                   key,
-                  path.includes("&wait=") ? path : Number(path.split("=")[1]),
+                  path.includes("&") ? path : Number(path.split("=")[1]),
                   wireVersion,
                 ]
               : [key, path],
@@ -650,6 +650,11 @@ async function cache(save, generation = syncGeneration) {
       archive = result;
   }
 }
+let lastWork = -Infinity;
+for (const event of ["input","pointerdown","keydown","wheel","touchmove"])
+  document.addEventListener(event, () => {
+    if (!document.hidden && mode === "answer" && active) lastWork = performance.now();
+  }, {passive:true});
 let clockOffset = 0;
 const serverSeconds = () => (Date.now() + clockOffset) / 1000;
 let syncGeneration = 0,
@@ -671,7 +676,8 @@ async function sync(force = false) {
         (p) => p.id === active && (p.closed || p.expires <= serverSeconds()),
       );
     let v = await api(
-      "sync/events?cursor=" + cursor + (offer ? "&wait=" + active : ""),
+      "sync/events?cursor=" + cursor + (offer ? "&wait=" + active :
+        mode === "answer" && active && !document.hidden && performance.now()-lastWork < 30000 ? "&work=1" : ""),
     );
     if (generation !== syncGeneration) return;
     if (offline) force = true;
@@ -2084,6 +2090,7 @@ async function action(a, id, q) {
   ) {
     if (draft.value.trim() || selected.length) return;
     sideRoot = active;
+    lastWork = performance.now();
     reset();
     active = id;
     mode = "answer";

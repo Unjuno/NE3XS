@@ -440,12 +440,13 @@ let audits = readFileSync("tests/audit.sql", "utf8")
   .map((s) => q(s).all());
 assert.deepEqual(
   audits.slice(0, 5).map((x) => x.length),
-  [0, 0, 0, 0, 8],
+  [0, 0, 0, 0, 13],
 );
 assert.deepEqual(
   audits[4].map((t) => t.name),
   [
     "balance",
+    "daily_active","daily_answer","daily_engagement","daily_join","daily_question",
     "delivery_charge",
     "immutable_audit",
     "immutable_d",

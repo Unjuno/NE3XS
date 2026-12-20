@@ -1039,20 +1039,20 @@ async function handle(req, env) {
     const waitFor = url.searchParams.get("wait");
     const waiting =
       me.mode === "ask" && id.safeParse(waitFor).success && pressure < 3;
-    if (me.seen <= now - (me.mode === "answer" || waiting ? 5 : 15)) {
+    const working = url.searchParams.get("work") === "1";
+    if (me.seen <= now - (me.mode === "answer" || waiting || working ? 5 : 15)) {
       const ack = Number(url.searchParams.get("cursor"));
       // Events invalidate full authorized snapshots. Other devices reconstruct from source.
+      const writes = [sql("update users set seen=? where id=?", now, u)];
       if (Number.isSafeInteger(ack) && ack > 0)
-        await db.batch([
-          sql("update users set seen=? where id=?", now, u),
-          sql(
-            "delete from user_events where u=? and id<=? and at<=?",
-            u,
-            ack,
-            now - 60,
-          ),
-        ]);
-      else await sql("update users set seen=? where id=?", now, u).run();
+        writes.push(sql("delete from user_events where u=? and id<=? and at<=?",u,ack,now-60));
+      // Sample only foreground activity, no keystrokes, no additional requests.
+      if (working) writes.push(sql(`insert into daily_scratch(d,u,t)
+        values(date(?,'unixepoch','+9 hours'),?,?) on conflict(d,u) do update
+        set s=s+iif(excluded.t-t between 1 and 15,excluded.t-t,0), t=excluded.t
+        where excluded.t>t`,now,u,now));
+      if (writes.length>1) await db.batch(writes);
+      else await writes[0].run();
       if (
         await one(
           "insert into config values('gc',?) on conflict(k) do update set v=excluded.v where v<=? returning v",
@@ -1063,6 +1063,7 @@ async function handle(req, env) {
         const usage =
           (await sql("select 1 as ready").all()).meta?.size_after ?? null;
         await db.batch([
+          sql("delete from daily_scratch where d<date(?,'unixepoch','+9 hours')",now-3600),
           sql(
             "insert or replace into storage_checks values(1,?,?,?)",
             now,
