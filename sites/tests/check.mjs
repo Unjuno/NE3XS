@@ -447,7 +447,7 @@ let audits = readFileSync("tests/audit.sql", "utf8")
   .map((s) => q(s).all());
 assert.deepEqual(
   audits.slice(0, 5).map((x) => x.length),
-  [0, 0, 0, 0, 29],
+  [0, 0, 0, 0, 37],
 );
 assert.deepEqual(
   audits[4].map((t) => t.name),
@@ -469,6 +469,14 @@ assert.deepEqual(
     "immutable_u",
     "no_delete_audit",
     "queue_ceiling",
+    "routing_clear",
+    "routing_redact",
+    "routing_refresh_0",
+    "routing_refresh_1",
+    "routing_refresh_2",
+    "routing_refresh_3",
+    "routing_refresh_4",
+    "routing_refresh_5",
     "stream_ask",
     "stream_assigned",
     "stream_block",

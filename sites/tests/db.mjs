@@ -19,6 +19,7 @@ export function database() {
   raw.exec(readFileSync("drizzle/0017_sync_revisions.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0018_first_delivery.sql", "utf8"));
   raw.exec(readFileSync("drizzle/0019_composing.sql","utf8"));
+  raw.exec(readFileSync("drizzle/0020_routing.sql","utf8"));
   return {
     raw,
     prepare(s) {

@@ -17,10 +17,14 @@ const enc = new TextEncoder(),
     ).slice(0, 22),
   M = 1e6,
   day = 86400;
-const hex = (b) =>
-  Array.from(new Uint8Array(b), (v) => v.toString(16).padStart(2, "0")).join(
-    "",
-  );
+const octets = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, "0"),
+);
+function hex(b) {
+  let out = "";
+  for (const byte of new Uint8Array(b)) out += octets[byte];
+  return out;
+}
 const hash = async (s) =>
   hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
 export async function mac(secret, s) {
@@ -151,6 +155,7 @@ const schema = {
   logout: {},
   remove: { key: str.max(2048) },
 };
+const parsers = new Map();
 export function quote(b) {
   return (
     [0, 2, 5][b.priority] +
@@ -169,30 +174,19 @@ export function quote(b) {
         : 0)
   );
 }
-// Only assignment metadata. Sample at most 24 retained interactions per person.
-// Length buckets use character counts, never semantic or keyword inspection.
-const recent = `(select json_group_array(json_array(tag,lang,brief,skip,stars,shortReply,delay,age)) from (
- select h.tag,h.lang,length(h.body)<=140 brief,a.skip,
- (select coalesce(max(coalesce(r.rating,3)),0) from responses r where r.u=a.u and r.p=a.p) stars,
- (select length(body)<=140 from responses r where r.u=a.u and r.p=a.p order by rowid limit 1) shortReply,
- (select min(at)-a.at from responses r where r.u=a.u and r.p=a.p) delay,unixepoch()-a.at age
- from assignments a join prompts h on h.id=a.p
- where a.u=users.id order by a.at desc,a.rowid desc limit 24))`;
-export function affinity(history, tag, lang, brief) {
-  const topics = new Set(
-    tag
-      .toLowerCase()
-      .split(/[,、 ]+/)
-      .filter(Boolean),
-  );
+function tokenize(text) {
+  return text
+    .toLowerCase()
+    .split(/[,、 ]+/)
+    .filter(Boolean);
+}
+export function affinity(history, tag, lang, brief, parts = tokenize) {
+  const topics = new Set(parts(tag));
   let total = 0,
     count = 0;
   for (const [topic, language, short, skip, stars, shortReply] of history) {
     if (!skip && !stars) continue;
-    const match = topic
-      .toLowerCase()
-      .split(/[,、 ]+/)
-      .some((x) => topics.has(x));
+    const match = parts(topic).some((x) => topics.has(x));
     const weight =
       (match ? 0.55 : 0) +
       (lang === language ? 0.28 : 0) +
@@ -204,25 +198,17 @@ export function affinity(history, tag, lang, brief) {
   return (0.28 * total) / (count + 3);
 }
 // Smoothed estimate of a prompt reply. Ignore still-live opportunities.
-export function forecast(history, tag, brief) {
+export function forecast(history, tag, brief, parts = tokenize) {
   let wins = 2,
     n = 4,
     quality = 0,
     specialty = "",
     best = 0;
   const topics = new Map(),
-    wanted = new Set(
-      tag
-        .toLowerCase()
-        .split(/[,、 ]+/)
-        .filter(Boolean),
-    );
+    wanted = new Set(parts(tag));
   for (const [topic, , short, skip, stars, , delay, age] of history) {
     if (!stars && !skip && age < 60) continue;
-    const keys = topic
-        .toLowerCase()
-        .split(/[,、 ]+/)
-        .filter(Boolean),
+    const keys = parts(topic),
       same = keys.some((k) => wanted.has(k));
     const weight = (same ? 3 : 1) * (brief === short ? 1 : 0.65);
     n += weight;
@@ -253,7 +239,8 @@ export function width(count, prob, congested) {
 export function bonus(age) {
   return age >= 60 ? 2 : age >= 30 ? 1.5 : age >= 15 ? 1.2 : 1;
 }
-export function score(c, tag) {
+function overlap(tag, tags) {
+  if (tag === tags) return /[^,、 ]/.test(tag) ? 1 : 0.5;
   let a = new Set(
       tag
         .toLowerCase()
@@ -261,16 +248,18 @@ export function score(c, tag) {
         .filter(Boolean),
     ),
     b = new Set(
-      c.tags
+      tags
         .toLowerCase()
         .split(/[,、 ]+/)
         .filter(Boolean),
     );
+  return a.size
+    ? [...a].filter((t) => b.has(t)).length / new Set([...a, ...b]).size
+    : 0.5;
+}
+export function score(c, tag) {
   return (
-    0.35 *
-      (a.size
-        ? [...a].filter((t) => b.has(t)).length / new Set([...a, ...b]).size
-        : 0.5) +
+    0.35 * overlap(tag, c.tags) +
     (0.25 * (c.total + 17.5)) / (c.count + 5) / 5 +
     (0.2 * (c.answered + 1)) / (c.received + 2) +
     0.1 * (1 - c.busy / c.cap) +
@@ -361,7 +350,8 @@ async function handle(req, env, usage) {
       raw += dec.decode(value, { stream: true });
     }
     try {
-      b = z.strictObject(schema[path]).parse(JSON.parse(raw + dec.decode()));
+      if (!parsers.has(path)) parsers.set(path, z.strictObject(schema[path]));
+      b = parsers.get(path).parse(JSON.parse(raw + dec.decode()));
     } catch {
       fail("INVALID_INPUT");
     }
@@ -1083,11 +1073,13 @@ async function handle(req, env, usage) {
               " order by (users.id=?) desc,random() limit 64"
             : "order by random() limit 64") +
           ") " +
-          "select id,tags,cap,seen," +
-          recent +
-          " signals," +
-          busy +
-          " busy,coalesce(old.rated,0)+(select count(*) from responses where u=users.id and rating is not null) count,coalesce(old.total,0)+coalesce((select sum(rating) from responses where u=users.id),0) total,coalesce(old.received,0)+(select count(*) from assignments where u=users.id) received,coalesce(old.answered,0)+(select count(distinct p) from responses where u=users.id) answered from shortlist as users left join retired_stats old on old.u=users.id",
+          `select id,tags,cap,seen,live.signals, ${busy} busy,
+           coalesce(old.rated,0)+coalesce(live.rated,0) count,
+           coalesce(old.total,0)+coalesce(live.total,0) total,
+           coalesce(old.received,0)+coalesce(live.received,0) received,
+           coalesce(old.answered,0)+coalesce(live.answered,0) answered
+           from shortlist as users left join retired_stats old on old.u=users.id
+           left join routing_stats live on live.u=users.id`,
         now - 45,
         p.u,
         p.lang,
@@ -1107,9 +1099,16 @@ async function handle(req, env, usage) {
       if (candidates.length >= 20)
         slots = Math.min(slots, Math.ceil(candidates.length / 4));
       const specialists = new Map();
+      // Scope normalized tags to one shortlist, never across requests.
+      const terms = new Map();
+      const parts = (t) => {
+        if (!terms.has(t)) terms.set(t, tokenize(t));
+        return terms.get(t);
+      };
       for (const c of candidates) {
-        const h = c.signals === "[]" ? [] : JSON.parse(c.signals);
-        const f = h.length ? forecast(h, p.tag, p.brief) : null;
+        const h = c.signals ? JSON.parse(c.signals) : [];
+        for (const item of h) item[7] = now - item[7];
+        const f = h.length ? forecast(h, p.tag, p.brief, parts) : null;
         c.prob =
           (f?.prob ?? 0.5) *
           (1 - (0.6 * c.busy) / c.cap) *
@@ -1121,7 +1120,7 @@ async function handle(req, env, usage) {
           score(c, p.tag) +
           0.62 * (c.prob - 0.5) +
           0.24 * (f?.skill || 0) +
-          (h.length ? affinity(h, p.tag, p.lang, p.brief) : 0);
+          (h.length ? affinity(h, p.tag, p.lang, p.brief, parts) : 0);
       }
       // Soft reserve: never exclude a scarce expert if nobody else can help.
       for (const c of candidates)
@@ -1276,8 +1275,8 @@ async function handle(req, env, usage) {
     if (!candidates.length) return;
     if (candidates.length > 1) {
       const history = JSON.parse(
-        (await one("select " + recent + " signals from users where id=?", u))
-          .signals,
+        (await one("select signals from routing_stats where u=?", u))
+          ?.signals ?? "[]",
       );
       for (const p of candidates)
         p.rank =
@@ -1793,7 +1792,7 @@ async function handle(req, env, usage) {
     await sql("delete from sessions where id=?", sid).run();
     return json({}, 200, cookie("", 0));
   }
-  const key = z.string().uuid().parse(req.headers.get("Idempotency-Key")),
+  const key = id.parse(req.headers.get("Idempotency-Key")),
     h = await hash(path + JSON.stringify(b));
   const replay = async () => {
     let old = await one(
