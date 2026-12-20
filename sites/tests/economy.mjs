@@ -208,3 +208,23 @@ assert.equal((await sync(a)).balance, 4 * M);
 q("update request_meter set month='2020-01' where month=?").run(month);
 assert.equal((await metered()).pressure, 0);
 console.log("PASS UTC budget guard, no debit, automatic re-open");
+const fresh = { u: id(), token: id() };
+q("insert into users(id,created,age) values(?,unixepoch(),1)").run(fresh.u);
+q("insert into sessions values(?,?,unixepoch()+600)").run(
+  createHash("sha256").update(fresh.token).digest("hex"),
+  fresh.u,
+);
+q("update market set fee=1,sampled=unixepoch()").run();
+assert.equal((await sync(fresh)).fee, 0);
+assert.equal((await sync(a)).fee, 1);
+assert.equal((await call(fresh, "prompt", p)).status, 200);
+const contenders = await Promise.all(
+  Array.from({ length: 4 }, () => call(fresh, "prompt", p)),
+);
+assert.equal(contenders.filter((c) => c.status === 200).length, 1);
+assert.equal((await sync(fresh)).fee, 1);
+assert.equal((await sync(fresh)).balance, 0);
+assert.equal((await call(fresh, "prompt", p)).error, "PRICE_CHANGED");
+console.log(
+  "PASS uncredited newcomer: two waivers under concurrent submissions, no mint",
+);

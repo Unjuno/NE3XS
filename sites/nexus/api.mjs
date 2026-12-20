@@ -761,6 +761,14 @@ async function handle(req, env) {
   const earnedSQL =
     "exists(select 1 from movements where dst=? and kind='mine')";
   const aged = me.created <= now - day;
+  // Never mint substitute starter funds. Waive only a one-EMP base fee.
+  const introductory =
+    "not exists(select 1 from movements where dst=? and kind='grant') and not exists(select 1 from prompts where u=? limit 1 offset 1)";
+  async function userFee(fee) {
+    if (fee !== 1 || aged || pressure) return fee;
+    return (await one("select 1 where " + introductory, u, u)) ? 0 : fee;
+  }
+
   async function lookup(ids) {
     if (!ids.length) return new Map();
     const list = JSON.stringify([...new Set(ids)]);
@@ -1059,7 +1067,7 @@ async function handle(req, env) {
       Number(url.searchParams.get("cursor")) || 0,
     );
     return json({
-      fee: market.fee,
+      fee: await userFee(market.fee),
       incoming: !!(await one(
         "select 1 from peer_links where dst=? and expires>? and phase in ('invite','https_invite') limit 1",
         u,
@@ -1289,7 +1297,10 @@ async function handle(req, env) {
     let p = (result.id = uuid()),
       cost = target ? upgrade : quote(b);
     if (pressure >= 3) fail("BUDGET_PAUSE", 429);
-    const { fee } = await sample(db, now, pressure);
+    const market = await sample(db, now, pressure);
+    const fee = await userFee(market.fee);
+    if (fee !== market.fee) tx.push(guard(introductory, u, u), clear);
+
     const charge = target ? Math.ceil(fee / 2) : fee;
     if ((b.fee ?? 0) !== charge) fail("PRICE_CHANGED", 409);
     if (charge && env.FF_EMP_MUTATIONS_PAUSED === "true")
