@@ -652,9 +652,12 @@ async function handle(req, env) {
     join json_each(coalesce(fc.authors,json_array(f.preferred))) author
     join blocks bl on ((bl.u=author.value and bl.v=${recipient}) or (bl.v=author.value and bl.u=${recipient}))
     where f.child=${child})`;
+  // First delivery remains ahead of fan-out. Protect old work, then rescue
+  // near the end of a short visit, then give new arrivals a chance.
+  const queueOrder = `case when kind!='adaptive' then 0 when created<=unixepoch()-1800 then -3 when priority>0 or (created<=unixepoch()-420 and created>unixepoch()-540) then -2 when created>unixepoch()-120 then -1 else 0 end,created-case priority when 2 then 300 when 1 then 120 else 0 end,id`;
   async function dispatch(target = null, firstPass = false) {
     const busy =
-      "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.u=a.u and r.p=a.p))";
+      "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))";
     const available = (seen, owner, lang) =>
       `active=1 and mode='answer' and seen>=${seen} and id!=${owner} and instr(','||lang||',',','||${lang}||',')>0 and not exists(select 1 from blocks where (u=users.id and v=${owner}) or (v=users.id and u=${owner})) and ${busy}<cap`;
     const eligible = available("?", "?", "?");
@@ -677,7 +680,7 @@ async function handle(req, env) {
           and ${safeQuote("prompts.id", "c.id")} and not exists(select 1 from assignments where p=prompts.id and u=c.id)
           and not exists(select 1 from blocks where (u=c.id and v=prompts.u) or (v=c.id and u=prompts.u)))`
         }
-      order by (occupied=0) desc, created-case priority when 2 then 300 when 1 then 120 else 0 end, id limit 12`,
+      order by (occupied=0) desc, ${queueOrder} limit 12`,
       now - 45,
       now,
       now,
@@ -1003,11 +1006,12 @@ async function handle(req, env) {
         await dispatch();
     }
     let prompts = await all(
-      "select id,body,context,lang,tag,kind,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+      "select id,body,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,(kind='adaptive' and exists(select 1 from assignments a where a.p=prompts.id and a.u=? and a.at>=prompts.created+120)) rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
         " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
         access +
-        " and expires>? order by (closed=0 and expires>unixepoch() and u<>? and not exists(select 1 from responses already where already.p=prompts.id and already.u=?)) desc,created desc,rowid desc limit 40",
+        " and expires>? order by (closed=0 and expires>unixepoch() and u<>? and not exists(select 1 from responses already where already.p=prompts.id and (prompts.kind='adaptive' or already.u=?))) desc,created desc,rowid desc limit 40",
+      u,
       u,
       u,
       u,
@@ -1500,7 +1504,21 @@ async function handle(req, env) {
           tx.push(sql("update responses set rating=? where id=?", b.q, r.id));
           if (b.q >= 4 && [...r.body.replace(/[\s\p{P}]/gu, "")].length >= 12) {
             let d = (await sample(db, now, pressure)).factor;
-            let cap = reward(tokens(r.body), b.q, d);
+            // Assignment time, not reply time: waiting to send never earns a bonus.
+            const rescue =
+              p.kind === "adaptive" &&
+              (await one(
+                "select 1 from assignments a where a.p=? and a.u=? and a.at>=? and ?=(select id from responses where p=a.p order by rowid limit 1)",
+                p.id,
+                v,
+                p.created + 120,
+                r.id,
+              ));
+            let cap = reward(
+              tokens(r.body),
+              b.q,
+              Math.min(3, d * (rescue ? 1.2 : 1)),
+            );
             tx.push(
               sql(
                 `insert into movements select ?,'mint',?,amt,'mine',?,?,?,? from (
@@ -1611,7 +1629,7 @@ async function handle(req, env) {
         and not exists(select 1 from assignments where p=prompts.id and (skip=0 or u=?))
         and not exists(select 1 from responses where p=prompts.id)
         and ${blocked}
-        order by created-case priority when 2 then 300 when 1 then 120 else 0 end,id limit 1`,
+        order by ${queueOrder} limit 1`,
         u,
         me.lang,
         u,

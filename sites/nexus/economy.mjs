@@ -64,13 +64,17 @@ export async function sample(db, now, pressure) {
  (select coalesce(sum(cap),0) from users where mode='answer' and active=1 and seen>?) slots,
  (select count(*) from prompts where created>?) volume,
  count(*) filter(where kind='mine') awards,
+ count(*) filter(where kind='mine' and exists(
+ select 1 from assignments a join prompts p on p.id=a.p where a.p=movements.p and a.u=movements.dst and p.kind='adaptive' and a.at>=p.created+120
+ and movements.r=(select id from responses where responses.p=a.p order by rowid limit 1))) rescued,
  coalesce(sum(amount) filter(where kind='mine'),0)/1e6 minted,
  coalesce(sum(amount) filter(where kind='utility'),0)/1e6 burned
  from movements where kind in ('mine','utility') and at>?`,
     )
     .bind(now, now - 45, now - 86400, now - 86400)
     .first();
-  const { fee, factor } = pricing(snapshot, pressure);
+  const { fee, factor: raw } = pricing(snapshot, pressure);
+  const factor = normalizeRewards(raw, snapshot.awards, snapshot.rescued);
   await db
     .prepare(
       "insert into market values(1,?,?,?) on conflict(id) do update set sampled=excluded.sampled,fee=excluded.fee,factor=excluded.factor where market.sampled<=excluded.sampled-60",
@@ -88,4 +92,9 @@ export async function meter(db) {
     .bind(date.toISOString().slice(0, 7))
     .all();
   return budget(res.results[0].hits, res.meta?.size_after ?? 0, date);
+}
+
+// Reweight the mining pool using observed award counts, independent of tips.
+export function normalizeRewards(raw, awards, rescued) {
+  return raw / (1 + (0.2 * rescued) / Math.max(1, awards));
 }

@@ -841,12 +841,24 @@ function render() {
       data?.prompts.filter(
         (p) => !p.mine && !p.closed && p.expires > serverSeconds(),
       ) || [];
+  const clock = serverSeconds();
+  const rank = (p) =>
+    p.kind !== "adaptive"
+      ? 0
+      : clock - p.created >= 1800
+        ? -3
+        : clock - p.created >= 420 && clock - p.created < 540
+          ? -2
+          : clock - p.created < 120
+            ? -1
+            : 0;
   const queue = inbox
-    .filter((x) => !answered.has(x.id))
+    .filter((x) => !x.covered && !answered.has(x.id))
     .sort(
       (a, b) =>
         Number(!!b.returningToMe || b.kind === "follow") -
           Number(!!a.returningToMe || a.kind === "follow") ||
+        rank(a) - rank(b) ||
         a.created - b.created,
     );
   document.documentElement.lang = en ? "en" : "ja";
@@ -891,7 +903,7 @@ function render() {
     ? t("届いた質問", "Inbox")
     : t("最近の質問", "Recent");
   let hist = a
-    ? [...queue, ...inbox.filter((x) => answered.has(x.id))]
+    ? [...queue, ...inbox.filter((x) => x.covered || answered.has(x.id))]
     : [...mine, ...archive.filter((x) => !mine.some((y) => y.id === x.id))];
   $("#hist").innerHTML =
     historyButtons(hist, a) ||
@@ -953,6 +965,12 @@ function render() {
             [
               e(q.tag),
               timeLeft(q.expires),
+              q.rescue
+                ? t(
+                    "初回答の評価報酬 ×1.2（上限あり）",
+                    "First rated reply ×1.2 (caps apply)",
+                  )
+                : "",
               q.bounty ? t("懸賞 ", "Bounty ") + emp(q.bounty) : "",
             ]
               .filter(Boolean)
@@ -976,12 +994,12 @@ function render() {
   if (a && !p && inbox.length > queue.length) {
     out +=
       '<details class="answered"><summary>' +
-      t("回答済み", "Answered") +
+      t("回答がついた質問", "Answered questions") +
       " · " +
       (inbox.length - queue.length) +
       "</summary>" +
       inbox
-        .filter((x) => answered.has(x.id))
+        .filter((x) => x.covered || answered.has(x.id))
         .map((x) => btn("open", e(x.body), x.id))
         .join("") +
       "</details>";
@@ -1084,6 +1102,8 @@ function render() {
           "画面を閉じても、履歴から回答を確認できます。",
           "You can return to this question from your history.",
         ) +
+        " " +
+        btn("mode", t("待ちながら回答する", "Answer while waiting"), "answer") +
         "</small>";
       const remaining = Math.max(
         0,
