@@ -29,7 +29,7 @@ The network is completely **free to use with zero monetary payments** (no fiat c
 | **Context & History** | **Variable Context Window** (asker selects included parent/branch messages, default cap 32 messages) over a **branchable conversation DAG**. |
 | **Adaptive Parallel Router** | Supports `unicast`, `multicast`, `broadcast`, and `adaptive` modes. Uses hedged parallel fan-out ($P = 1 - (1 - p)^n$) with 45s presence heartbeats, dynamic expansion, and early-stop on first response. |
 | **Human-MoE & Language** | Self-declared expertise tags (never displayed as licensed credentials) + per-tag reputation + exploration slots + responder language registration & asker language preference. |
-| **EMP Economy** | **Controlled Mining** (zero-sum double-entry ledger, minted strictly once per positively rated response, capped at 50 EMP/response) + voluntary asker bounties/tips (protected by Anti-Sybil transfer gate) + deflationary utility sinks. |
+| **EMP Economy** | **Controlled Mining** (DB-trigger-immutable zero-sum double-entry ledger, minted strictly once per positively rated response, capped at 50 EMP/response) + voluntary asker bounties/tips (protected by Anti-Sybil transfer gate) + deflationary utility sinks. |
 | **Auth & Anonymity** | **WebAuthn / FIDO2 Passkey** authentication (no email, password, or real name required) with `Secure; HttpOnly` cookies, plus **per-prompt ephemeral anonymous IDs** (e.g., `Human #8F2A`). |
 | **Storage (Local-First)** | Short-term server retention (default 24h prompt TTL, extendable via EMP) + long-term client persistence (**IndexedDB / OPFS**). Zero server-side persistent media storage. |
 | **Media (WebRTC P2P)** | Images, files, voice/video clips, realtime audio/video, and screen sharing travel **peer-to-peer via WebRTC DataChannel / MediaStream** during live sessions, staged behind **Feature Flags**. |
@@ -42,37 +42,40 @@ The network is completely **free to use with zero monetary payments** (no fiat c
 
 ```text
 NE3XS/
-├── README.md                        # Project overview and documentation index
-├── AGENTS.md                        # Mandatory execution runbook & guardrails for Dots / AI coding agents
-├── SECURITY.md                      # Public security policy, secret hygiene, and vulnerability reporting
-├── CONTRIBUTING.md                  # Spec-first workflow, testing, and review requirements
-├── .gitignore                       # Git ignore rules (secrets, build outputs, local DBs)
-├── .env.example                     # Documented environment variables & feature flags
+├── README.md                           # Project overview and documentation index
+├── AGENTS.md                           # Mandatory execution runbook & guardrails for Dots / AI coding agents
+├── SECURITY.md                         # Public security policy, secret hygiene, and vulnerability reporting
+├── CONTRIBUTING.md                     # Spec-first workflow, testing, and review requirements
+├── .gitignore                          # Git ignore rules (secrets, build outputs, local DBs)
+├── .env.example                        # Documented environment variables & feature flags
 ├── docs/
-│   ├── MASTER_SPEC.md               # Authoritative Master Build Specification (v2.0)
-│   ├── ARCHITECTURE.md              # System architecture, Local-first DAG, Phase 1–5 AI abstraction, Single-Flight GC
-│   ├── DATABASE_SCHEMA.md           # PostgreSQL DDL (24 tables), indexes, TTL/GC policies, and client IndexedDB/OPFS schema
-│   ├── API_SPEC.md                  # REST, monotonic sync cursor, SSE/WebSocket/Polling, and WebRTC Signaling API contract
-│   ├── ROUTING_PROTOCOL.md          # Adaptive Parallel Router, 45s presence heartbeat, Human-MoE scoring, priority queues
-│   ├── EMP_PROTOCOL.md              # Zero-sum double-entry journal, Controlled Mining math + test vectors, Anti-Sybil rules
-│   ├── P2P_MEDIA_PROTOCOL.md        # WebRTC DataChannel/MediaStream, chunking, TURN-only privacy, Feature Flags
-│   ├── SECURITY.md                  # WebAuthn Passkeys, ephemeral ID cryptography, blob: CSP, RBAC, post-report moderation
-│   ├── DEPLOYMENT.md                # ChatGPT Sites 8-item PoC gate, Porkbun DNS, autonomous ops, legal gates
-│   └── TESTING_AND_ACCEPTANCE.md    # Deterministic unit, concurrency, security, and 2-user live E2E verification matrix
+│   ├── MASTER_SPEC.md                  # Authoritative Master Build Specification (v2.0)
+│   ├── ARCHITECTURE.md                 # System architecture, Local-first DAG, Phase 1–5 AI abstraction, Single-Flight GC
+│   ├── DATABASE_SCHEMA.md              # PostgreSQL DDL (24 tables), indexes, TTL/GC policies, and client IndexedDB/OPFS schema
+│   ├── API_SPEC.md                     # REST, monotonic sync cursor, RBAC mod/audit/admin, and WebRTC Signaling API contract
+│   ├── ROUTING_PROTOCOL.md             # Adaptive Parallel Router, 45s presence heartbeat, Human-MoE scoring, priority queues
+│   ├── EMP_PROTOCOL.md                 # Zero-sum double-entry journal, mixed-lang token formula + test vectors, Anti-Sybil rules
+│   ├── P2P_MEDIA_PROTOCOL.md           # WebRTC DataChannel/MediaStream, chunking, TURN-only privacy, Feature Flags
+│   ├── SECURITY.md                     # WebAuthn Passkeys, ephemeral ID cryptography, blob: CSP, RBAC, post-report moderation
+│   ├── DEPLOYMENT.md                   # ChatGPT Sites 8-item PoC gate, Porkbun DNS & RP_ID cutover, autonomous ops, legal gates
+│   ├── TESTING_AND_ACCEPTANCE.md       # Deterministic unit, concurrency, security, and 2-user live E2E verification matrix
+│   └── SPEC_INSPECTION_CHECKLIST.md    # 1-page INV-01..10 & REQ-01..24 traceability matrix for auditing Dots's implementation
 ├── migrations/
-│   └── 0001_initial_schema.sql      # Executable PostgreSQL initial schema migration (24 tables + seed flags + gc_lease)
-├── src/                             # (To be implemented by Dots)
-└── tests/                           # (To be implemented by Dots)
+│   └── 0001_initial_schema.sql         # Executable PostgreSQL initial schema migration (24 tables, immutability triggers, seed flags)
+├── scripts/
+│   └── verify_spec.py                  # Zero-dependency automated spec, SQL, feature-flag, EMP math & secret-hygiene verifier
+├── src/                                # (To be implemented by Dots)
+└── tests/                              # (To be implemented by Dots)
 ```
 
 ---
 
-## 4. Quickstart for Implementation Agents (Dots)
+## 4. Quickstart for Implementation & Inspection
 
-1. **Read `AGENTS.md` first.** It defines hard invariants, forbidden shortcuts, and the mandatory **8-item ChatGPT Sites PoC Gate** that must pass before full application build-out.
-2. **Read `docs/MASTER_SPEC.md`** as the single source of truth for all product requirements and acceptance criteria (`PASS` / `FAIL` / `UNCERTAIN`).
-3. **Apply `migrations/0001_initial_schema.sql`** against the target PostgreSQL database (or verify exact parity if adapted to the ChatGPT Sites managed persistence layer during the PoC).
-4. **Implement strictly against `docs/API_SPEC.md`, `docs/ROUTING_PROTOCOL.md`, `docs/EMP_PROTOCOL.md`, `docs/P2P_MEDIA_PROTOCOL.md`, and `docs/SECURITY.md`.**
+1. **Verify Specification Integrity:** Run `python3 scripts/verify_spec.py` (must report `PASS` with `0` errors).
+2. **Read `AGENTS.md` first.** It defines hard invariants, forbidden shortcuts, and the mandatory **8-item ChatGPT Sites PoC Gate** that must pass before full application build-out.
+3. **Read `docs/MASTER_SPEC.md`** and **`docs/SPEC_INSPECTION_CHECKLIST.md`** as the single source of truth for requirements, traceability, and acceptance criteria (`PASS` / `FAIL` / `UNCERTAIN`).
+4. **Apply `migrations/0001_initial_schema.sql`** against the target PostgreSQL database (or verify exact parity if adapted to the ChatGPT Sites managed persistence layer during the PoC).
 5. **Validate against `docs/TESTING_AND_ACCEPTANCE.md`** with two independent real Passkey accounts in the target environment before reporting `PASS`. Never report `PASS` based solely on mocks or single-user tests.
 
 ---

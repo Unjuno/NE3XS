@@ -14,7 +14,11 @@
   - `X-NE3XS-Client: 1` (CSRF mitigation)
   - Matching `Origin` header (`WEBAUTHN_ORIGIN`)
 - **All EMP-Mutating Routes (Prompt with EMP spend, Rating/Mining, Bounty Release, Tip, TTL Extension):**
-  - `Idempotency-Key: <UUIDv4>` (required; duplicate keys return cached response for 24h)
+  - `Idempotency-Key: <UUIDv4>` (required).
+  - **Concurrent-Safe Protocol:** Server inserts `(user_id, idempotency_key, endpoint, request_hash, status='in_progress')` with `ON CONFLICT DO NOTHING`. On conflict:
+    - If `status = 'in_progress'` → return `409 IDEMPOTENCY_IN_PROGRESS` (`Retry-After: 1`).
+    - If `status = 'completed'` and `request_hash` differs → return `409 IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD`.
+    - If `status = 'completed'` and `request_hash` matches → replay cached `response_status` and `response_body`.
 - **Internal GC Route:**
   - `X-Internal-GC-Secret: <INTERNAL_GC_SECRET>` (constant-time comparison)
 
@@ -28,7 +32,7 @@
   }
 }
 ```
-Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED (403)`, `FEATURE_DISABLED (403)`, `TRANSFER_GATE_LOCKED (403)`, `NOT_FOUND (404)`, `VALIDATION_ERROR (400)`, `INSUFFICIENT_EMP (409)`, `CONFLICT (409)`, `QUEUE_SATURATED (429)`, `RATE_LIMITED (429)`, `MAINTENANCE_READONLY (503)`.
+Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED (403)`, `FEATURE_DISABLED (403)`, `TRANSFER_GATE_LOCKED (403)`, `NOT_FOUND (404)`, `GONE (410)`, `VALIDATION_ERROR (400)`, `NON_HUMAN_PROVIDER (400)`, `INSUFFICIENT_EMP (409)`, `ALREADY_RATED (409)`, `IDEMPOTENCY_IN_PROGRESS (409)`, `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD (409)`, `CONFLICT (409)`, `QUEUE_SATURATED (429)`, `RATE_LIMITED (429)`, `MAINTENANCE_READONLY (503)`.
 
 ---
 
@@ -106,8 +110,8 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 
 ### 3.3 Ratings & Controlled Mining
 - **`POST /api/responses/:responseId/rate`** *(Auth; asker-only + `Idempotency-Key`)*
-  - Body: `{ "rating": 5 }` (`1–5` integer).
-  - If `rating >= 4`, executes Controlled Mining formula (`docs/EMP_PROTOCOL.md` §2) inside the same ACID transaction.
+  - Body: `{ "rating": 5 }` (`1–5` integer). **Immutable once rated** (re-rating returns `409 ALREADY_RATED`).
+  - If `rating >= 4`, executes Controlled Mining formula (`docs/EMP_PROTOCOL.md` §2) inside the same ACID transaction (returning `awardedMicroEmp: 0` with `capReason: "RESPONDER_INACTIVE" | "NON_HUMAN_PROVIDER"` if responder is inactive or AI).
   - **Response (`200`):** `{ "responseId": "...", "rating": 5, "miningAward": { "awardedMicroEmp": 13788898, "capReason": null } }`.
 
 ---
@@ -117,10 +121,10 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 - **`GET /api/wallet`** *(Auth)*: Returns `{ "availableMicroEmp", "reservedMicroEmp", "dailyMinedMicroEmp", "dailyMintCapMicroEmp", "supplyDemandFactorD", "transferGateUnlocked" }`.
 - **`GET /api/wallet/history?cursor=<id>&limit=50`** *(Auth)*: Paginated read-only list of the user's `ledger_entries`.
 - **`POST /api/emp/bounties/:promptId/release`** *(Auth; asker-only + `Idempotency-Key`)*
-  - Body: `{ "responseId": "uuid", "amountMicroEmp": 5000000 }`.
+  - Body: `{ "responseId": "uuid", "amountMicroEmp": 5000000 }`. Rejects AI responses with `400 NON_HUMAN_PROVIDER`.
   - Releases specified micro-EMP from asker's `reserved` bucket to the responder's `available` bucket (never requiring the client to know `responder_id`).
 - **`POST /api/emp/tips`** *(Auth; asker-only + `Idempotency-Key`)*
-  - Body: `{ "responseId": "uuid", "amountMicroEmp": 2000000 }`.
+  - Body: `{ "responseId": "uuid", "amountMicroEmp": 2000000 }`. Rejects AI responses with `400 NON_HUMAN_PROVIDER`.
   - Enforces Anti-Sybil Transfer Gate (`403 TRANSFER_GATE_LOCKED` if unmet) and transfers atomically (`1–200 EMP`) with ascending `user_id` lock ordering.
 
 ---
@@ -144,3 +148,18 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 - **`POST /api/reports`** *(Auth)*: Body: `{ "promptId": "uuid", "responseId": "uuid-optional", "targetAlias": "Human #8F2A", "reason": "underage_user|illegal_content|harassment|spam_abuse|emp_farming|other", "details": "...", "evidence": { "mimeType": "image/webp", "base64": "...", "sha256Hex": "..." } }`.
 - **`GET /api/health`** *(Public)*: Lightweight health probe returning `{ "status": "ok", "storageLevel": "normal", "transport": "polling|ws|sse" }` (zero secrets or internal counts exposed).
 - **`POST /api/internal/gc`** *(Header `X-Internal-GC-Secret`)*: Acquires `gc_lease` and idempotently executes TTL expiry, escrow refunds, signaling/event/rate-limit cleanup, and supply-demand factor $D$ recalculation.
+
+---
+
+## 7. Moderation, Audit & Admin Endpoints (Strict RBAC + Mandatory `audit_logs`)
+
+*Invariant:* There are **NO** admin endpoints to browse unreported chats or directly mutate `wallets` / `ledger_entries`.
+
+| Method | Path | Allowed Roles | Purpose |
+|---|---|---|---|
+| `GET` | `/api/mod/reports?status=open&limit=50` | `moderator`, `admin`, `owner` | View **only** explicitly reported items, `content_snapshot`, and attached `report_evidence` metadata. |
+| `POST` | `/api/mod/reports/:reportId/resolve` | `moderator`, `admin`, `owner` | Body: `{ "status": "resolved_action_taken|resolved_dismissed", "suspendTarget": true|false, "reason": "..." }`. If `suspendTarget=true`, immediately sets target `status='suspended'`, revokes sessions & active assignments. Always writes `audit_logs`. |
+| `GET` | `/api/audit/logs?cursor=<id>&limit=50` | `auditor`, `admin`, `owner` | Read-only paginated view of `audit_logs`. |
+| `GET` | `/api/audit/ledger-invariants` | `auditor`, `admin`, `owner` | Read-only SQL verification returning `{ "zeroSumViolations": 0, "negativeWallets": 0, "escrowDrift": 0, "status": "ok|violation" }`. |
+| `PATCH` | `/api/admin/flags/:key` | `admin`, `owner` | Body: `{ "enabled": true|false, "reason": "..." }`. Toggles a `feature_flags` circuit breaker and writes `audit_logs`. |
+| `POST` | `/api/admin/bootstrap` | Auth + `ADMIN_BOOTSTRAP_RECOVERY_TOKEN` | One-time promotion of the initial `owner` account; permanently returns `410 GONE` once any `owner` exists in `users`. |

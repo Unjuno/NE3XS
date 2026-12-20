@@ -14,7 +14,7 @@ $$1\ \text{EMP} = 1{,}000{,}000\ \text{micro-EMP}$$
 - UI renders `micro_emp / 1_000_000` rounded to 2 decimal places (e.g., `12.50 EMP`), while preserving exact integer precision in the database.
 
 ### 1.2 Exact Zero-Sum Double-Entry Journal Specification
-Every EMP balance change writes a balanced transaction group (`tx_id`) into the append-only `ledger_entries` table whose `delta_micro_emp` values sum to **strictly `0`**. Escrow reserves move between a user's `available` and `reserved` buckets—never double-counted into a separate system account:
+Every EMP balance change writes a balanced transaction group (`tx_id`) into the append-only `ledger_entries` table (physically guarded against `UPDATE`/`DELETE` by `trg_ledger_entries_immutable`) whose `delta_micro_emp` values sum to **strictly `0`**:
 
 | `entry_type` | Debit Entry (`account_id`, `bucket`, `delta`) | Credit Entry (`account_id`, `bucket`, `delta`) | Net Sum |
 |---|---|---|---|
@@ -35,18 +35,25 @@ Every EMP balance change writes a balanced transaction group (`tx_id`) into the 
 
 ## 2. Controlled Mining Specification
 
-### 2.1 Eligibility & Single-Mint Rule
-Controlled Mining mints new EMP **exclusively** when an asker submits a high rating (`rating >= 4` on a `1–5` integer scale) on a human responder's response:
-1. **Self-Rating Impossible:** Asker and responder are always distinct accounts (`prompt.asker_id != response.responder_id`).
-2. **Strictly Once Per Response:** Enforced by `UNIQUE (response_id)` on `mining_awards`. Updating a rating later does **not** re-mint or claw back minted EMP.
-3. **Minimum Substance Gate:** Response must contain at least `12` non-whitespace Unicode code points (excluding pure punctuation/whitespace spam) to qualify for mining.
-4. **Consecutive Burst Cap:** If the same responder sends multiple consecutive responses to the same prompt, **at most 2 responses per `(prompt_id, responder_id)`** may trigger Controlled Mining (and total mined across that `(prompt_id, responder_id)` pair is still capped at `50 EMP`).
+### 2.1 Eligibility, Immutability & Single-Mint Rule
+Controlled Mining mints new EMP **exclusively** when an asker submits a high rating (`rating >= 4` on a `1–5` integer scale) on an active human responder's response:
+1. **Immutable Rating:** Once a response is rated (`responses.rating IS NOT NULL`), subsequent rating calls return `409 ALREADY_RATED`.
+2. **Self-Rating Impossible:** Asker and responder are always distinct accounts (`prompt.asker_id != response.responder_id`).
+3. **Strictly Once Per Response:** Enforced by `UNIQUE (response_id)` and `trg_mining_awards_immutable` on `mining_awards`.
+4. **Human & Active Responder Gate:** If `response.provider_type = 'ai'` → `awarded_micro_emp = 0` (`NON_HUMAN_PROVIDER`). If responder account is `suspended` or `deleted` → `awarded_micro_emp = 0` (`RESPONDER_INACTIVE`).
+5. **Minimum Substance Gate:** Response must contain at least `12` non-whitespace Unicode code points (excluding pure punctuation/whitespace spam) to qualify for mining.
+6. **Consecutive Burst Cap:** If the same responder sends multiple consecutive responses to the same prompt, **at most 2 responses per `(prompt_id, responder_id)`** may trigger Controlled Mining (and total mined across that `(prompt_id, responder_id)` pair is still capped at `50 EMP`).
 
-### 2.2 Hybrid Reward Formula
-For an eligible response with rating $Q \in \{4, 5\}$, normalized token count $T$ (computed deterministically on the server as `ceil(utf8_char_count / 4)` for Latin-dominant text or `ceil(cjk_char_count / 1.5)` for CJK text, clamped to $T \in [1, 4000]$), and current network supply-demand multiplier $D \in [0.5, 2.0]$:
+### 2.2 Deterministic Mixed-Language Token Count & Hybrid Reward Formula
+Trim leading/trailing whitespace and collapse internal whitespace runs to single spaces. Partition non-whitespace Unicode code points into:
+- $N_{\text{cjk}}$: Hiragana (`U+3040–309F`), Katakana (`U+30A0–30FF`), CJK Unified Ideographs (`U+4E00–9FFF`), Hangul (`U+AC00–D7AF`), CJK/Fullwidth punctuation (`U+3000–303F`, `U+FF00–FFEF`).
+- $N_{\text{other}}$: All other non-whitespace Unicode code points.
 
+Compute normalized token count $T$ deterministically:
+$$T = \text{clamp}\left(\left\lceil \frac{N_{\text{cjk}}}{1.5} + \frac{N_{\text{other}}}{4.0} \right\rceil,\ 1,\ 4000\right)$$
+
+For rating $Q \in \{4, 5\}$ and current supply-demand multiplier $D \in [0.5, 2.0]$:
 $$R_{\text{raw}} = \left( B + \alpha \cdot \ln\left(1 + \frac{T}{\tau}\right) \right) \cdot \left(\frac{Q}{5}\right) \cdot D$$
-
 $$R_{\text{final}} = \min\Big(\lfloor R_{\text{raw}} \rfloor,\ R_{\max},\ C_{\text{user\_rem}},\ C_{\text{global\_rem}}\Big)$$
 
 **Default Calibrated Constants (Configurable in `system_config`):**
@@ -84,7 +91,7 @@ Because voluntary bounties are **asker-released** and Controlled Mining is **ask
 3. **Automatic Expiry / Delete Refund:** When the prompt expires, closes, or the asker deletes their account, any unreleased escrow is **automatically refunded** (`asker:reserved -> asker:available`).
 
 ### 3.2 Direct Post-Response Tip
-An asker may send a direct voluntary tip (`1 EMP` to `200 EMP`) to any responder who answered their prompt (`POST /api/emp/tips`), transferring atomically from `user:<asker>` to `user:<responder>` with zero platform fee.
+An asker may send a direct voluntary tip (`1 EMP` to `200 EMP`) to any active human responder who answered their prompt (`POST /api/emp/tips`), transferring atomically from `user:<asker>` to `user:<responder>` with zero platform fee.
 
 ---
 
@@ -104,11 +111,11 @@ An asker may send a direct voluntary tip (`1 EMP` to `200 EMP`) to any responder
 ## 5. Anti-Sybil, Anti-Collusion & Anti-Farming Invariants
 
 Because NE3XS intentionally avoids AI content surveillance and collects no email/phone numbers, EMP abuse is prevented structurally:
-1. **Starter Grant Sybil Shield:** New Passkey accounts receive `20.00 EMP` up to **2 starter grants per `/24` IPv4 (or `/48` IPv6) subnet per 24 hours** (tracked via salted subnet hash in `rate_limit_buckets`). Signups beyond this subnet cap still succeed cleanly with `0 EMP` starter grant (legitimate shared-Wi-Fi users are never blocked from joining or mining).
-2. **Anti-Sybil Transfer Gate (Kills Multi-Account Funneling):**
+1. **Starter Grant Sybil Shield:** New Passkey accounts receive `20.00 EMP` up to **2 starter grants per `/24` IPv4 (or `/48` IPv6) subnet per 24 hours** (tracked via salted subnet hash in `rate_limit_buckets`). Signups beyond this subnet cap still succeed cleanly with `0 EMP` starter grant.
+2. **Anti-Sybil Transfer Gate:**
    - Utility sinks (`priority`, `fanout`, `context`, `ttl`) are usable immediately with starter EMP.
    - Peer-to-peer EMP outflows (`bounty_reserve`, `direct_tip`) require **either** `account_age >= 24 hours` **or** `>= 1` earned Controlled Mining award, and accounts `< 7 days` old are capped at `50 EMP / 24h` in total peer outflows to any single recipient.
 3. **Pairwise Mining Diminishing Cap:** Between any ordered pair `(asker_id, responder_id)`, at most **3 Controlled Mining awards per 24 hours** are permitted.
 4. **Reciprocal Ping-Pong Guard:** If account $A$ and account $B$ mutually mine each other in the same 24-hour window more than twice, subsequent ratings still record UI stars, but `mining_award = 0` with `cap_reason = 'PAIRWISE_CAP_REACHED'`.
 5. **New-Account Mining Velocity Cap:** Accounts `< 1 hour` old are capped at `25 EMP` in Controlled Mining emissions during their first 24 hours.
-6. **Idempotency & Lock Ordering:** Every EMP-mutating endpoint requires an `Idempotency-Key` (UUIDv4, cached 24h). Multi-wallet transactions MUST lock rows in ascending `user_id` order (`ORDER BY user_id ASC FOR UPDATE`) to guarantee deadlock freedom.
+6. **Idempotency & Lock Ordering:** Every EMP-mutating endpoint requires an `Idempotency-Key` (UUIDv4, concurrent-safe lock + `request_hash` check). Multi-wallet transactions MUST lock rows in ascending `user_id` order (`ORDER BY user_id ASC FOR UPDATE`) to guarantee deadlock freedom.

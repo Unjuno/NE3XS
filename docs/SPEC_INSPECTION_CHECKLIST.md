@@ -1,0 +1,63 @@
+# NE3XS — Specification Inspection & Implementation Traceability Matrix
+
+Use this checklist to **inspect and audit Dots's implementation** against the NE3XS specification safely and efficiently. Every requirement and hard invariant maps directly to its governing spec, database table(s), API endpoint(s), and verification test ID.
+
+---
+
+## 1. Automated Pre-Inspection Command
+
+Run before any code review or milestone sign-off:
+```bash
+python3 scripts/verify_spec.py
+```
+Must exit `0` with zero schema, feature-flag, math-vector, cross-reference, or secret-hygiene violations.
+
+---
+
+## 2. Hard Invariant Audit Matrix (`INV-01` – `INV-10`)
+
+Any single `FAIL` below is an automatic release blocker.
+
+| ID | Hard Invariant | DB / Code Enforcement | Verification Test | Status |
+|---|---|---|---|---|
+| `INV-01` | Zero negative EMP balances | `wallets` `CHECK (available_micro_emp >= 0)`, `CHECK (reserved_micro_emp >= 0)` + `FOR UPDATE` | `C-01`, `/api/audit/ledger-invariants` | `[ ]` |
+| `INV-02` | Server-authoritative EMP (zero client mint) | All mutations server-side + `idempotency_keys` (`request_hash` + `in_progress` lock) | `C-01`, `C-02` | `[ ]` |
+| `INV-03` | Immutable zero-sum double-entry ledger | `trg_ledger_entries_immutable` & `trg_mining_awards_immutable` triggers | `C-01`, `C-04`, `/api/audit/ledger-invariants` | `[ ]` |
+| `INV-04` | Single-mint per response (`<= 50 EMP`) | `mining_awards` `UNIQUE (response_id)` + `CHECK (awarded_micro_emp <= 50000000)` + `409 ALREADY_RATED` | `U-01`, `C-02` | `[ ]` |
+| `INV-05` | Zero fiat / crypto / ads / paid auto-scaling | No payment SDKs; dynamic queue + `rate_limit_buckets` + `429 QUEUE_SATURATED` | Code inspection + `docs/ROUTING_PROTOCOL.md` §5 | `[ ]` |
+| `INV-06` | Zero server-side persistent chat media | No `BYTEA` in `prompts`/`responses`; P2P WebRTC only (`report_evidence` `<= 2 MiB` isolated) | `migrations/0001_initial_schema.sql`, `U-06` | `[ ]` |
+| `INV-07` | Zero AI surveillance / banned-word filters | Post-report only (`/api/reports`, `/api/mod/reports`); no LLM moderation calls | Code inspection + `docs/SECURITY.md` §3 | `[ ]` |
+| `INV-08` | Per-prompt ephemeral anonymity | HMAC alias `Human #XXXX`; zero peer `user_id` or `credential_id` in JSON | `U-03`, `S-02` | `[ ]` |
+| `INV-09` | Strict participant & block isolation | Server verifies participant on prompt/signal; bidirectional `blocks` exclusion + `block_ref` | `S-01`, E2E #7 | `[ ]` |
+| `INV-10` | Public repo secret hygiene & 18+ gate | `.gitignore`, `scripts/verify_spec.py`, server-bound `webauthn_challenges.age_confirmed` | `S-04`, `verify_spec.py` | `[ ]` |
+
+---
+
+## 3. Core Functional Requirement Traceability (`REQ-01` – `REQ-24`)
+
+| Req ID | Decision Summary | Spec Reference | Primary Tables | Primary Endpoints | Test / Gate |
+|---|---|---|---|---|---|
+| `REQ-01` | Prompt-unit routing | `MASTER_SPEC` §2 #01 | `prompts`, `prompt_assignments` | `POST /api/prompts` | E2E #2–#3 |
+| `REQ-02` | Variable context window (32 / 64) | `ARCHITECTURE` §2.2 | `prompts.context_snapshot` | `POST /api/prompts` | `U-05`, E2E #6 |
+| `REQ-03` | Asynchronous response timing | `ROUTING_PROTOCOL` §6 | `prompt_assignments`, `responses` | `POST /api/prompts/:id/responses` | E2E #3 |
+| `REQ-04` | One-to-Many + 10 burst cap + 4 modes | `ROUTING_PROTOCOL` §2, §5.2 | `responses` (`sequence_no 1..10`) | `POST /api/prompts/:id/responses` | E2E #3 |
+| `REQ-05` | Controlled Mining + zero-sum ledger | `EMP_PROTOCOL` §1–§2 | `wallets`, `ledger_entries`, `mining_awards` | `POST /api/responses/:id/rate` | `U-01`, `C-02` |
+| `REQ-06` | Asker high-rating trigger (`>= 4`) | `EMP_PROTOCOL` §2.1 | `responses`, `mining_awards` | `POST /api/responses/:id/rate` | `C-02`, E2E #4 |
+| `REQ-07` | Mixed-lang token + hybrid formula + $D$ | `EMP_PROTOCOL` §2.2–§2.4 | `system_config`, `mining_awards` | `POST /api/responses/:id/rate` | `U-01`, `U-02` |
+| `REQ-08` | EMP sinks, bounties, tips + Sybil gate | `EMP_PROTOCOL` §3–§5 | `bounty_escrows`, `rate_limit_buckets` | `/api/emp/bounties/:id/release`, `/api/emp/tips` | `C-03`, `C-04`, `S-07`, `S-08` |
+| `REQ-09` | WebAuthn Passkeys + HttpOnly cookies | `SECURITY` §1 | `passkey_credentials`, `webauthn_challenges`, `sessions` | `/api/auth/passkey/*` | PoC #2, E2E #1 |
+| `REQ-10` | Per-prompt ephemeral ID (`Human #XXXX`) | `SECURITY` §2 | `prompt_assignments.ephemeral_alias` | `GET /api/prompts/:id` | `U-03`, `S-02` |
+| `REQ-11` | Local-first IndexedDB / OPFS + 24h sync | `ARCHITECTURE` §3, `DATABASE_SCHEMA` §3 | `user_events` + client IndexedDB/OPFS | `GET /api/sync/events` | `C-05`, E2E #6 |
+| `REQ-12` | 24h TTL + EMP extension (up to 168h) | `MASTER_SPEC` §2 #12 | `prompts.expires_at` | `POST /api/prompts/:id/extend-ttl` | E2E / GC |
+| `REQ-13` | Adaptive Parallel Router + Early-Stop | `ROUTING_PROTOCOL` §1–§2, §6 | `prompts.expansion_stopped` | `POST /api/prompts` | E2E #2–#3 |
+| `REQ-14` | Concurrency cap + 45s presence + skip | `ROUTING_PROTOCOL` §3, §4 | `user_settings`, `users.last_seen_at` | `POST /api/assignments/:id/skip` | `U-07` |
+| `REQ-15` | Human-MoE tags + Bayesian rep + explore | `ROUTING_PROTOCOL` §4 | `responder_tag_stats` | `PATCH /api/me/settings` | `U-04` |
+| `REQ-16` | Multi-response sort + DAG branching | `MASTER_SPEC` §4.1 | `prompts.parent_prompt_id` | `GET /api/prompts/:id` | E2E #6 |
+| `REQ-17` | Post-report moderation + RBAC audit | `SECURITY` §3–§4, `API_SPEC` §7 | `reports`, `report_evidence`, `audit_logs` | `/api/reports`, `/api/mod/reports/*` | E2E #8 |
+| `REQ-18` | 18+ age gate + immediate suspension | `SECURITY` §1.1, §3 | `users.age_verified_18`, `terms_acceptances` | `/api/auth/passkey/register/*`, `/api/mod/reports/:id/resolve` | `S-04` |
+| `REQ-19` | WebRTC P2P media + 7 Feature Flags | `P2P_MEDIA_PROTOCOL` §1–§5 | `signaling_messages`, `feature_flags` | `/api/rtc/signal`, `/api/rtc/ice-servers` | PoC #5–#7, `U-06`, `S-05` |
+| `REQ-20` | Language routing (`ja`/`en` UI, Unicode) | `ROUTING_PROTOCOL` §3 | `user_settings.languages`, `prompts.target_language` | `PATCH /api/me/settings`, `POST /api/prompts` | E2E #2 |
+| `REQ-21` | `NE3XS` + Phase 1–5 AI abstraction | `ARCHITECTURE` §4 | `prompts.inference_mode`, `responses.provider_type` | `POST /api/prompts` | `FF_AI_INFERENCE_PROVIDERS` |
+| `REQ-22` | Autonomous ops + Single-Flight GC + Dots | `ARCHITECTURE` §6–§7, `DEPLOYMENT` §4 | `system_config.gc_lease`, `feature_flags` | `POST /api/internal/gc`, `PATCH /api/admin/flags/:key` | `C-06` |
+| `REQ-23` | Free-tier 10GB cap + priority queue | `ARCHITECTURE` §6, `ROUTING_PROTOCOL` §5 | `rate_limit_buckets`, `system_config` | `GET /api/health` | Load / Watermark |
+| `REQ-24` | Public launch on `ne3xs.com` + Legal gates | `DEPLOYMENT` §3, §5 | `WEBAUTHN_RP_ID=ne3xs.com` | `GET /api/health` | PoC #8 + Legal `UNCERTAIN` |

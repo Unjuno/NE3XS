@@ -10,7 +10,7 @@
 
 NE3XS is engineered to run indefinitely without constant manual intervention or paid cloud auto-scaling:
 - **Zero Paid Auto-Scaling:** Traffic spikes are absorbed via waiting queues, dynamic rate limits, and EMP priority ordering (`docs/ROUTING_PROTOCOL.md` §5).
-- **Self-Managing Storage:** Automated 15-minute GC and 70%/80%/90% storage watermarks (`docs/ARCHITECTURE.md` §6) prevent ever breaching the 10 GB ChatGPT Sites cap.
+- **Self-Managing Storage:** Automated 15-minute Single-Flight GC (`gc_lease`) and 70%/80%/90% storage watermarks (`docs/ARCHITECTURE.md` §6) prevent ever breaching the 10 GB ChatGPT Sites cap.
 - **Fail-Safe Feature Isolation:** Any non-core subsystem (media, AI providers, prompt writes) can be cleanly isolated via `feature_flags`.
 - **Exception-Only Alerting:** Critical anomalies (ledger invariant failure, DB storage `>= 70%`, sustained 5xx spike) emit a single deduplicated alert to `ALERT_WEBHOOK_URL` rather than noisy logs.
 
@@ -22,8 +22,8 @@ Before Dots implements the full NE3XS application, **all 8 items below MUST be t
 
 | # | PoC Test | Success Criterion | Documented Fallback if Platform Restricts |
 |---|---|---|---|
-| **1** | **Persistent Shared DB** | Data written by User A survives server restart and is readable by User B. | Adapt SQL dialect to ChatGPT Sites managed DB while preserving ACID & `CHECK` constraints. |
-| **2** | **Passkey Auth & Cookies** | `WebAuthn` registration & login succeed on deployed HTTPS origin; `Secure; HttpOnly; SameSite=Lax` cookie persists across reloads. | Confirm custom domain `ne3xs.com` matches `WEBAUTHN_RP_ID` before enabling production auth. |
+| **1** | **Persistent Shared DB** | Data written by User A survives server restart and is readable by User B. | Adapt SQL dialect to ChatGPT Sites managed DB while preserving ACID, immutability triggers & `CHECK` constraints. |
+| **2** | **Passkey Auth & Cookies** | `WebAuthn` registration & login succeed on deployed HTTPS origin; `Secure; HttpOnly; SameSite=Lax` cookie persists across reloads. | During preview PoC, temporarily match `WEBAUTHN_RP_ID` to preview host; switch to `ne3xs.com` and wipe PoC test accounts before public launch. |
 | **3** | **Atomic EMP Transaction** | 20 concurrent requests attempting to spend from a `10 EMP` wallet result in exact `>= 0` balance and zero double-spends. | Enforce `SERIALIZABLE` / row-locked SQL transaction; **no fallback permitted** (hard invariant). |
 | **4** | **Realtime Transport** | Verify whether WebSocket or SSE connections stay open for `> 60s`. | Automatically set `TRANSPORT_MODE=polling` using `GET /api/sync/events` + `X-Poll-Interval-Ms`. |
 | **5** | **WebRTC Signaling Relay** | Browser A sends SDP offer + ICE candidates via server; Browser B receives within `< 3s` and returns SDP answer. | Use HTTP polling transport for signaling if WebSocket is unavailable. |
@@ -40,7 +40,10 @@ Before Dots implements the full NE3XS application, **all 8 items below MUST be t
    - Configure the `ALIAS`/`ANAME` or `A`/`CNAME` records required by ChatGPT Sites custom domain onboarding.
    - Enable Porkbun **WHOIS Privacy** (free) and **Auto-Renew**.
    - Configure `CAA` record permitting the hosting platform's TLS certificate authority.
-3. Verify `WEBAUTHN_RP_ID=ne3xs.com` and `WEBAUTHN_ORIGIN=https://ne3xs.com` match the live HTTPS origin **before** opening public Passkey registration (Passkeys are bound to `RP_ID` and cannot migrate across different root domains).
+3. **WebAuthn `RP_ID` Cutover Rule:** Passkeys are cryptographically bound to `RP_ID` and cannot migrate from a preview subdomain to `ne3xs.com`. Before opening public registration:
+   - Set `WEBAUTHN_RP_ID=ne3xs.com` and `WEBAUTHN_ORIGIN=https://ne3xs.com`.
+   - Wipe any preview-origin PoC test accounts from the database.
+   - Run `POST /api/admin/bootstrap` once for the owner account and unset `ADMIN_BOOTSTRAP_RECOVERY_TOKEN`.
 4. **Secret Hygiene:** Never store Porkbun API keys or DNS credentials in this repository.
 
 ---
@@ -48,16 +51,10 @@ Before Dots implements the full NE3XS application, **all 8 items below MUST be t
 ## 4. Dots Post-Launch Maintenance Protocol
 
 When Dots is invoked to inspect anomalies or apply patches:
-1. **Read-Only Diagnosis First:** Inspect `/api/health`, storage watermark state, error logs, and ledger conservation query:
-   ```sql
-   SELECT tx_id, SUM(delta_micro_emp) AS net
-   FROM ledger_entries
-   GROUP BY tx_id
-   HAVING SUM(delta_micro_emp) <> 0;
-   ```
-   (Must always return **0 rows**.)
-2. **Test Before Deploy:** Every fix must pass unit, concurrency, and 2-user E2E tests before production deployment.
-3. **Hard Prohibitions:** Dots MUST NEVER manually edit `wallets` or `ledger_entries`, bypass Passkey/18+ checks, or activate paid external services.
+1. **Read-Only Diagnosis First:** Inspect `/api/health`, `/api/audit/ledger-invariants`, storage watermark state, and error logs.
+2. **Spec Verification:** Run `python3 scripts/verify_spec.py` before opening any spec or migration PR.
+3. **Test Before Deploy:** Every fix must pass unit, concurrency, security, and 2-user E2E tests (`docs/TESTING_AND_ACCEPTANCE.md`) before production deployment.
+4. **Hard Prohibitions:** Dots MUST NEVER manually edit `wallets` or `ledger_entries` (also blocked at DB level by `trg_ledger_entries_immutable`), bypass Passkey/18+ checks, or activate paid external services.
 
 ---
 

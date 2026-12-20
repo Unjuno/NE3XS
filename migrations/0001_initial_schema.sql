@@ -180,9 +180,7 @@ CREATE TABLE wallets (
 );
 
 -- Append-only double-entry ledger: SUM(delta_micro_emp) per tx_id MUST equal 0.
--- Buckets: 'available' and 'reserved' belong to user:<uuid>; 'system' belongs to
--- 'system:mint_pool' and 'system:sink_burn'. (Escrow reserves move between user
--- 'available' and user 'reserved' buckets to avoid double-counting.)
+-- Physically enforced immutable via trg_ledger_entries_immutable below.
 CREATE TABLE ledger_entries (
   id BIGSERIAL PRIMARY KEY,
   tx_id UUID NOT NULL,
@@ -220,7 +218,7 @@ CREATE TABLE mining_awards (
   token_count INTEGER NOT NULL CHECK (token_count >= 1),
   supply_demand_factor NUMERIC(4, 3) NOT NULL CHECK (supply_demand_factor BETWEEN 0.500 AND 2.000),
   awarded_micro_emp BIGINT NOT NULL CHECK (awarded_micro_emp >= 0 AND awarded_micro_emp <= 50000000),
-  cap_reason TEXT, -- NULL if uncapped, else 'RESPONSE_CAP' | 'USER_DAILY_CAP' | 'GLOBAL_DAILY_CAP' | 'PAIRWISE_CAP_REACHED' | 'BURST_CAP_REACHED'
+  cap_reason TEXT, -- NULL if uncapped, else 'RESPONSE_CAP' | 'USER_DAILY_CAP' | 'GLOBAL_DAILY_CAP' | 'PAIRWISE_CAP_REACHED' | 'BURST_CAP_REACHED' | 'RESPONDER_INACTIVE' | 'NON_HUMAN_PROVIDER'
   ledger_tx_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (asker_id <> responder_id)
@@ -229,6 +227,22 @@ CREATE TABLE mining_awards (
 CREATE INDEX idx_mining_responder_created ON mining_awards(responder_id, created_at DESC);
 CREATE INDEX idx_mining_pair_created ON mining_awards(asker_id, responder_id, created_at DESC);
 CREATE INDEX idx_mining_created ON mining_awards(created_at DESC);
+
+-- Database-enforced immutability triggers for append-only economic tables
+CREATE OR REPLACE FUNCTION prevent_ledger_mutation()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION 'Table % is append-only; % operations are strictly forbidden.', TG_TABLE_NAME, TG_OP;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_ledger_entries_immutable
+  BEFORE UPDATE OR DELETE ON ledger_entries
+  FOR EACH ROW EXECUTE FUNCTION prevent_ledger_mutation();
+
+CREATE TRIGGER trg_mining_awards_immutable
+  BEFORE UPDATE OR DELETE ON mining_awards
+  FOR EACH ROW EXECUTE FUNCTION prevent_ledger_mutation();
 
 CREATE TABLE bounty_escrows (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -243,12 +257,15 @@ CREATE TABLE bounty_escrows (
   CHECK (released_micro_emp + refunded_micro_emp <= total_micro_emp)
 );
 
+-- Concurrent-safe Stripe-grade idempotency lock + response cache
 CREATE TABLE idempotency_keys (
   idempotency_key UUID NOT NULL,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   endpoint TEXT NOT NULL,
-  response_status SMALLINT NOT NULL,
-  response_body JSONB NOT NULL,
+  request_hash TEXT NOT NULL, -- SHA-256 hex of canonical request payload
+  status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed')),
+  response_status SMALLINT,
+  response_body JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (user_id, idempotency_key)
@@ -260,8 +277,6 @@ CREATE INDEX idx_idempotency_expires ON idempotency_keys(expires_at);
 -- 4. Ordered Realtime Sync Feed & Ephemeral WebRTC Signaling
 -- ----------------------------------------------------------------------------
 
--- Monotonic per-user event log (24h TTL) guaranteeing zero missed events under
--- concurrent polling or WS/SSE reconnects.
 CREATE TABLE user_events (
   id BIGSERIAL PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
