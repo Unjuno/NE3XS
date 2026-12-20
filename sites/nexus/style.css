@@ -1501,3 +1501,257 @@ dialog:has(.preferences) {
     max-height: 95dvh;
   }
 }
+
+/* Contextual tools share the same surface and rhythm as the composer. */
+dialog.panel {
+  border-radius: 20px;
+  padding: 16px;
+  background: var(--paper);
+  box-shadow:
+    0 12px 40px #0c38241a,
+    0 2px 8px #102a2010;
+  border: 1px solid color-mix(in srgb, var(--green) 17%, var(--paper));
+  color: var(--ink);
+}
+dialog.floating {
+  position: fixed;
+  inset: auto;
+  z-index: 50;
+  margin: 0;
+  width: min(326px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog.embedded {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  margin: 14px 0;
+  max-height: none;
+  overflow: visible;
+  box-shadow: 0 5px 24px #0c38240a;
+}
+.panel .title h2 {
+  font-size: 15px;
+  letter-spacing: -0.025em;
+}
+.panel #x {
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  color: var(--soft);
+  background: var(--side);
+  border-radius: 50%;
+}
+.panel #fields {
+  margin: 8px 0;
+}
+.panel #apply {
+  min-height: 42px;
+  width: auto;
+  min-width: 108px;
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 0 auto;
+  font-size: 13px;
+}
+.panel :is(input:not([type="checkbox"]), select) {
+  font-size: 16px;
+  min-height: 44px;
+}
+.panel:is(.more, .switcher) {
+  padding: 9px;
+  width: min(246px, calc(100vw - 20px));
+  border-radius: 17px;
+}
+.panel:is(.more, .switcher) h2 {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--soft);
+  padding-left: 10px;
+}
+.panel:is(.more, .switcher) #fields {
+  margin: 4px 0 0;
+}
+.panel:is(.more, .switcher) #fields button {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+}
+.switcher [data-a="mode"] span {
+  margin-left: auto;
+}
+.switcher [data-a="mode"]:has(span),
+.quickAmounts button:hover,
+[aria-expanded="true"]:is(#model, #amount, #options),
+.actions button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--green);
+}
+.actions [data-a="context"] {
+  width: 38px;
+  justify-content: center;
+  color: var(--soft);
+  font-size: 19px;
+  border-radius: 13px;
+}
+.more [data-a="block"] {
+  color: light-dark(#a23530, #ffb1ac);
+}
+.quickAmounts {
+  display: flex;
+  gap: 6px;
+}
+.quickAmounts button {
+  min-height: 40px;
+  flex: 1;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--side);
+  color: var(--green);
+  font-weight: 600;
+}
+.money p {
+  font-size: 12px;
+}
+.panel.rating .ratingPick {
+  margin: 5px 0;
+}
+.panel.rating #apply {
+  width: 100%;
+}
+.offerSwitch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  min-height: 42px;
+  padding: 4px 6px;
+  color: var(--soft);
+}
+.offerSwitch span {
+  display: flex;
+  width: 31px;
+  height: 19px;
+  align-items: center;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--soft);
+}
+.offerSwitch span:after {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: white;
+}
+.offerSwitch[aria-checked="true"] span {
+  background: var(--green);
+}
+.offerSwitch[aria-checked="true"] span:after {
+  transform: translateX(12px);
+}
+.offerSwitch + #waitHint {
+  margin-top: 8px;
+}
+.follow #fields > label {
+  font-weight: 600;
+  color: var(--green);
+  margin-bottom: 4px;
+}
+.follow #followBody {
+  font-weight: 400;
+  field-sizing: content;
+  min-height: 92px;
+  max-height: 30dvh;
+  resize: none;
+  line-height: 1.65;
+}
+.follow .prior {
+  max-height: 28dvh;
+  overflow: auto;
+}
+.follow #fields > small {
+  color: var(--soft);
+}
+@media (min-width: 650px) {
+  .options .preferences {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+  }
+  .options .preferences > .pair {
+    grid-column: 1/-1;
+  }
+  .options label {
+    margin: 4px 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel[open] {
+    animation: toolsIn 0.16s ease-out;
+  }
+  .offerSwitch span:after {
+    transition: transform 0.16s ease;
+  }
+  @keyframes toolsIn {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+.options #sheet:has(.preferences) {
+  padding: 0;
+  max-height: none;
+}
+.options #sheet:has(.preferences) #fields {
+  margin: 6px 0;
+  overflow: visible;
+  padding: 0;
+}
+.options .preferences label {
+  min-width: 0;
+}
+#workspace:has(.options[open]) #hero canvas {
+  display: none;
+}
+#workspace:has(.options[open]) #hero {
+  margin-bottom: 16px;
+}
+#workspace:has(.options[open]) #hero h1 {
+  font-size: 24px;
+}
+#workspace:has(.options[open]) #how {
+  display: none;
+}
+@media (max-height: 720px) {
+  #workspace:has(.options[open]) #hero {
+    display: none;
+  }
+}
+#workspace:has(.follow[open]) #composer {
+  display: none;
+}
+.panel.money #fields input[type="number"] {
+  font-size: 20px;
+  font-weight: 600;
+}
+.panel.money .quickAmounts button:focus-visible {
+  outline: 2px solid var(--green);
+}
+.panel .preferences input:focus,
+.panel .preferences select:focus {
+  outline: 2px solid var(--jade);
+}

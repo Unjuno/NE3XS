@@ -546,7 +546,118 @@ const select = (label, n, arr, v) =>
     )
     .join("") +
   "</select></label>";
-function sheet(title, body, submit, fn) {
+// Reuse the same form, validation and submission guard for contextual controls.
+let surface = null,
+  submitting = false;
+function positionPanel() {
+  if (!surface || surface.inline || !dialog.open) return;
+  const r = surface.trigger()?.getBoundingClientRect();
+  if (!r) return;
+  const vp = window.visualViewport;
+  const width = vp?.width ?? innerWidth,
+    height = vp?.height ?? innerHeight,
+    left = vp?.offsetLeft ?? 0,
+    top = vp?.offsetTop ?? 0;
+  dialog.style.maxHeight = Math.max(96, height - 20) + "px";
+  const w = dialog.offsetWidth,
+    h = dialog.offsetHeight;
+  const x = Math.max(
+    left + 10,
+    Math.min(left + width - w - 10, r.left + (r.width - w) / 2),
+  );
+  const y = r.bottom + h + 12 < top + height ? r.bottom + 8 : r.top - h - 8;
+  dialog.style.left = x + "px";
+  dialog.style.top =
+    Math.max(top + 8, Math.min(top + height - h - 8, y)) + "px";
+}
+function restorePanel() {
+  if (!surface) return;
+  surface.trigger()?.setAttribute("aria-expanded", "false");
+  surface = null;
+  dialog.className = "";
+  dialog.style.removeProperty("max-height");
+  dialog.style.removeProperty("top");
+  dialog.style.removeProperty("left");
+  if (dialog.parentNode !== document.body) document.body.append(dialog);
+}
+function dismissPanel() {
+  if (!surface) return true;
+  if (submitting) return false;
+  if (
+    surface.kind === "follow" &&
+    $("#followBody")?.value.trim() &&
+    !confirm(t("書きかけの内容を破棄しますか？", "Discard your draft?"))
+  )
+    return false;
+  const trigger = surface.trigger();
+  dialog.close();
+  restorePanel();
+  trigger?.focus({ preventScroll: true });
+  return true;
+}
+function panel(kind, trigger, title, body, submit, fn) {
+  return sheet(title, body, submit, fn, {
+    kind,
+    trigger,
+    inline: kind === "follow" || kind === "options",
+  });
+}
+const byAction = (action, id) => () =>
+  all('#feed [data-a="' + action + '"]').find(
+    (el) => el.dataset.id === (id || ""),
+  );
+new ResizeObserver(positionPanel).observe(dialog);
+window.addEventListener("resize", positionPanel);
+window.visualViewport?.addEventListener("resize", positionPanel);
+window.visualViewport?.addEventListener("scroll", positionPanel);
+$("#scroll").addEventListener("scroll", positionPanel, { passive: true });
+document.addEventListener(
+  "click",
+  (ev) => {
+    if (!surface || dialog.contains(ev.target)) return;
+    const same = surface.trigger()?.contains(ev.target);
+    if (
+      surface.kind === "follow" &&
+      !ev.target.closest("button,a,select,input,textarea")
+    )
+      return;
+    if (surface.kind === "options" && ev.target.closest("#composer textarea"))
+      return;
+    if (surface.kind === "options" && ev.target.closest("#send,#amount")) {
+      if (!$("#sheet").reportValidity()) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        return;
+      }
+      cb(Object.fromEntries(new FormData($("#sheet"))));
+    }
+    if (!dismissPanel() || same) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }
+  },
+  true,
+);
+document.addEventListener(
+  "keydown",
+  (ev) => {
+    if (surface && !ev.isComposing && ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      dismissPanel();
+    }
+  },
+  true,
+);
+dialog.addEventListener("close", () => {
+  if (!dialog.open) restorePanel();
+});
+function sheet(title, body, submit, fn, presentation = null) {
+  if (surface) {
+    dialog.close();
+    restorePanel();
+  }
+  surface = presentation;
   $("#sheet > .estimate")?.remove();
   $("#fields").oninput = null;
   $("#fields").onchange = null;
@@ -557,13 +668,34 @@ function sheet(title, body, submit, fn) {
   $("#apply").hidden = !submit;
   $("#apply").textContent = submit || "";
   cb = fn;
-  dialog.showModal();
+  if (surface) {
+    dialog.className =
+      "panel " + surface.kind + (surface.inline ? " embedded" : " floating");
+    if (surface.inline) $("#composer").before(dialog);
+    surface.trigger()?.setAttribute("aria-expanded", "true");
+    dialog.show();
+    positionPanel();
+    if (surface.kind === "switcher")
+      $("#fields [data-a=mode]:has(span)")?.focus({ preventScroll: true });
+    if (surface.inline)
+      requestAnimationFrame(() => {
+        if (surface !== presentation) return;
+        dialog.scrollIntoView({ block: "nearest" });
+        if (
+          surface.kind === "options" &&
+          dialog.offsetHeight + $("#composer").offsetHeight + 22 <
+            $("#scroll").clientHeight
+        )
+          $("#composer").scrollIntoView({ block: "nearest" });
+      });
+  } else dialog.showModal();
   $("#fields").scrollTop = 0;
 }
-$("#x").onclick = () => dialog.close();
+$("#x").onclick = () => (surface ? dismissPanel() : dialog.close());
 $("#sheet").onsubmit = async (ev) => {
   ev.preventDefault();
-  if (!cb) return;
+  if (!cb || submitting || $("#apply").disabled) return;
+  submitting = true;
   $("#apply").disabled = true;
   try {
     if ((await cb(Object.fromEntries(new FormData(ev.target)))) === false)
@@ -572,6 +704,7 @@ $("#sheet").onsubmit = async (ev) => {
   } catch (err) {
     notice(err.message);
   } finally {
+    submitting = false;
     $("#apply").disabled = false;
   }
 };
@@ -1353,7 +1486,15 @@ function render() {
   $("#send").ariaLabel = t("送信", "Send");
   $("#theme").ariaLabel = t("明暗を切り替え", "Toggle light and dark");
   $("#language").textContent = en ? "JA" : "EN";
-  $("#model").innerHTML = '<span class="dot"></span> Human ' + icon("down");
+  $("#model").innerHTML =
+    '<span class="dot"></span> ' +
+    (mode === "answer" ? t("回答中", "Answering") : "Human") +
+    " " +
+    icon("down");
+  $("#model").ariaLabel = t(
+    "質問・回答の切り替え",
+    "Switch between ask and answer",
+  );
   $("#histLabel").textContent = a
     ? t("回答した質問", "My replies")
     : t("最近の質問", "Recent");
@@ -1515,6 +1656,13 @@ function render() {
         '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
         waiting +
         "</div>";
+      if (!pausedReply && p.kind !== "follow")
+        out +=
+          '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
+          offersOn() +
+          '"><span></span>' +
+          t("待つ間にほかの質問を表示", "Show a question while waiting") +
+          "</button>";
       const card =
         offersOn() &&
         !selected.length &&
@@ -1587,6 +1735,19 @@ function render() {
           (canTalk && p.bounty
             ? btn("release", t("懸賞を渡す", "Award"), r.id)
             : "") +
+          (canTalk
+            ? '<button type="button" data-a="context" data-id="' +
+              e(r.id) +
+              '" aria-pressed="' +
+              chosen +
+              '" aria-label="' +
+              t("みんなへの質問に引用", "Quote in a new question") +
+              '" title="' +
+              t("引用", "Quote") +
+              '"><span aria-hidden="true">' +
+              (chosen ? "✓" : "❞") +
+              "</span></button>"
+            : "") +
           moreBtn(r.id) +
           "</div>";
         if (chosen)
@@ -1648,6 +1809,10 @@ function render() {
       .map((n) => [n.dataset.reply, n]),
   );
   $("#feed").innerHTML = out;
+  if (surface) {
+    surface.trigger()?.setAttribute("aria-expanded", "true");
+    requestAnimationFrame(positionPanel);
+  }
   if (revealing.size)
     for (const n of all("#feed .replyText")) {
       const prev = revealing.get(n.dataset.reply);
@@ -1750,7 +1915,7 @@ function settings() {
         : "") +
       terms() +
       "</div>",
-    save(),
+    t("完了", "Done"),
     (v) => {
       theme = localStorage.theme = v.theme;
       localStorage.shortcut = v.shortcut;
@@ -1762,6 +1927,10 @@ function settings() {
       render();
     },
   );
+  $("#fields").onchange = (ev) => {
+    if (ev.target.matches("select"))
+      cb(Object.fromEntries(new FormData($("#sheet"))));
+  };
 }
 async function backup(importing) {
   let file = $("[name=backup]").files[0];
@@ -1973,7 +2142,22 @@ function guide() {
     () => {},
   );
 }
-$("#model").onclick = guide;
+$("#model").onclick = () =>
+  panel(
+    "switcher",
+    () => $("#model"),
+    t("モード", "Mode"),
+    Object.entries(modes())
+      .map(([k, l]) =>
+        btn(
+          "mode",
+          icon(k) + l + (mode === k ? '<span aria-hidden="true">✓</span>' : ""),
+          k,
+        ),
+      )
+      .join(""),
+  );
+
 $("#how").onclick = guide;
 $("#settings").onclick = settings;
 $("#language").onclick = () => {
@@ -2043,7 +2227,9 @@ const langs = [
 const languageName = (code) => langs.find(([k]) => code === k)?.[1] || code;
 $("#options").onclick = () => {
   const custom = !langs.some(([k]) => k === cfg.lang);
-  sheet(
+  panel(
+    "options",
+    () => $("#options"),
     t("質問の詳細", "Question options"),
     '<div class="preferences">' +
       select(
@@ -2158,7 +2344,9 @@ function amount(action, id) {
         : a
           ? 200
           : 500;
-  sheet(
+  panel(
+    "money",
+    action ? byAction(action, id) : () => $("#amount"),
     action === "tip"
       ? t("チップを贈る", "Send a tip")
       : action === "release"
@@ -2171,7 +2359,19 @@ function amount(action, id) {
       "number",
       "required min=" + (action ? 1 : 0) + " max=" + max,
     ) +
-      "<p>" +
+      '<div class="quickAmounts">' +
+      (action ? [1, 5, 10, 20] : [0, 5, 10, 20])
+        .filter((n) => n <= max)
+        .map(
+          (n) =>
+            '<button type="button" data-emp="' +
+            n +
+            '">' +
+            (n || t("なし", "None")) +
+            "</button>",
+        )
+        .join("") +
+      "</div><p>" +
       t(
         "EMPは換金できません。送金は登録24時間後、または初報酬後に可能です。",
         "No cash value. Transfers unlock after 24h or your first award.",
@@ -2187,6 +2387,14 @@ function amount(action, id) {
       price();
     },
   );
+  $(".quickAmounts").onclick = (ev) => {
+    const opt = ev.target.closest("[data-emp]");
+    if (!opt) return;
+    const field = $("#fields [name=value]");
+    field.value = opt.dataset.emp;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!action && !$("#apply").disabled) $("#sheet").requestSubmit();
+  };
   if (!a && !action && data) {
     const hint = document.createElement("small");
     hint.setAttribute("aria-live", "polite");
@@ -2208,6 +2416,16 @@ function amount(action, id) {
 }
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
+  if (surface?.kind === "switcher" && a === "mode") {
+    dismissPanel();
+    if (id === mode) return;
+  }
+  if (a === "offers") {
+    localStorage.setItem("whileWaiting:" + scope, offersOn() ? "off" : "on");
+    render();
+    $("[data-a=offers]")?.focus({ preventScroll: true });
+    return;
+  }
   if (a === "join") return signin(intent);
   if (a === "terms" || a === "privacy") return policy(a);
   if (a === "erase")
@@ -2453,14 +2671,18 @@ async function action(a, id, q) {
   if (a === "more") {
     if (!id) {
       if (mode === "answer")
-        return sheet(
+        return panel(
+          "more",
+          byAction("more", id),
           t("質問の管理", "Question options"),
           '<div class="extras">' +
             peerButton(data.replies.find((r) => r.p === active && r.mine)) +
             safety("") +
             "</div>",
         );
-      return sheet(
+      return panel(
+        "more",
+        byAction("more", id),
         t("質問の管理", "Question options"),
         '<div class="extras">' +
           btn("close", t("回答の受付を終了", "Close question")) +
@@ -2469,20 +2691,24 @@ async function action(a, id, q) {
     }
     const r = replyBy(id);
     if (!r) return;
-    return sheet(
+    return panel(
+      "more",
+      byAction("more", id),
       t("回答のメニュー", "Reply options"),
       '<div class="extras">' +
         peerButton(r) +
         (data.replies.some((x) => x.id === id) && tipReason()
           ? btn("tip", t("チップについて", "About tips"), id)
           : "") +
-        btn(
-          "context",
-          selected.includes(r.body)
-            ? t("次の質問から外す", "Remove from context")
-            : t("みんなへの質問に引用", "Quote in a new question"),
-          id,
-        ) +
+        (byAction("context", id)()
+          ? ""
+          : btn(
+              "context",
+              selected.includes(r.body)
+                ? t("次の質問から外す", "Remove from context")
+                : t("みんなへの質問に引用", "Quote in a new question"),
+              id,
+            )) +
         (data.prompts.some((p) => p.id === active) ? safety(id) : "") +
         "</div>",
     );
@@ -2530,7 +2756,9 @@ async function action(a, id, q) {
       lastRequest = "";
     const followFee = Math.ceil((data.fee || 0) / 2);
     const gap = (i) => levels[i].cost - levels[current].cost;
-    sheet(
+    panel(
+      "follow",
+      byAction("follow", id),
       t("続きを聞く", "Follow up"),
       '<details class="pathOptions"><summary id="pathLabel"></summary>' +
         '<div id="levelList">' +
@@ -2581,7 +2809,7 @@ async function action(a, id, q) {
         t("もう少し教えてほしいことは？", "What else would you like to know?") +
         '"></textarea></label><small>' +
         t(
-          "この回答者を優先し、上の会話と今回の質問をほかの人にも届けます。",
+          "前の回答者を優先し、ほかの人にも会話と質問を共有します。",
           "This respondent gets priority. Other people can also receive the conversation above and your new question.",
         ) +
         "</small>",
@@ -2710,13 +2938,28 @@ async function action(a, id, q) {
       updatePath();
     };
     updatePath();
+    $("#followBody").onkeydown = (ev) => {
+      if (
+        ev.key === "Enter" &&
+        !ev.shiftKey &&
+        !ev.isComposing &&
+        ev.keyCode !== 229 &&
+        innerWidth > 760 &&
+        (localStorage.shortcut !== "mod" || ev.ctrlKey || ev.metaKey)
+      ) {
+        ev.preventDefault();
+        if (!$("#apply").disabled) $("#sheet").requestSubmit();
+      }
+    };
     $("#followBody").focus();
     return;
   }
   if (a === "stars") {
     let r = replyBy(id);
     if (!r || r.rating) return;
-    sheet(
+    panel(
+      "rating",
+      byAction("stars", id),
       t("この回答、役に立った？", "How helpful was this reply?"),
       '<div class="ratingPick">' +
         [1, 2, 3, 4, 5]
@@ -2932,6 +3175,11 @@ async function submitDraft(path, payload) {
 }
 $("#composer").onsubmit = async (ev) => {
   ev.preventDefault();
+  if (surface?.kind === "options") {
+    if (!$("#sheet").reportValidity()) return;
+    cb(Object.fromEntries(new FormData($("#sheet"))));
+  }
+  if (surface && !dismissPanel()) return;
   if (!draft.value.trim()) return;
   if (!data) return signin({ mode: "ask", body: draft.value });
   if (busy || $("#send").disabled) return;

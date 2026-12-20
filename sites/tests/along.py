@@ -31,6 +31,17 @@ with sync_playwright() as p:
   return page
  a=account(390)
  b=account(1280)
+ for pg in (a,b):
+  pg.click('#model')
+  assert pg.locator('dialog:modal').count()==0
+  pg.click('.switcher [data-id=answer]')
+  pg.wait_for_selector('nav .active[data-id=answer]',state='attached')
+  pg.click('#model');pg.click('.switcher [data-id=ask]')
+  pg.wait_for_selector('#composer textarea:visible')
+  pg.click('#amount')
+  assert pg.locator('dialog:modal').count()==0 and pg.locator('[data-emp]').count()==4
+  pg.click('[data-emp="0"]');pg.wait_for_selector('dialog',state='hidden')
+ print("PASS compact mode switching and reward selection")
  qa='週末にひとりで海へ行きます。何を持っていけばいい？'
  qb='雨の日に読みたくなる本を一冊教えてください。'
  ra='砂浜に座って本を読むなら、軽いレジャーシートが便利です。'
@@ -40,6 +51,10 @@ with sync_playwright() as p:
  for page,text in [(a,qb),(b,qa)]:
   page.locator('.solo').filter(has_text=text).wait_for()
   assert page.locator('article.solo').count()==1
+  page.click('.offerSwitch')
+  assert page.locator('article.solo').count()==0 and page.get_attribute('.offerSwitch','aria-checked')=='false'
+  page.click('.offerSwitch')
+  page.wait_for_selector('article.solo')
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   page.screenshot(path='/tmp/along'+str(page.viewport_size["width"])+'.png')
   page.click('article.solo [data-a=open]')
@@ -60,8 +75,12 @@ with sync_playwright() as p:
  assert a.locator('.solo').count()==0
  assert b.locator('.solo').count()==0
  print('PASS real browser reciprocal questions, arrival inside editor, resume draft, reply, return',flush=True)
+ a.click('.actions [data-a=context]')
+ assert a.is_visible('#composer') and a.locator('dialog:modal').count()==0
+ a.click('.actions [data-a=context]')
+ assert not a.is_visible('#composer')
  b.click('#settings')
- b.select_option('[name=offers]','off');b.click('#apply')
+ b.select_option('[name=offers]','off');b.click('#x')
  b.click('#new')
  b.wait_for_selector('textarea:visible')
  b.fill('textarea','Opted out');b.click('#send');b.locator('.bubble').filter(has_text='Opted out').wait_for()
