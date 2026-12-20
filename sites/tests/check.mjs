@@ -1,0 +1,276 @@
+import {
+  api,
+  reward,
+  tokens,
+  mac,
+  demand,
+  quote,
+  score,
+} from "../nexus/api.mjs";
+import { database } from "./db.mjs";
+import assert from "node:assert/strict";
+import { createHash, randomUUID as id } from "node:crypto";
+const DB = database(),
+  q = (s) => DB.raw.prepare(s),
+  M = 1e6,
+  now = Math.floor(Date.now() / 1000);
+const persons = [];
+for (let i = 0; i < 4; i++) {
+  const u = id(),
+    token = id();
+  persons.push({ u, token });
+  q("insert into users(id,created,age,mode,seen) values(?,?,1,?,?)").run(
+    u,
+    i === 3 ? now : now - 200000,
+    i === 1 ? "answer" : "ask",
+    0,
+  );
+  q("insert into sessions values(?,?,?)").run(
+    createHash("sha256").update(token).digest("hex"),
+    u,
+    now + 600,
+  );
+  q(
+    "insert into movements values(?,'mint',?,10000000,'grant',null,null,?,null)",
+  ).run(id(), u, now);
+}
+const [a, b, c, d] = persons;
+async function call(
+  who,
+  path,
+  body,
+  key = id(),
+  origin = "https://example.org",
+) {
+  let r = await api(
+    new Request("https://example.org/api/" + path, {
+      headers: {
+        cookie: "__Host-ne3xs=" + who.token,
+        "X-NE3XS-Client": "1",
+        "content-type": "application/json",
+        Origin: origin,
+        "Idempotency-Key": key,
+      },
+      method: body ? "POST" : "GET",
+      body: JSON.stringify(body),
+    }),
+    { DB },
+  );
+  let v = await r.json();
+  if (r.status === 503) throw Error(path + " " + JSON.stringify(v));
+  return { ...v, status: r.status };
+}
+const sync = (w) => call(w, "sync/events");
+const p = {
+  body: "Example",
+  lang: "ja",
+  context: [],
+  tag: "",
+  n: 3,
+  kind: "adaptive",
+  priority: 0,
+  bounty: 0,
+  days: 1,
+};
+for (let [s, n] of [
+  ["Hello world! This is a test.", 6],
+  ["こんにちは、世界！テストです。", 10],
+  ["NE3XSのAdaptive Parallel Routerを設計する。", 12],
+])
+  assert.equal(tokens(s), n);
+for (let [t, r, d, n] of [
+  [60, 4, 1, 6594976],
+  [240, 5, 1, 13788898],
+  [1000, 5, 1.5, 34303106],
+  [4000, 5, 2, 50000000],
+  [120, 4, 0.5, 4218070],
+])
+  assert.equal(reward(t, r, d), n);
+assert.deepEqual(
+  [0, 1, 2, 6, 8].map((n) => demand(n, 2)),
+  [0.5, 0.75, 1, 2, 2],
+);
+assert.notEqual(await mac("a", "b"), await mac("a", "c"));
+assert.equal(quote({ ...p, context: Array(33).fill("a") }), 3);
+assert.ok(
+  score(
+    {
+      tags: "science",
+      count: 0,
+      total: 0,
+      answered: 0,
+      received: 0,
+      busy: 0,
+      cap: 1,
+    },
+    "science",
+  ) > 0.7,
+);
+console.log("token 3 / reward 5 / demand / alias / price / score OK");
+assert.equal(
+  (await call(c, "options", { kind: "signup", age: false })).status,
+  403,
+);
+assert.equal(
+  (
+    await call(
+      c,
+      "options",
+      { kind: "signup", age: true },
+      id(),
+      "https://bad.invalid",
+    )
+  ).status,
+  403,
+);
+assert.equal((await call(c, "rtc/signal", {})).status, 403);
+assert.equal((await call(d, "prompt", { ...p, bounty: 1 })).status, 403);
+assert.equal(
+  (
+    await call(c, "prompt", {
+      ...p,
+      context: Array(20).fill("界".repeat(1500)),
+    })
+  ).status,
+  400,
+);
+let key = id(),
+  first = await call(a, "prompt", { ...p, bounty: 3 }, key);
+assert.equal(first.status, 200);
+assert.deepEqual(await call(a, "prompt", { ...p, bounty: 3 }, key), first);
+assert.equal((await call(a, "prompt", p, key)).status, 409);
+let s = await sync(b);
+assert.equal(s.prompts[0].id, first.id);
+assert.equal((await sync(c)).prompts.length, 0);
+let reply = { p: first.id, body: "Here is a substantial response!", ask: 1 };
+assert.equal((await call(c, "reply", reply)).status, 404);
+assert.equal((await call(b, "reply", reply)).status, 200);
+assert.equal((await call(b, "reply", reply)).status, 409);
+let ask = await sync(a),
+  r = ask.replies[0].id;
+assert.match(ask.replies[0].alias, /^Human #[0-9A-F]{4}$/);
+assert.ok(!JSON.stringify(ask).includes(b.u));
+assert.equal(ask.reserved, 3 * M);
+let ratings = await Promise.all(
+  Array.from({ length: 10 }, () => call(a, "rate", { r, q: 5 })),
+);
+assert.equal(ratings.filter((x) => x.ok).length, 1);
+assert.equal(
+  q("select count(*) n from movements where kind='mine'").get().n,
+  1,
+);
+assert.equal((await call(a, "release", { r, amount: 2 })).status, 200);
+await call(a, "close", { p: first.id });
+assert.equal((await sync(a)).reserved, 0);
+assert.equal((await sync(a)).balance, 8 * M);
+let spends = await Promise.all(
+  Array.from({ length: 20 }, () =>
+    call(c, "prompt", { ...p, kind: "multicast", n: 4 }),
+  ),
+);
+assert.equal(spends.filter((v) => v.ok).length, 10);
+assert.equal((await sync(c)).balance, 0);
+assert.equal(
+  q(
+    "select count(*) n from wallets where available_micro_emp<0 or reserved_micro_emp<0",
+  ).get().n,
+  0,
+);
+assert.equal(
+  q(
+    "select tx_id from ledger_entries group by tx_id having sum(delta_micro_emp)!=0",
+  ).all().length,
+  0,
+);
+assert.throws(() => q("delete from movements").run());
+console.log(
+  "age/origin/disabled RTC/transfer gate/bytes/isolation/replay/response/race 10 ratings/escrow/refund/20 spends/zero-sum/immutability OK",
+);
+import { frames, receive, digest, media } from "../nexus/media.mjs";
+assert.equal(Object.values(media).filter(Boolean).length, 0);
+let src = new Uint8Array(1048576).map((_, i) => i % 253),
+  packets = [];
+for await (let packet of frames(src, "a")) packets.push(packet);
+assert.equal(packets.length, 64);
+assert.deepEqual(
+  await receive(packets, "a", await digest(src), src.length, true),
+  src,
+);
+new Uint8Array(packets[1])[16] ^= 1;
+await assert.rejects(
+  receive(packets, "a", await digest(src), src.length, true),
+);
+console.log("1 MiB round trip, 64 frames, corruption rejected OK");
+import { readFileSync } from "node:fs";
+let audits = readFileSync("tests/audit.sql", "utf8")
+  .trim()
+  .split("\n")
+  .map((s) => q(s).all());
+assert.deepEqual(
+  audits.slice(0, 5).map((x) => x.length),
+  [0, 0, 0, 0, 6],
+);
+assert.ok(audits[5][0].db_bytes < 7 * 1024 ** 3);
+console.log(
+  "SQLite audits",
+  audits.map((x) => x.length),
+  audits[5][0],
+);
+const baseMode = { cap: 3, lang: ["ja"], tags: "science" };
+await call(a, "mode", { ...baseMode, mode: "answer" });
+await call(b, "mode", { ...baseMode, mode: "ask" });
+// Clear unrelated capacity consumers by closing the test questions as their author.
+for (let v of spends.filter((v) => v.ok))
+  assert.ok((await call(c, "close", { p: v.id })).ok);
+let second = await call(b, "prompt", { ...p, bounty: 5 });
+assert.ok(second.ok);
+assert.ok((await sync(a)).prompts.some((x) => x.id === second.id));
+assert.ok((await call(a, "reply", { ...reply, p: second.id })).ok);
+let reverse = (await sync(b)).replies.find((x) => x.p === second.id).id;
+let bidir = await Promise.all([
+  call(a, "tip", { r, amount: 1 }),
+  call(b, "tip", { r: reverse, amount: 1 }),
+]);
+assert.deepEqual(
+  bidir.map((x) => x.status),
+  [200, 200],
+);
+let settle = await Promise.all([
+  call(b, "release", { r: reverse, amount: 5 }),
+  call(b, "close", { p: second.id }),
+]);
+assert.ok(settle[1].ok);
+assert.equal((await sync(b)).reserved, 0);
+let branch = await call(a, "prompt", {
+  ...p,
+  context: [reply.body],
+  parent: first.id,
+});
+assert.equal(
+  (await sync(a)).prompts.find((x) => x.id === branch.id).parent,
+  first.id,
+);
+assert.equal((await call(c, "prompt", { ...p, parent: first.id })).status, 409);
+assert.ok((await call(a, "block", { p: first.id, r })).ok);
+assert.equal((await call(a, "blocks")).blocks.length, 1);
+assert.ok((await call(a, "report", { p: first.id, r, reason: "test" })).ok);
+assert.equal(
+  q(
+    "select count(*) n from reports join audit_logs on ref=reports.id where action='report'",
+  ).get().n,
+  1,
+);
+assert.equal((await call(b, "admin")).status, 403);
+assert.equal(
+  (await sync(b)).prompts.some((x) => x.id === first.id),
+  false,
+);
+assert.equal(
+  q(
+    "select tx_id from ledger_entries group by tx_id having sum(delta_micro_emp)!=0",
+  ).all().length,
+  0,
+);
+console.log(
+  "Reversed roles, tips, escrow race, context parent, block and report, audit isolation OK",
+);

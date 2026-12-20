@@ -1,0 +1,91 @@
+from playwright.sync_api import sync_playwright
+import json,os,subprocess,pathlib
+proc=subprocess.Popen(['node','tests/stdio.mjs'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+def route(r):
+ req=r.request
+ if req.url.startswith('https://local.ne3xs.test/'):
+  print(json.dumps(dict(url=req.url,method=req.method,headers=req.all_headers(),body=req.post_data)),file=proc.stdin,flush=True)
+  response=json.loads(proc.stdout.readline())
+  print(req.url.split('test/')[-1],response['status'],flush=True)
+  r.fulfill(**response)
+ else:r.abort()
+with sync_playwright() as p:
+ def account(width):
+  b=p.chromium.launch(executable_path=os.environ.get('CHROME','/tmp/chromium'),args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+  c=b.new_context(viewport={'width':width,'height':850})
+  c.route('**/*',route)
+  page=c.new_page()
+  page.set_default_timeout(5500)
+  page.on('pageerror',lambda e:print(e))
+  s=c.new_cdp_session(page)
+  s.send('WebAuthn.enable')
+  s.send('WebAuthn.addVirtualAuthenticator',{'options':{'protocol':'ctap2','transport':'internal','hasResidentKey':True,'hasUserVerification':True,'isUserVerified':True,'automaticPresenceSimulation':True}})
+  page.goto('https://local.ne3xs.test/')
+  page.wait_for_timeout(300)
+  page.screenshot(path=f'/tmp/ux{width}.png')
+  page.click('#account')
+  page.check('#age')
+  page.click('#apply')
+  page.wait_for_selector('dialog',state='hidden')
+  page.click('#account')
+  page.click('[data-a=logout]')
+  page.click('#account')
+  page.click('[data-a=login]')
+  page.wait_for_selector('dialog',state='hidden')
+  return page
+ a=account(1360)
+ b=account(390)
+ def api(page,path='sync/events',body=None,status=200):
+  res=page.evaluate("""async ([path,body])=>{
+  const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-NE3XS-Client':'1','Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:body?JSON.stringify(body):undefined})
+  return [r.status,await r.json()]
+  }""",[path,body])
+  assert res[0]==status,(path,res[0],res[1].get('error'))
+  return res[1]
+ assert api(a)['balance']==api(b)['balance']==20000000
+ question=dict(body='One question',lang='ja',context=[],tag='',kind='adaptive',n=3,priority=1,days=1,bounty=5)
+ api(a,'prompt',question,403)
+ b.click('#menu')
+ b.click('nav [data-id=answer]')
+ a.click('#options')
+ a.select_option('select[name=priority]','1')
+ a.click('#apply')
+ a.fill('textarea','How do I pick a book?')
+ a.click('#send'); a.click('#apply')
+ a.wait_for_selector('.bubble')
+ b.wait_for_selector('#feed h2'); b.reload()
+ b.wait_for_selector('article',timeout=22000)
+ b.click('article [data-a=open]')
+ b.fill('textarea','Read a chapter before committing to the whole book.')
+ b.click('#send')
+ a.wait_for_selector('article .star',timeout=10000)
+ a.click('[data-q="5"]')
+ a.click('#apply')
+ a.wait_for_selector('dialog',state='hidden')
+ print('PASS two virtual passkeys, logout/login, ask -> answer -> rate')
+ assert api(a)['balance']==18000000
+ first=api(a)['prompts'][0]['id']
+ b.wait_for_timeout(5200)
+ api(b,'reply',dict(p=first,body='My second response in the same thread.',ask=0))
+ answers=api(a)['replies']
+ assert len(answers)==2 and answers[0]['alias']==answers[1]['alias']
+ assert api(b)['balance']>20000000
+ for page,mode in [(a,'answer'),(b,'ask')]:api(page,'mode',dict(mode=mode,lang=['ja'],tags='',cap=3))
+ second=api(b,'prompt',question)['id']
+ assert second in [x['id'] for x in api(a)['prompts']]
+ api(a,'reply',dict(p=second,body='What about a library?',ask=0))
+ target=next(x for x in api(b)['replies'] if x['p']==second)
+ api(b,'release',dict(r=target['id'],amount=5))
+ assert api(a)['balance']==23000000 and api(b)['reserved']==0
+ api(a,'mode',dict(mode='ask',lang=['ja'],tags='',cap=3))
+ branch=api(a,'prompt',dict(question,bounty=0,parent=first,context=[answers[0]['body']]))['id']
+ a.reload();a.wait_for_selector('#hist button')
+ assert any(x['parent']==first for x in api(a)['prompts'])
+ assert a.evaluate('''async id=>await new Promise(resolve=>{let req=indexedDB.open("ne3xs_local_v1");req.onsuccess=()=>{let all=req.result.transaction("archive").objectStore("archive").getAll();all.onsuccess=()=>resolve(all.result.flat().find(x=>x.id===id)?.parent)}})''',branch)==first
+ ref=dict(p=first,r=answers[0]['id'])
+ api(a,'block',ref);assert len(api(a,'blocks')['blocks'])==1
+ api(a,'report',dict(ref,reason='Test report'))
+ api(b,'mode',dict(mode='answer',lang=['ja'],tags='',cap=3))
+ assert all(x['mine'] for x in api(b)['prompts'])
+ print('PASS local role reversal, bounty, repeated replies, IndexedDB, block, report')
+proc.terminate()

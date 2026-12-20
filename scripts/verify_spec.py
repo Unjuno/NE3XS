@@ -101,6 +101,7 @@ def main() -> int:
                 os.path.relpath(p, ROOT)
                 for p in glob.glob(os.path.join(ROOT, "**", "*"), recursive=True)
                 if os.path.isfile(p) and "/.git/" not in p.replace("\\", "/")
+                and not os.path.relpath(p, ROOT).replace("\\", "/").startswith(("sites/node_modules/", "sites/dist/"))
             ]
             + [f for f in (".gitignore", ".env.example") if os.path.isfile(os.path.join(ROOT, f))]
         )

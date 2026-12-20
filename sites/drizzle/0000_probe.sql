@@ -1,0 +1,6 @@
+CREATE TABLE probe_events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run TEXT NOT NULL,
+  request INTEGER NOT NULL CHECK(request BETWEEN 0 AND 19),
+  UNIQUE(run,request)
+);

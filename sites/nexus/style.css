@@ -1,0 +1,512 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  --bg: #fcfdfb;
+  --side: #f2f4f0;
+  --ink: #17251f;
+  --soft: #647169;
+  --line: #dfe5dd;
+  --paper: #fff;
+  --green: #106746;
+  --tint: #dff1e6;
+  --dark: #143c2d;
+  margin: 0;
+  display: flex;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    14px/1.6 Inter,
+    "Hiragino Sans",
+    "Noto Sans JP",
+    system-ui,
+    sans-serif;
+  height: 100dvh;
+}
+body.dark {
+  --bg: #121816;
+  --side: #19201e;
+  --ink: #eef6ef;
+  --soft: #a2b2aa;
+  --line: #34443c;
+  --paper: #1a2420;
+  --green: #8fe3b4;
+  --tint: #214332;
+  --dark: #10583c;
+  color-scheme: dark;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-weight: 500;
+  transition: background 0.16s;
+}
+button:hover {
+  background: var(--line);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+button:focus-visible,
+textarea:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  width: 252px;
+  background: var(--side);
+  padding: 0 15px;
+  border-right: 1px solid var(--line);
+  flex: none;
+}
+aside button {
+  justify-content: start;
+  width: 100%;
+  min-height: 43px;
+}
+.brand,
+.title,
+.toolbar,
+.right,
+header,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand {
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -1px;
+  height: 78px;
+  padding: 0 9px;
+}
+.brand svg:first-child {
+  color: var(--green);
+}
+#hide {
+  margin-left: auto;
+  width: auto;
+  color: var(--soft);
+  padding: 5px;
+}
+#new,
+.outline {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px #143c2d08;
+}
+nav {
+  margin: 20px 0 30px;
+}
+nav button.active {
+  background: var(--tint);
+  color: var(--green);
+  font-weight: 650;
+}
+nav button svg,
+footer svg,
+#new svg {
+  margin-right: 4px;
+}
+.eyebrow,
+small,
+#note {
+  color: var(--soft);
+  font-size: 12px;
+}
+.eyebrow {
+  padding: 0 12px 8px;
+  font-weight: 600;
+}
+#hist {
+  overflow: auto;
+  flex: 1;
+}
+#hist button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 13px;
+}
+#hist p {
+  color: var(--soft);
+  padding: 0 12px;
+  font-size: 12px;
+}
+footer {
+  padding: 12px 0 18px;
+  border-top: 1px solid var(--line);
+}
+b {
+  font-weight: 600;
+}
+footer b {
+  margin-left: auto;
+  color: var(--green);
+}
+main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+header {
+  padding: 0 26px;
+  height: 74px;
+  flex: none;
+}
+#model {
+  font-weight: 650;
+  font-size: 15px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  background: #28a36b;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #25b96b17;
+  margin-right: 3px;
+}
+.right,
+#x {
+  margin-left: auto;
+}
+#account,
+.solid,
+#send {
+  background: var(--dark);
+  color: white;
+  border-radius: 30px;
+  padding: 9px 18px;
+}
+#account:hover,
+.solid:hover,
+#send:hover {
+  background: #247654;
+}
+#scroll {
+  overflow: auto;
+  flex: 1;
+  display: flex;
+}
+#workspace {
+  max-width: 798px;
+  width: 100%;
+  margin: auto;
+  padding: 0 28px 9vh;
+}
+#hero {
+  text-align: center;
+  margin-bottom: 33px;
+}
+canvas {
+  width: min(300px, 75%);
+  height: auto;
+  display: block;
+  margin: auto;
+}
+h1 {
+  font-size: clamp(29px, 3vw, 43px);
+  line-height: 1.32;
+  letter-spacing: -0.055em;
+  margin: 12px 0;
+  font-weight: 630;
+}
+p {
+  color: var(--soft);
+  margin: 8px 0;
+  font-size: 14px;
+}
+#hero p {
+  font-size: 15px;
+}
+#composer {
+  background: var(--paper);
+  padding: 18px 17px 14px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow:
+    0 12px 38px #233c3010,
+    0 2px 5px #233c3008;
+}
+#composer:focus-within {
+  border-color: #70a28b;
+}
+textarea {
+  width: 100%;
+  border: none;
+  background: none;
+  resize: vertical;
+  padding: 3px 6px;
+  min-height: 76px;
+  font-size: 16px;
+}
+#composer textarea:focus {
+  outline: none;
+}
+.toolbar {
+  gap: 4px;
+}
+.toolbar button:not(#send),
+#ideas button,
+.pill {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  font-size: 13px;
+  padding: 7px 12px;
+}
+.toolbar button:not(#send) {
+  border: 0;
+  background: var(--side);
+}
+#send {
+  width: 41px;
+  height: 41px;
+  padding: 0;
+  flex: none;
+}
+#price {
+  font-size: 12px;
+  color: var(--soft);
+  padding-right: 8px;
+}
+#ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  justify-content: center;
+  margin: 22px 0;
+}
+#ideas svg,
+#options svg,
+.green {
+  color: var(--green);
+}
+#note {
+  text-align: center;
+  padding: 12px 14px 19px;
+}
+#menu,
+body.collapsed aside,
+[hidden] {
+  display: none !important;
+}
+body.collapsed #menu {
+  display: inline-flex !important;
+}
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  width: min(450px, 94vw);
+  padding: 23px;
+  background: var(--paper);
+  color: var(--ink);
+  max-height: 88dvh;
+}
+dialog::backdrop {
+  background: #061d1580;
+  backdrop-filter: blur(3px);
+}
+h2 {
+  font-size: 20px;
+  margin: 0;
+}
+#fields {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+label {
+  display: block;
+  font-size: 13px;
+  margin: 12px 0;
+}
+input:not([type="checkbox"]),
+select {
+  width: 100%;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  margin-top: 5px;
+}
+input {
+  accent-color: var(--green);
+}
+#apply {
+  width: 100%;
+}
+output {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 32px;
+  background: var(--ink);
+  color: var(--bg);
+  padding: 12px 22px;
+  border-radius: 12px;
+  z-index: 20;
+  max-width: 94%;
+}
+article,
+.bubble {
+  border: 1px solid var(--line);
+  padding: 18px;
+  border-radius: 18px;
+  margin: 16px 0;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.bubble {
+  background: var(--tint);
+  margin-left: 10%;
+  border: 0;
+}
+.row {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.row button {
+  font-size: 13px;
+  padding: 6px 9px;
+}
+.row select {
+  width: auto;
+}
+.row small {
+  margin-right: auto;
+}
+article .row {
+  margin-top: 12px;
+}
+article .row:first-child {
+  margin: 0 0 13px;
+}
+article button.star {
+  padding: 2px;
+  color: var(--green);
+  font-size: 20px;
+}
+.thread #workspace {
+  margin: 0 auto;
+  padding-bottom: 12px;
+}
+.thread #composer {
+  position: sticky;
+  bottom: 0;
+}
+.thread #ideas {
+  display: none;
+}
+#context {
+  color: var(--green);
+  font-size: 12px;
+}
+details {
+  margin: 8px 0;
+  color: var(--soft);
+}
+summary {
+  cursor: pointer;
+}
+svg {
+  flex: none;
+}
+@media (max-width: 760px) {
+  aside {
+    display: none;
+  }
+  body.open aside {
+    display: flex;
+    position: fixed;
+    z-index: 3;
+    inset: 0 auto 0 0;
+    box-shadow: 0 0 0 100vw #0005;
+  }
+  #menu {
+    display: flex !important;
+  }
+  header {
+    height: 60px;
+    padding: 0 9px;
+    gap: 0;
+  }
+  header button {
+    padding: 8px;
+  }
+  #model {
+    font-size: 13px;
+  }
+  .right {
+    gap: 0;
+  }
+  #account {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+  #workspace {
+    padding: 10px 14px 5vh;
+  }
+  #hero p {
+    font-size: 13px;
+  }
+  #hero {
+    margin-bottom: 24px;
+  }
+  #ideas {
+    gap: 5px;
+  }
+  #ideas button,
+  .toolbar button:not(#send) {
+    font-size: 12px;
+    padding: 7px 9px;
+    gap: 5px;
+  }
+  #price {
+    font-size: 10px;
+  }
+  #composer {
+    padding: 13px;
+  }
+  #note {
+    font-size: 10px;
+  }
+  canvas {
+    width: 240px;
+  }
+  #hero h1 {
+    font-size: clamp(23px, 6vw, 30px);
+  }
+}
+@media (max-width: 390px) {
+  #theme {
+    display: none;
+  }
+  .toolbar button svg:not(#send svg) {
+    display: none;
+  }
+}

@@ -1,0 +1,7 @@
+{
+ "name": "ne3xs-sites", "private": true, "type":"module",
+ "engines":{"node":">=22.13"},
+ "scripts":{"build":"node build.mjs","test":"node tests/check.mjs"},
+ "dependencies":{"@simplewebauthn/server":"13.3.3","ipaddr.js":"2.5.0","zod":"4.6.7"},
+ "devDependencies":{"esbuild":"0.28.0"}
+}

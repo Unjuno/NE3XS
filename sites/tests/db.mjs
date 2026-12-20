@@ -1,0 +1,40 @@
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+export function database() {
+  const raw = new DatabaseSync(":memory:");
+  raw.exec(readFileSync("drizzle/0001_nexus.sql", "utf8"));
+  raw.exec(readFileSync("drizzle/0002_branches.sql", "utf8"));
+  return {
+    raw,
+    prepare(s) {
+      let q = raw.prepare(s),
+        a = [];
+      return {
+        bind(...v) {
+          a = v;
+          return this;
+        },
+        first() {
+          return q.get(...a);
+        },
+        all() {
+          return { results: q.all(...a) };
+        },
+        run() {
+          return q.run(...a);
+        },
+      };
+    },
+    batch(tx) {
+      raw.exec("BEGIN IMMEDIATE");
+      try {
+        let r = tx.map((q) => q.run());
+        raw.exec("COMMIT");
+        return r;
+      } catch (e) {
+        raw.exec("ROLLBACK");
+        throw e;
+      }
+    },
+  };
+}

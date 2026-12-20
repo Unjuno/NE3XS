@@ -1,0 +1,21 @@
+# NE3XS · Sites runtime
+
+This directory is the D1 deployment variant. The repository root retains the PostgreSQL reference and its verifier. See ../docs/SITES_RUNTIME.md for the agreed architecture change and release limits.
+
+## Reproduce
+Use Node 24, npm, Python 3 with Playwright, and a recent Chromium with CTAP2 support.
+
+    npm ci --ignore-scripts
+    npm test
+    npm run build
+    CHROME=/absolute/path/to/chromium python3 tests/browser.py
+    CHROME=/absolute/path/to/chromium python3 tests/rtc.py
+
+The browser test uses two disposable virtual authenticators, HTTPS requests intercepted in the test contexts and a SQLite adapter. It creates no production users. The RTC harness uses local signaling and requires host networking. It cannot certify cross-network TURN. Never connect tests/db.mjs or tests/stdio.mjs to a deployed Worker.
+
+## Hosting
+
+The entry point is worker/index.ts. It imports static files as raw strings. Use the Sites Vinext starter with D1 binding DB, preserve the target Site's own project ID and enable the built-in drizzle migration copy. Overlay worker/index.ts, nexus/ and drizzle/ from here. Install the three pinned production dependencies in package.json. Build with the Sites build helper. Verify migrations before any deployment. Do not reapply an existing migration. The portable npm build produces a Worker module and migrations for testing, not an authenticated Sites upload. Never store credentials in Git. Use a stable HTTPS host for passkeys. Signups use the request origin as RP ID and require a new passkey when the hostname changes.
+
+## Operations
+Owner-only until live gates are cleared. After registering the owner, set ADMIN_BOOTSTRAP_RECOVERY_TOKEN in the hosting secret store. From a trusted same-origin authenticated client POST JSON containing token to /api/bootstrap with X-NE3XS-Client set to 1 and a fresh UUIDv4 Idempotency-Key. Remove the secret immediately, then refresh and check Account > Reports. The action is guarded by absence of another owner. Do not submit real tokens to chat. This is a shortened route for the bootstrap operation. Use /api/health to check the DB. The existing private Site has no bootstrap token configured. Never use a temporary origin as the final passkey RP ID.

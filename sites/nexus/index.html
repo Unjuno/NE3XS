@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>NE3XS · Human network</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script nonce="NONCE" type="module" src="/ui.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg
+          viewBox="0 0 32 32"
+          width="30"
+          height="30"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3.3"
+        >
+          <path d="M4 26V6l17 20V6M11 26V6l17 20V6" /></svg
+        >NE3XS <button id="hide" data-i="panel" aria-label="Close"></button>
+      </div>
+      <button id="new" class="outline"></button>
+      <nav></nav>
+      <div class="eyebrow" id="histLabel"></div>
+      <section id="hist"></section>
+      <footer>
+        <button id="wallet"></button><button id="settings"></button>
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <button id="menu" data-i="panel" aria-label="Menu"></button
+        ><button id="model"></button>
+        <div class="right">
+          <button id="theme" data-i="moon" aria-label="Theme"></button
+          ><button id="language"></button><button id="account"></button>
+        </div>
+      </header>
+      <div id="scroll">
+        <div id="workspace">
+          <div id="hero">
+            <canvas width="640" height="340" aria-hidden="true"></canvas>
+            <h1></h1>
+            <p></p>
+          </div>
+          <section id="feed"></section>
+          <form id="composer">
+            <div id="context"></div>
+            <textarea rows="2" maxlength="6000" required></textarea>
+            <div class="toolbar">
+              <button type="button" id="options"></button
+              ><button type="button" id="amount"></button
+              ><span class="right" id="price"></span
+              ><button id="send" data-i="up" aria-label="Send"></button>
+            </div>
+          </form>
+          <div id="ideas"></div>
+        </div>
+      </div>
+      <small id="note"></small>
+    </main>
+    <dialog>
+      <form id="sheet">
+        <div class="title">
+          <h2></h2>
+          <button type="button" id="x" data-i="x" aria-label="Close"></button>
+        </div>
+        <div id="fields"></div>
+        <button class="solid" id="apply"></button>
+      </form>
+    </dialog>
+    <output role="status" hidden></output>
+  </body>
+</html>

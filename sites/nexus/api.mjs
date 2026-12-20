@@ -1,0 +1,943 @@
+import {
+  generateRegistrationOptions,
+  generateAuthenticationOptions,
+  verifyRegistrationResponse,
+  verifyAuthenticationResponse,
+} from "@simplewebauthn/server";
+import { z } from "zod";
+import ip from "ipaddr.js";
+const enc = new TextEncoder(),
+  uuid = () => crypto.randomUUID(),
+  M = 1e6,
+  day = 86400;
+const hex = (b) =>
+  Array.from(new Uint8Array(b), (v) => v.toString(16).padStart(2, "0")).join(
+    "",
+  );
+const hash = async (s) =>
+  hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+export async function mac(secret, s) {
+  let k = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  return hex(await crypto.subtle.sign("HMAC", k, enc.encode(s)));
+}
+export function tokens(s) {
+  let n = 0;
+  for (let c of s.replace(/\s/g, ""))
+    n += /[぀-ヿ一-鿿가-힯　-〿＀-￯]/u.test(c) ? 8 : 3;
+  return Math.min(4000, Math.max(1, Math.ceil(n / 12)));
+}
+export const reward = (t, q, d) =>
+  q < 4
+    ? 0
+    : Math.min(
+        50 * M,
+        Math.floor((((5 * M + 8 * M * Math.log1p(t / 120)) * q) / 5) * d),
+      );
+export const demand = (p, s) => Math.min(2, 0.5 + (0.5 * p) / Math.max(1, s));
+const fail = (error, status = 400) => {
+  throw Object.assign(new Error(error), { status });
+};
+const json = (data, status = 200, cookie) =>
+  Response.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Poll-Interval-Ms": "5000",
+      ...(cookie ? { "Set-Cookie": cookie } : {}),
+    },
+  });
+const cookie = (v, age = 2592000) =>
+  "__Host-ne3xs=" +
+  v +
+  "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=" +
+  age;
+const str = z.string().trim().min(1),
+  id = z.string().uuid(),
+  int = (a, b) => z.number().int().min(a).max(b),
+  lang = str.regex(/^[a-z]{2,3}$/);
+const schema = {
+  options: { kind: z.enum(["signup", "login", "add"]), age: z.boolean() },
+  finish: { challenge: id, credential: z.record(z.string(), z.unknown()) },
+  mode: {
+    mode: z.enum(["ask", "answer", "idle"]),
+    cap: int(1, 10),
+    lang: z.array(lang).min(1).max(10),
+    tags: z.string().max(128),
+  },
+  prompt: {
+    body: str.max(6000),
+    context: z.array(str.max(6000)).max(64),
+    parent: id.optional(),
+    lang,
+    tag: z.string().max(40),
+    kind: z.enum(["adaptive", "unicast", "multicast", "broadcast"]),
+    n: int(1, 30),
+    priority: int(0, 2),
+    days: int(1, 7),
+    bounty: int(0, 500),
+  },
+  reply: { p: id, body: str.max(6000), ask: int(0, 200) },
+  skip: { p: id },
+  close: { p: id },
+  rate: { r: id, q: int(1, 5) },
+  tip: { r: id, amount: int(1, 200) },
+  release: { r: id, amount: int(1, 500) },
+  report: { p: id, r: id.optional(), reason: str.max(500) },
+  block: { p: id, r: id.optional() },
+  logout: {},
+  remove: { key: str.max(2048) },
+  moderate: { report: id, suspend: z.boolean() },
+  bootstrap: { token: str.max(256) },
+};
+export function quote(b) {
+  return (
+    [0, 2, 5][b.priority] +
+    (b.days - 1) * 2 +
+    (b.kind === "broadcast"
+      ? b.n > 15
+        ? 20
+        : 10
+      : b.kind === "multicast"
+        ? Math.max(0, b.n - 3)
+        : 0) +
+    (b.context.length > 32 || enc.encode(b.context.join("")).length > 32768
+      ? 3
+      : 0)
+  );
+}
+export function score(c, tag) {
+  let a = new Set(
+      tag
+        .toLowerCase()
+        .split(/[,、 ]+/)
+        .filter(Boolean),
+    ),
+    b = new Set(
+      c.tags
+        .toLowerCase()
+        .split(/[,、 ]+/)
+        .filter(Boolean),
+    );
+  return (
+    0.35 *
+      (a.size
+        ? [...a].filter((t) => b.has(t)).length / new Set([...a, ...b]).size
+        : 0.5) +
+    (0.25 * (c.total + 17.5)) / (c.count + 5) / 5 +
+    (0.2 * (c.answered + 1)) / (c.received + 2) +
+    0.1 * (1 - c.busy / c.cap) +
+    0.1 * Math.random()
+  );
+}
+export async function api(req, env) {
+  try {
+    return await handle(req, env);
+  } catch (e) {
+    let msg = String(e.cause || e);
+    if (e.status) return json({ error: e.message }, e.status);
+    if (e instanceof z.ZodError) return json({ error: "INVALID_INPUT" }, 400);
+    if (msg.includes("INSUFFICIENT_EMP"))
+      return json({ error: "INSUFFICIENT_EMP" }, 409);
+    if (/constraint|ALREADY_RATED/i.test(msg))
+      return json({ error: "CONFLICT" }, 409);
+    console.error("NE3XS", e.name, msg.includes("D1") ? "database" : "request");
+    return json({ error: "UNAVAILABLE" }, 503);
+  }
+}
+async function handle(req, env) {
+  const url = new URL(req.url),
+    path = url.pathname.slice(5),
+    now = Math.floor(Date.now() / 1000),
+    db = env.DB;
+  const sql = (s, ...args) =>
+      args.length ? db.prepare(s).bind(...args) : db.prepare(s),
+    one = (...a) => sql(...a).first(),
+    all = async (...a) => (await sql(...a).all()).results;
+  if (path === "health")
+    return json({
+      ok: !!(await one("select count(*) n from config")),
+      media: false,
+    });
+  if (
+    req.headers.get("X-NE3XS-Client") !== "1" ||
+    (req.method === "POST" && req.headers.get("Origin") !== url.origin)
+  )
+    fail("FORBIDDEN", 403);
+  if (path.startsWith("rtc/")) fail("FEATURE_DISABLED", 403);
+  const post = req.method === "POST";
+  if (!post && req.method !== "GET") fail("METHOD", 405);
+  let b;
+  if (post) {
+    if (!Object.hasOwn(schema, path)) fail("NOT_FOUND", 404);
+    if (!req.headers.get("Content-Type")?.startsWith("application/json"))
+      fail("JSON_REQUIRED");
+    let raw = "",
+      reader = req.body?.getReader(),
+      dec = new TextDecoder(),
+      bytes = 0;
+    if (!reader) fail("EMPTY");
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if ((bytes += value.length) > 150000) fail("TOO_LARGE", 413);
+      raw += dec.decode(value, { stream: true });
+    }
+    try {
+      b = z.strictObject(schema[path]).parse(JSON.parse(raw + dec.decode()));
+    } catch {
+      fail("INVALID_INPUT");
+    }
+  }
+  const sid = await hash(
+    req.headers
+      .get("cookie")
+      ?.match(/(?:^|; *)__Host-ne3xs=([a-f0-9-]+)/)?.[1] || "",
+  );
+  let me = await one(
+      "SELECT users.* FROM users JOIN sessions ON sessions.u=users.id WHERE sessions.id=? AND expires>? AND active=1",
+      sid,
+      now,
+    ),
+    u = me?.id;
+  const auth = post && ["options", "finish"].includes(path);
+  if (!u && !auth) fail("LOGIN", 401);
+  let secret = (await one("select v from secrets where k='alias'"))?.v;
+  if (!secret) {
+    await sql(
+      "insert or ignore into secrets values('alias',?)",
+      uuid() + uuid(),
+    ).run();
+    secret = (await one("select v from secrets where k='alias'")).v;
+  }
+  let addr = ip.process(req.headers.get("CF-Connecting-IP") || "0.0.0.0"),
+    net = await mac(
+      secret,
+      "net:" +
+        addr
+          .toByteArray()
+          .slice(0, addr.kind() === "ipv4" ? 3 : 6)
+          .join("."),
+    );
+  let limit =
+    (auth ? net : u) + ":" + (post ? "w" : "r") + Math.floor(now / 60);
+  if (
+    !(await one(
+      "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 WHERE n<? RETURNING n",
+      limit,
+      now + 120,
+      auth ? 40 : post ? 60 : 90,
+    ))
+  )
+    fail("QUEUE_SATURATED", 429);
+  const guard = (s, ...a) =>
+      sql(
+        "INSERT INTO guards VALUES(1,CASE WHEN " + s + " THEN 1 ELSE 0 END)",
+        ...a,
+      ),
+    clear = sql("DELETE FROM guards");
+  const move = (src, dst, amount, kind, p = null, r = null) =>
+    sql(
+      "insert into movements values(?,?,?,?,?,?,?,?,?)",
+      uuid(),
+      src,
+      dst,
+      amount,
+      kind,
+      p,
+      r,
+      now,
+      u || null,
+    );
+  if (auth) {
+    let rpID = url.hostname;
+    if (path === "options") {
+      if (b.kind === "signup" && !b.age) fail("AGE_GATE_REQUIRED", 403);
+      if (b.kind === "add" && !u) fail("LOGIN", 401);
+      let user = b.kind === "signup" ? uuid() : u || "",
+        cid = uuid();
+      let options =
+        b.kind === "login"
+          ? await generateAuthenticationOptions({
+              rpID,
+              userVerification: "required",
+            })
+          : await generateRegistrationOptions({
+              rpID,
+              rpName: "NE3XS",
+              userName: "NE3XS " + user.slice(0, 6),
+              userID: enc.encode(user),
+              authenticatorSelection: {
+                residentKey: "required",
+                userVerification: "required",
+              },
+              excludeCredentials: await all(
+                "select id from keys where u=?",
+                user,
+              ),
+            });
+      await sql(
+        "insert into challenges values(?,?,?,?,1,?)",
+        cid,
+        user,
+        b.kind,
+        options.challenge,
+        now + 240,
+      ).run();
+      return json({ options, challenge: cid });
+    }
+    let c = await one(
+      "DELETE FROM challenges WHERE id=? AND age_confirmed=1 AND expires>? RETURNING *",
+      b.challenge,
+      now,
+    );
+    if (!c) fail("EXPIRED", 403);
+    let opts = {
+      response: b.credential,
+      expectedChallenge: c.value,
+      expectedOrigin: url.origin,
+      expectedRPID: rpID,
+      requireUserVerification: true,
+    };
+    let tx = [],
+      user = c.u;
+    if (c.kind === "login") {
+      let k = await one(
+        "SELECT keys.* FROM keys JOIN users ON keys.u=users.id WHERE keys.id=? AND active=1",
+        str.parse(b.credential.id),
+      );
+      if (!k) fail("AUTH", 403);
+      let v = await verifyAuthenticationResponse({
+        ...opts,
+        credential: {
+          id: k.id,
+          publicKey: new Uint8Array(JSON.parse(k.pub)),
+          counter: k.counter,
+        },
+      }).catch(() => null);
+      if (!v?.verified) fail("AUTH", 403);
+      user = k.u;
+      tx.push(
+        sql(
+          "update keys set counter=? where id=? and counter=?",
+          v.authenticationInfo.newCounter,
+          k.id,
+          k.counter,
+        ),
+        guard("changes()=1"),
+        clear,
+      );
+    } else {
+      if (c.kind === "add" && u !== user) fail("AUTH", 403);
+      let v = await verifyRegistrationResponse(opts).catch(() => null);
+      if (!v?.verified) fail("AUTH", 403);
+      let k = v.registrationInfo.credential;
+      if (c.kind === "signup")
+        tx.push(
+          sql(
+            "insert into users(id,created,age,net) values(?,?,1,?)",
+            user,
+            now,
+            net,
+          ),
+          sql(
+            "insert into movements select ?,'mint',?,20000000,'grant',null,null,?,null where (select count(*) from users where net=? and created>?)<=2",
+            uuid(),
+            user,
+            now,
+            net,
+            now - day,
+          ),
+        );
+      tx.push(
+        sql(
+          "insert into keys values(?,?,?,?)",
+          k.id,
+          user,
+          JSON.stringify([...k.publicKey]),
+          k.counter,
+        ),
+      );
+    }
+    let token = uuid() + uuid();
+    tx.push(
+      sql("delete from sessions where id=?", sid),
+      sql(
+        "insert into sessions values(?,?,?)",
+        await hash(token),
+        user,
+        now + 30 * day,
+      ),
+    );
+    await db.batch(tx);
+    return json({ ok: true }, 200, cookie(token));
+  }
+  const blocked =
+    "not exists(select 1 from blocks where (u=prompts.u and v=?) or (v=prompts.u and u=?))";
+  const access =
+    "(prompts.u=? or (exists(select 1 from assignments where p=prompts.id and u=? and skip=0) and " +
+    blocked +
+    "))";
+  const escrow =
+    "coalesce((select sum(delta_micro_emp) from ledger_entries where account='esc:'||prompts.id),0)";
+  const refund = (where, ...args) =>
+    sql(
+      "insert into movements select lower(hex(randomblob(16))),'esc:'||id,u," +
+        escrow +
+        ",'refund',id,null,?,null from prompts where (" +
+        where +
+        ") and " +
+        escrow +
+        ">0",
+      now,
+      ...args,
+    );
+  const open = "closed=0 and expires>unixepoch()";
+  if (!post) {
+    if (path === "admin") {
+      if (!["admin", "owner", "moderator", "auditor"].includes(me.role))
+        fail("FORBIDDEN", 403);
+      return json(
+        me.role === "auditor"
+          ? {
+              logs: await all(
+                "select action,at from audit_logs order by id desc limit 50",
+              ),
+            }
+          : {
+              reports: await all(
+                "select id,reason,snapshot,at from reports where done=0 limit 50",
+              ),
+            },
+      );
+    }
+    if (path === "blocks") {
+      const list = await all("select v from blocks where u=?", u);
+      return json({
+        blocks: await Promise.all(
+          list.map(async (x) => ({
+            blockRef: await mac(secret, "blocked:" + u + ":" + x.v),
+          })),
+        ),
+      });
+    }
+    if (path !== "sync/events") fail("NOT_FOUND", 404);
+    if (me.seen <= now - 15) {
+      await sql("update users set seen=? where id=?", now, u).run();
+      if (
+        await one(
+          "insert into config values('gc',?) on conflict(k) do update set v=excluded.v where v<=? returning v",
+          now + 900,
+          now,
+        )
+      ) {
+        await db.batch([
+          refund("closed=1 or expires<=?", now),
+          sql(
+            "update prompts set body='',context='[]' where expires<? and body!=''",
+            now - day,
+          ),
+          sql(
+            "update responses set body='' where body!='' and p in(select id from prompts where expires<?)",
+            now - day,
+          ),
+          ...["sessions", "challenges", "limits"].map((t) =>
+            sql("delete from " + t + " where expires<?", now),
+          ),
+          sql("delete from reports where at<?", now - 30 * day),
+          sql(
+            "update users set net=null where net is not null and created<?",
+            now - day,
+          ),
+          sql("delete from user_events where at<?", now - 8 * day),
+          sql("delete from idempotency_keys where at<?", now - 2 * day),
+          sql(
+            "insert or replace into config select 'd',min(2.0,0.5+0.5*(select count(*) from prompts where " +
+              open +
+              " and created>?)/max(1,coalesce(sum(cap),0))) from users where mode='answer' and seen>?",
+            now - 3600,
+            now - 3600,
+          ),
+        ]);
+      }
+      // Dispatch only to eligible users. Recheck capacity and early stop in the INSERT.
+      let pool = await all(
+        "select * from prompts where " +
+          open +
+          " and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)) and (select count(*) from assignments where p=prompts.id)<n and exists(select 1 from users candidate where candidate.active=1 and candidate.mode='answer' and candidate.seen>=unixepoch()-45 and candidate.id!=prompts.u and instr(','||candidate.lang||',',','||prompts.lang||',')>0 and not exists(select 1 from assignments where p=prompts.id and u=candidate.id)) order by created-case priority when 2 then 300 when 1 then 120 else 0 end limit 4",
+      );
+      for (let p of pool) {
+        let wave =
+          p.kind !== "adaptive"
+            ? p.n
+            : now - p.created < 45
+              ? 3
+              : now - p.created < 120
+                ? 6
+                : 10;
+        let slots =
+          wave -
+          (await one("select count(*) n from assignments where p=?", p.id)).n;
+        if (slots <= 0) continue;
+        let busy =
+          "(select count(*) from assignments a join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.u=a.u and r.p=a.p))";
+        let eligible =
+          "active=1 and mode='answer' and seen>=? and id!=? and instr(','||lang||',',','||?||',')>0 and not exists(select 1 from blocks where (u=users.id and v=?) or (v=users.id and u=?)) and " +
+          busy +
+          "<cap";
+        let candidates = await all(
+          "select id,tags,cap," +
+            busy +
+            " busy,(select count(*) from responses where u=users.id and rating is not null) count,coalesce((select sum(rating) from responses where u=users.id),0) total,(select count(*) from assignments where u=users.id) received,(select count(distinct p) from responses where u=users.id) answered from users where " +
+            eligible +
+            " and not exists(select 1 from assignments where u=users.id and p=?) order by random() limit 64",
+          now - 45,
+          p.u,
+          p.lang,
+          p.u,
+          p.u,
+          p.id,
+        );
+        let rookie = candidates.find((c) => c.count < 10);
+        if (candidates.length >= 20)
+          slots = Math.min(slots, Math.ceil(candidates.length / 4));
+        for (let c of candidates)
+          c.rank = score(c, p.tag) + (slots >= 3 && rookie === c ? 2 : 0);
+        let tx = [];
+        for (let c of candidates
+          .sort((a, b) => b.rank - a.rank)
+          .slice(0, slots)) {
+          let alias =
+            "Human #" +
+            (await mac(secret, p.id + ":" + c.id)).slice(0, 4).toUpperCase();
+          tx.push(
+            sql(
+              "insert or ignore into assignments select ?,id,?,?,0 from users where id=? and " +
+                eligible +
+                " and (select count(*) from assignments where p=?)<? and exists(select 1 from prompts where id=? and " +
+                open +
+                " and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))",
+              p.id,
+              alias,
+              now,
+              c.id,
+              now - 45,
+              p.u,
+              p.lang,
+              p.u,
+              p.u,
+              p.id,
+              wave,
+              p.id,
+            ),
+          );
+        }
+        if (tx.length) await db.batch(tx);
+      }
+    }
+    let prompts = await all(
+      "select id,body,context,lang,tag,kind,expires,closed,created,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+        escrow +
+        " bounty from prompts where " +
+        access +
+        " and expires>? order by created desc limit 40",
+      u,
+      u,
+      u,
+      u,
+      u,
+      u,
+      now - day,
+    );
+    let replies = await all(
+      "select r.id,r.p,r.body,r.rating,r.ask,r.at,a.alias,r.u=? mine from responses r join assignments a on a.u=r.u and a.p=r.p join prompts on prompts.id=r.p where prompts.expires>? and " +
+        access +
+        " and (prompts.u=? or r.u=?) and not exists(select 1 from blocks where (u=? and v=r.u) or (v=? and u=r.u)) order by r.at desc limit 300",
+      u,
+      now - day,
+      u,
+      u,
+      u,
+      u,
+      u,
+      u,
+      u,
+      u,
+    );
+    let wallet = await one(
+      "select available_micro_emp balance,reserved_micro_emp reserved from wallets where user_id=?",
+      u,
+    );
+    let history = await all(
+      "select kind,at,case when dst=? then amount else -amount end delta from movements where src=? or dst=? order by at desc limit 25",
+      u,
+      u,
+      u,
+    );
+    let events = await all(
+      "select id,p from user_events where u=? and id>? order by id limit 100",
+      u,
+      Number(url.searchParams.get("cursor")) || 0,
+    );
+    return json({
+      local: await mac(secret, "local:" + u),
+      prompts,
+      replies,
+      events,
+      ...wallet,
+      history,
+      keys: (await all("select id from keys where u=?", u)).map((k) => k.id),
+      mode: me.mode,
+      role: me.role,
+      lang: me.lang,
+      tags: me.tags,
+      cap: me.cap,
+    });
+  }
+  if (path === "logout") {
+    await sql("delete from sessions where id=?", sid).run();
+    return json({}, 200, cookie("", 0));
+  }
+  const key = z.string().uuid().parse(req.headers.get("Idempotency-Key")),
+    h = await hash(path + JSON.stringify(b));
+  const replay = async () => {
+    let old = await one(
+      "select h,result from idempotency_keys where u=? and k=?",
+      u,
+      key,
+    );
+    if (old && old.h !== h) fail("KEY_CONFLICT", 409);
+    return old ? json(JSON.parse(old.result)) : null;
+  };
+  let cached = await replay();
+  if (cached) return cached;
+  let result = { ok: true },
+    tx = [];
+  if (
+    env.FF_EMP_MUTATIONS_PAUSED === "true" &&
+    (["tip", "release", "rate", "close"].includes(path) ||
+      (path === "prompt" && quote(b) + b.bounty > 0))
+  )
+    fail("EMP_MUTATIONS_PAUSED", 503);
+  const event = (v, p) =>
+    sql("insert into user_events(u,p,at) values(?,?,?)", v, p, now);
+  if (path === "mode")
+    tx.push(
+      sql(
+        "update users set mode=?,lang=?,tags=?,cap=?,seen=0 where id=?",
+        b.mode,
+        b.lang.join(","),
+        b.tags,
+        b.cap,
+        u,
+      ),
+    );
+  if (path === "remove")
+    tx.push(
+      sql(
+        "delete from keys where u=? and id=? and (select count(*) from keys where u=?)>1",
+        u,
+        b.key,
+        u,
+      ),
+      guard("changes()=1"),
+      clear,
+    );
+  if (path === "bootstrap") {
+    if (
+      !env.ADMIN_BOOTSTRAP_RECOVERY_TOKEN ||
+      (await hash(b.token)) !== (await hash(env.ADMIN_BOOTSTRAP_RECOVERY_TOKEN))
+    )
+      fail("FORBIDDEN", 403);
+    tx.push(
+      sql(
+        "update users set role='owner' where id=? and not exists(select 1 from users where role='owner')",
+        u,
+      ),
+      guard("changes()=1"),
+      clear,
+      sql(
+        "insert into audit_logs(actor,action,at) values(?,'bootstrap',?)",
+        u,
+        now,
+      ),
+    );
+  }
+  if (path === "moderate") {
+    if (!["owner", "admin", "moderator"].includes(me.role))
+      fail("FORBIDDEN", 403);
+    tx.push(
+      sql("update reports set done=1 where id=? and done=0", b.report),
+      guard("changes()=1"),
+      clear,
+    );
+    if (b.suspend)
+      tx.push(
+        sql(
+          "update users set active=0 where role='user' and id=(select v from reports where id=?)",
+          b.report,
+        ),
+        sql(
+          "update prompts set closed=1 where u in(select id from users where active=0)",
+        ),
+        refund("closed=1"),
+      );
+    tx.push(
+      sql(
+        "insert into audit_logs(actor,action,ref,at) values(?,?,?,?)",
+        u,
+        b.suspend ? "suspend" : "dismiss",
+        b.report,
+        now,
+      ),
+    );
+  }
+  if (["tip", "release"].includes(path) || b.bounty) {
+    if (
+      me.created > now - day &&
+      !(await one("select 1 from movements where dst=? and kind='mine'", u))
+    )
+      fail("TRANSFER_LOCKED", 403);
+  }
+  if (path === "prompt") {
+    if (
+      enc.encode(b.context.join("")).length > 65536 ||
+      (b.kind === "multicast" && b.n > 10)
+    )
+      fail("CONTEXT_OR_FANOUT");
+    let p = (result.id = uuid()),
+      cost = quote(b);
+    const size = (await sql("select 1 as ready").all()).meta?.size_after || 0;
+    const fill = size / 10737418240;
+    if (fill >= 0.9) fail("QUEUE_SATURATED", 429);
+    if (fill >= 0.8 && enc.encode(b.context.join("")).length > 16384)
+      fail("CONTEXT_REDUCED", 429);
+    let n = {
+      adaptive: 10,
+      unicast: 1,
+      broadcast: b.n > 15 ? 30 : 15,
+      multicast: b.n,
+    }[b.kind];
+    if ((await one("select count(*) n from prompts where " + open)).n >= 500)
+      fail("QUEUE_SATURATED", 429);
+    tx.push(
+      sql(
+        "insert into prompts values(?,?,?,?,?,?,?,?,?,?,?,0)",
+        p,
+        u,
+        b.body,
+        JSON.stringify(b.context),
+        b.lang,
+        b.tag,
+        b.kind,
+        n,
+        b.priority,
+        now,
+        now + (fill >= 0.7 && b.days === 1 ? day / 2 : b.days * day),
+      ),
+    );
+    if (b.parent) {
+      tx.push(
+        guard("exists(select 1 from prompts where id=? and u=?)", b.parent, u),
+        clear,
+        sql("insert into branches values(?,?,?)", p, b.parent, u),
+      );
+    }
+    if (cost) tx.push(move(u, "sink", cost * M, "utility", p));
+    if (b.bounty) tx.push(move(u, "esc:" + p, b.bounty * M, "reserve", p));
+    tx.push(event(u, p));
+  }
+  if (b.p || b.r) {
+    let r = b.r ? await one("select * from responses where id=?", b.r) : null;
+    if (b.r && (!r || (b.p && r.p !== b.p))) fail("NOT_FOUND", 404);
+    let p = await one(
+      "select * from prompts where id=? and " + access,
+      b.p || r.p,
+      u,
+      u,
+      u,
+      u,
+    );
+    if (!p) fail("NOT_FOUND", 404);
+    let owner = p.u === u;
+    if (!owner && r && r.u !== u) fail("NOT_FOUND", 404);
+    if (["report", "block"].includes(path)) {
+      let target = owner ? r?.u : p.u;
+      if (!target || target === u) fail("INVALID_TARGET");
+      const reportId = uuid();
+      if (path === "report")
+        tx.push(
+          sql(
+            "insert into audit_logs(actor,action,ref,at) values(?,'report',?,?)",
+            u,
+            reportId,
+            now,
+          ),
+        );
+      tx.push(
+        path === "block"
+          ? sql("insert or ignore into blocks values(?,?)", u, target)
+          : sql(
+              "insert into reports values(?,?,?,?,?,?,0)",
+              reportId,
+              u,
+              target,
+              b.reason,
+              owner ? r.body : p.body,
+              now,
+            ),
+      );
+    } else if (path === "skip" || path === "reply") {
+      if (owner) fail("FORBIDDEN", 403);
+      if (path === "skip")
+        tx.push(
+          sql("update assignments set skip=1 where p=? and u=?", p.id, u),
+        );
+      else
+        tx.push(
+          sql(
+            "insert into responses select ?,?,?,?, ?,null,? from prompts where id=? and " +
+              open +
+              " and " +
+              access +
+              " and (select count(*) from responses where p=? and u=?)<10 and not exists(select 1 from responses where p=? and u=? and at>?)",
+            uuid(),
+            p.id,
+            u,
+            b.body,
+            now,
+            b.ask,
+            p.id,
+            u,
+            u,
+            u,
+            u,
+            p.id,
+            u,
+            p.id,
+            u,
+            now - 5,
+          ),
+          guard("changes()=1"),
+          clear,
+          event(p.u, p.id),
+        );
+    } else {
+      if (!owner) fail("FORBIDDEN", 403);
+      if (path === "close")
+        tx.push(
+          sql("update prompts set closed=1 where id=?", p.id),
+          refund("id=?", p.id),
+        );
+      else {
+        let v = r.u;
+        tx.push(
+          guard(
+            "exists(select 1 from users where id=? and active=1) and not exists(select 1 from blocks where (u=? and v=?) or (v=? and u=?))",
+            v,
+            u,
+            v,
+            u,
+            v,
+          ),
+          clear,
+        );
+        if (path === "rate") {
+          tx.push(sql("update responses set rating=? where id=?", b.q, r.id));
+          if (b.q >= 4 && [...r.body.replace(/[\s\p{P}]/gu, "")].length >= 12) {
+            let d = (await one("select v from config where k='d'"))?.v || 1;
+            let cap = reward(tokens(r.body), b.q, d);
+            tx.push(
+              sql(
+                `insert into movements select ?,'mint',?,amt,'mine',?,?,?,? from (
+ select min(?,50000000-coalesce(sum(amount) filter(where p=? and dst=?),0),
+ 50000000000-coalesce(sum(amount) filter(where at>?),0),
+ (case when (select created from users where id=?)>? then 25000000 else 200000000 end)-coalesce(sum(amount) filter(where dst=? and at>?),0)) amt,
+ count(*) filter(where p=? and dst=?) burst,
+ count(*) filter(where issuer=? and dst=? and at>?) pair,
+ count(*) filter(where issuer=? and dst=? and at>?) rev from movements where kind='mine'
+ ) where amt>0 and burst<2 and pair<3 and (pair<2 or rev<2)`,
+                uuid(),
+                v,
+                p.id,
+                r.id,
+                now,
+                u,
+                cap,
+                p.id,
+                v,
+                now - day,
+                v,
+                now - 3600,
+                v,
+                now - day,
+                p.id,
+                v,
+                u,
+                v,
+                now - day,
+                v,
+                u,
+                now - day,
+              ),
+            );
+          }
+        } else {
+          if (me.created > now - 7 * day)
+            tx.push(
+              guard(
+                "coalesce((select sum(amount) from movements where issuer=? and dst=? and kind in ('tip','release') and at>?),0)+?<=50000000",
+                u,
+                v,
+                now - day,
+                b.amount * M,
+              ),
+              clear,
+            );
+          if (path === "release")
+            tx.push(
+              guard(
+                "exists(select 1 from prompts where id=? and " + open + ")",
+                p.id,
+              ),
+              clear,
+            );
+          tx.push(
+            move(
+              path === "tip" ? u : "esc:" + p.id,
+              v,
+              b.amount * M,
+              path,
+              p.id,
+              r.id,
+            ),
+          );
+        }
+        tx.push(event(v, p.id));
+      }
+    }
+  }
+  tx.unshift(
+    sql(
+      "insert into idempotency_keys values(?,?,?,?,?)",
+      u,
+      key,
+      h,
+      JSON.stringify(result),
+      now,
+    ),
+  );
+  try {
+    await db.batch(tx);
+  } catch (e) {
+    let saved = await replay();
+    if (saved) return saved;
+    throw e;
+  }
+  return json(result);
+}
