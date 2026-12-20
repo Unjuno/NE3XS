@@ -112,7 +112,7 @@ with sync_playwright() as p:
  b.click('[data-a=prefs]')
  assert b.is_checked('[value=en]') and not b.locator('[name=cap]').count()
  b.click('#x')
- print('PASS route preview, cancel, locale, shortcut and mobile availability persistence')
+ print('PASS boost, cancel, locale, shortcut and mobile availability persistence')
  a.click('#boost')
  a.fill('textarea','How do I pick a book?')
  a.click('#send'); a.click('#apply')
@@ -121,6 +121,7 @@ with sync_playwright() as p:
  assert (api(a)['prompts'][0]['lang'],api(a)['prompts'][0]['tag'])==('en','読書')
  b.wait_for_selector('#feed h2'); b.reload()
  b.wait_for_selector('article',timeout=22000)
+ assert '読書' not in b.locator('article').first.inner_text()
  b.click('article [data-a=open]')
  b.wait_for_selector('.bubble')
  assert 'icon' not in api(b)['prompts'][0]
