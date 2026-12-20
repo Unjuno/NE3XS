@@ -376,25 +376,9 @@ function liveRead(path, body, token) {
     }
   }
   if (!path || !streamSocket) return null;
-  if (streamSocket.readyState === 0) {
-    if (postLogin) return null;
-    const s = streamSocket;
-    return new Promise((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        s.removeEventListener("open", done);
-        s.removeEventListener("close", done);
-        resolve(
-          s === streamSocket && s.readyState === 1
-            ? liveRead(path, body, token)
-            : null,
-        );
-      };
-      const timer = setTimeout(done, 2400);
-      s.addEventListener("open", done);
-      s.addEventListener("close", done);
-    });
-  }
+  // Use HTTPS while connecting, including the first post-login refresh.
+  // Keep the socket alive so subsequent polls and writes can share it.
+  if (streamSocket.readyState === 0) return null;
   const syncPath = path.startsWith("sync/");
   if (syncPath && readingLive && streamSocket.readyState === 1) {
     // A write can finish while a previous refresh is still on the wire.
@@ -2804,6 +2788,9 @@ $("#composer").onsubmit = async (ev) => {
     busy = true;
     $("#send").disabled = true;
     draft.readOnly = true;
+    $("#composer").setAttribute("aria-busy","true");
+    $("#price").setAttribute("role","status");
+    $("#price").textContent=t("送信中…","Sending…");
     try {
       if (mode === "answer") {
         await api("reply", { p: active, body, ask });
@@ -2842,6 +2829,8 @@ $("#composer").onsubmit = async (ev) => {
     } finally {
       busy = false;
       draft.readOnly = false;
+      $("#composer").removeAttribute("aria-busy");
+      price();
       updateSend();
     }
   };

@@ -21,6 +21,12 @@ with sync_playwright() as p:
   s=c.new_cdp_session(page)
   s.send('WebAuthn.enable')
   s.send('WebAuthn.addVirtualAuthenticator',{'options':{'protocol':'ctap2','transport':'internal','hasResidentKey':True,'hasUserVerification':True,'isUserVerified':True,'automaticPresenceSimulation':True}})
+  # A permanently connecting transport must not hold the first write.
+  page.add_init_script("""window.WebSocket=class extends EventTarget{
+   constructor(){super();this.readyState=0}
+   addEventListener(type,...args){if(type==='open')window.waitedOnSocket=true;super.addEventListener(type,...args)}
+   close(){this.readyState=3}
+  }""")
   page.goto('https://local.ne3xs.test/')
   page.wait_for_timeout(300)
   page.set_default_timeout(25000)
@@ -42,6 +48,7 @@ with sync_playwright() as p:
   page.click('[data-a=terms]');page.click('[data-a=join]')
   page.check('#age');page.click('#apply')
   page.locator('.bubble').filter(has_text=text).wait_for()
+  assert not page.evaluate("!!window.waitedOnSocket")
   assert len([q for q in call(page,'sync/events')[1]['prompts'] if q['mine']])==1
   assert call(page,'admin')[0]==404
   for path in ['contact','moderate','resolve','receipt']:
