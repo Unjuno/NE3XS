@@ -27,11 +27,17 @@ Owner-only until live gates are cleared. After registering the owner, set ADMIN_
 
 tests/hosted.py uses two virtual passkeys and real HTTPS requests. It writes accounts, ledger records, messages, a block and a report. Use a disposable, isolated deployment with synthetic data. Set NE3XS_TEST_ORIGIN to the full HTTPS origin, NE3XS_CREATE_TEST_ACCOUNTS to its bare hostname, and CHROME to a Chromium executable. Run python3 tests/hosted.py. It checks browser registration and calls the same-origin API for most actions. The harness expects a clean routing queue and demand sufficient to earn 5 EMP from its first long reply. Pre-existing traffic and grant restrictions affect the results. This test does not certify physical hardware or the full eight acceptance cases.
 
-## Direct transfers
+## Online attachments
 
-After a reply, both people open the same live question. The asker uses the reply menu and the respondent uses the question menu. Choose an image or audio clip up to 10 MiB. The recipient reviews and accepts before either browser starts ICE. TURN is unavailable. Direct peers may learn IP addresses, and original metadata can reveal location. The default STUN server is stun.l.google.com:19302. Only use trusted overrides. If direct connectivity fails, the transfer stops without uploading a file. The preview is temporary and clears on navigation.
+Both peers must review the transfer. The default transport is a one-time HTTPS rendezvous via https://ppng.io (external public Piping Server, no paid fallback or guaranteed uptime). After consent each side derives separate route and AES-GCM keys via ephemeral P-256 ECDH and HKDF-SHA256. The authenticated context includes link ID, reply, MIME and size. Neither file bytes nor the rendezvous URL are sent to the application API. D1 holds metadata, phase and public keys. This trusts NE3XS for signalling. The relay can observe IP, timing, size and ciphertext. Its operation and retention cannot be independently guaranteed. Both clients buffer at most one selected file per transfer, limited to 10 MiB plus protocol overhead and decoded previews. Confirmation requires authentication and media parsing in the receiving app. A receipt is not proof a human viewed the file.
 
-Migration 0006 stores invitation metadata and short-lived SDP only. Expired links are excluded at read time and purged on invitations and periodic maintenance. Completed transfers request immediate deletion. Image and audio clip flags are enabled in nexus/media.mjs, while calls, generic files, video and screen sharing remain disabled.
+Run npm run build then python3 tests/stream.py for two local browsers with an intercepted relay. BUNDLE=1 node tests/scale.mjs exercises the bundled worker with SQLite, 500 simultaneous asks, 100 responders, 500 replies and five waves of 100 signalling pairs. No external relay load or live user traffic is generated. The harness forces heartbeat eligibility and uses scripted answers. Wall times are not a production SLA.
+
+### Optional direct transfers
+
+After a reply, both people open the same live question. The asker uses the reply menu and the respondent uses the question menu. Choose an image or audio clip up to 10 MiB. Select Direct. The recipient reviews and accepts before either browser starts ICE. TURN is unavailable. Direct peers may learn IP addresses, and original metadata can reveal location. The default STUN server is stun.l.google.com:19302. Only use trusted overrides. If direct connectivity fails, the transfer stops without uploading a file. The preview is temporary and clears on navigation.
+
+In direct mode migration 0006 stores invitation metadata and short-lived SDP. Expired links are excluded at read time and purged on invitations and periodic maintenance. Completed transfers request immediate deletion. Image and audio clip flags are enabled in nexus/media.mjs, while calls, generic files, video and screen sharing remain disabled.
 
 ## Delivery and inbox
 

@@ -190,6 +190,30 @@ assert.equal(
 q("update peer_links set expires=0").run();
 assert.equal((await call(b, "rtc/list?p=" + first.id)).links.length, 0);
 assert.equal((await call(b, "rtc/end", peer)).status, 200);
+{
+  const point = "04" + "12".repeat(64),
+    second = "04" + "34".repeat(64);
+  const { id } = await call(a, "rtc/invite", { ...invite, point });
+  assert.ok(id);
+  assert.equal((await call(c, "rtc/join", { id, point: second })).status, 404);
+  assert.equal((await call(a, "rtc/join", { id, point: second })).status, 404);
+  assert.equal((await call(b, "rtc/accept", { id })).status, 404);
+  assert.equal((await call(b, "rtc/ack", { id })).status, 404);
+  assert.equal((await call(b, "rtc/list?p=" + first.id)).links[0].point, point);
+  assert.equal((await call(b, "rtc/join", { id, point: second })).status, 200);
+  assert.equal(
+    (await call(a, "rtc/list?p=" + first.id)).links[0].point,
+    second,
+  );
+  assert.equal((await call(a, "rtc/ack", { id })).status, 404);
+  assert.equal((await call(b, "rtc/ack", { id })).status, 200);
+  assert.equal(
+    (await call(a, "rtc/list?p=" + first.id)).links[0].phase,
+    "verified",
+  );
+  assert.equal((await call(a, "rtc/end", { id })).status, 200);
+  console.log("HTTPS consent, isolation and receipt OK");
+}
 console.log("Peer authorization, consent, MIME, block and expiry OK");
 assert.ok(!JSON.stringify(ask).includes(b.u));
 assert.equal(ask.reserved, 3 * M);

@@ -54,6 +54,7 @@ with sync_playwright() as p:
    b.fill('textarea','受信準備ができました。');b.click('#send')
    a.wait_for_selector('.replyText',timeout=30000);b.wait_for_selector('.replyText')
   def connect(page):
+   if page.locator("[name=transport]").count():page.select_option("[name=transport]","direct")
    page.click('#fields summary')
    page.fill('[name=stun]',stun)
    page.click('#apply')

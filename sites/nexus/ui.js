@@ -1988,7 +1988,7 @@ function peerButton(r) {
     data?.prompts.some(
       (p) => p.id === active && !p.closed && p.expires > serverSeconds(),
     ) &&
-    window.RTCPeerConnection
+    window.crypto?.subtle
     ? btn("attach", t("画像・音声を送る", "Send image or audio"), r.id)
     : "";
 }
@@ -2004,6 +2004,7 @@ function endPeer(x, msg = "", signal = true, reason = undefined) {
   if (!x || transfer !== x) return;
   transfer = null;
   clearTimeout(x.timer);
+  x.abort?.abort();
   x.pc?.close();
   if (signal && (!x.complete || x.sending))
     api("rtc/end", { id: x.id, reason }).catch(() => {});
@@ -2039,30 +2040,175 @@ function showClip(blob, own) {
   $("#peerPreview").replaceChildren(node, caption, clear);
   $("#peerPreview").scrollIntoView({ block: "nearest" });
 }
-function connectionOptions() {
+async function playable(bytes, mime) {
+  const blob = new Blob([bytes], { type: mime });
+  if (mime.startsWith("image/")) {
+    const image = await createImageBitmap(blob);
+    image.close();
+  } else {
+    const audio = document.createElement("audio"),
+      src = URL.createObjectURL(blob);
+    try {
+      await new Promise((resolve, reject) => {
+        audio.onloadedmetadata = resolve;
+        audio.onerror = reject;
+        audio.src = src;
+        audio.preload = "metadata";
+        audio.load();
+      });
+    } finally {
+      URL.revokeObjectURL(src);
+    }
+  }
+  return blob;
+}
+const hexPoint = (b) =>
+  Array.from(new Uint8Array(b), (n) => n.toString(16).padStart(2, "0")).join(
+    "",
+  );
+async function startPipe(x, point) {
+  if (x.started) return;
+  x.started = true;
+  const subtle = crypto.subtle;
+  try {
+    progress(t("暗号化して転送中…", "Transferring securely…"));
+    const key = await subtle.importKey(
+      "raw",
+      Uint8Array.from(point.match(/../g), (h) => parseInt(h, 16)),
+      { name: "ECDH", namedCurve: "P-256" },
+      false,
+      [],
+    );
+    const secret = await subtle.deriveBits(
+      { name: "ECDH", public: key },
+      x.keys.privateKey,
+      256,
+    );
+    const base = await subtle.importKey("raw", secret, "HKDF", false, [
+      "deriveBits",
+      "deriveKey",
+    ]);
+    const enc = (s) => new TextEncoder().encode(s);
+    const additionalData = enc(
+      JSON.stringify(["NE3XS-1", x.id, x.r, x.mime, x.bytes]),
+    );
+    const params = (s) => ({
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: additionalData,
+      info: enc(s),
+    });
+    const path = hexPoint(await subtle.deriveBits(params("route"), base, 256));
+    const aes = await subtle.deriveKey(
+      params("payload"),
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"],
+    );
+    const url = "https://ppng.io/" + path;
+    const opts = {
+      signal: x.abort.signal,
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+    };
+    const body = new Uint8Array(x.bytes + 28),
+      iv = body.subarray(0, 12);
+    const alg = { name: "AES-GCM", iv, additionalData };
+    if (x.sending) {
+      crypto.getRandomValues(iv);
+      body.set(
+        new Uint8Array(
+          await subtle.encrypt(alg, aes, await x.file.arrayBuffer()),
+        ),
+        12,
+      );
+      const res = await fetch(url, { ...opts, method: "POST", body });
+      if (!res.ok) throw Error();
+      if (transfer === x) progress(t("受信確認中…", "Waiting for receipt…"));
+      return;
+    }
+    const res = await fetch(url, opts);
+    if (!res.ok) throw Error();
+    const reader = res.body.getReader();
+    let n = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      body.set(value, n);
+      n += value.length;
+    }
+    if (n !== body.length) throw Error();
+    const blob = await playable(
+      await subtle.decrypt(alg, aes, body.subarray(12)),
+      x.mime,
+    );
+    if (transfer !== x) return;
+    await api("rtc/ack", { id: x.id });
+    if (transfer !== x) return;
+    showClip(blob, false);
+    x.complete = true;
+    endPeer(x, "", false);
+  } catch {
+    endPeer(
+      x,
+      t(
+        "受信を確認できません。双方で会話を開き、再試行するか直接転送を選んでください。",
+        "Receipt unconfirmed. Keep both chats open and retry or choose direct transfer.",
+      ),
+    );
+  }
+}
+function connectionOptions(sending, stream) {
+  const choice = sending
+    ? select(
+        t("転送方法", "Transfer"),
+        "transport",
+        [
+          ["stream", t("暗号化中継", "Encrypted relay")],
+          ["direct", t("直接転送", "Direct")],
+        ],
+        "stream",
+      )
+    : "";
+  const info =
+    '<section id="pipeTerms"><p>' +
+    t(
+      "両方が会話を開いたままにしてください。端末で暗号化し、外部サービス ppng.io で中継します。NE3XS はファイルを保存しません。中継先にはIP・通信量・暗号文が伝わり、記録の有無は保証できません。受信者には位置情報など元のメタデータも届きます。",
+      "Keep both chats open. Your device encrypts the file before relaying it via ppng.io. NE3XS does not store files. The external relay sees IP, size and ciphertext. We cannot guarantee its logging practices. Recipients get original metadata, including location.",
+    ) +
+    "</p></section>";
+  if (!sending && stream) return info;
   return (
-    "<p>" +
-    t(
-      "両方がこの会話を開いている間だけ直接転送します。TURN中継がないため、相手にIPアドレスが伝わる場合があります。位置情報などのメタデータも含めて送られます。",
-      "Keep this conversation open. Without TURN, direct transfer may reveal your IP address to the other person. Files include their original metadata.",
-    ) +
-    "</p><small>" +
-    t(
-      "接続先の確認には標準でGoogleのSTUNを使います。ファイルは端末間だけで送ります。",
-      "Google STUN checks connectivity by default. Only the peers exchange file data.",
-    ) +
-    "</small>" +
-    "<details><summary>" +
-    t("接続設定", "Connection settings") +
-    "</summary>" +
-    input(
-      t("STUNサーバー", "STUN server"),
-      "stun",
-      sessionStorage.peerStun || "stun:stun.l.google.com:19302",
-      "text",
-      "required maxlength=180 autocapitalize=none spellcheck=false",
-    ) +
-    "</details>"
+    choice +
+    (sending ? info : "") +
+    '<section id="directTerms" ' +
+    (sending ? "hidden" : "") +
+    ">" +
+    ("<p>" +
+      t(
+        "両方がこの会話を開いている間だけ直接転送します。TURN中継がないため、相手にIPアドレスが伝わる場合があります。位置情報などのメタデータも含めて送られます。",
+        "Keep this conversation open. Without TURN, direct transfer may reveal your IP address to the other person. Files include their original metadata.",
+      ) +
+      "</p><small>" +
+      t(
+        "接続先の確認には標準でGoogleのSTUNを使います。ファイルは端末間だけで送ります。",
+        "Google STUN checks connectivity by default. Only the peers exchange file data.",
+      ) +
+      "</small>" +
+      "<details><summary>" +
+      t("接続設定", "Connection settings") +
+      "</summary>" +
+      input(
+        t("STUNサーバー", "STUN server"),
+        "stun",
+        sessionStorage.peerStun || "stun:stun.l.google.com:19302",
+        "text",
+        "required maxlength=180 autocapitalize=none spellcheck=false",
+      ) +
+      "</details></section>")
   );
 }
 function attachment(link) {
@@ -2074,7 +2220,7 @@ function attachment(link) {
   sheet(
     sending
       ? t("画像・音声を送る", "Send image or audio")
-      : t("直接受信", "Receive directly"),
+      : t("受信の確認", "Review transfer"),
     "<strong>" +
       e(who.mine ? t("質問した人", "Asker") : who.alias) +
       "</strong>" +
@@ -2094,18 +2240,35 @@ function attachment(link) {
           " · " +
           Math.ceil(link.bytes / 1024) +
           " KiB</p>") +
-      connectionOptions(),
+      connectionOptions(sending, link.phase === "https_invite"),
     sending
       ? t("同意して送信を依頼", "Agree and request transfer")
       : t("同意して受信", "Agree and receive"),
     async (v) => {
       if (transfer || p !== active) throw Error("Unavailable");
-      if (
-        !/^stun:[a-z0-9.-]+:[0-9]{1,5}$/i.test(v.stun) ||
-        +v.stun.split(":")[2] > 65535
-      )
-        throw Error(t("STUNの設定を確認してください", "Check STUN settings"));
-      sessionStorage.peerStun = v.stun;
+      const stream = sending
+        ? v.transport === "stream"
+        : link.phase === "https_invite";
+      if (!stream) {
+        if (!window.RTCPeerConnection)
+          throw Error(t("直接転送は非対応です", "Direct transfer unavailable"));
+        if (
+          !/^stun:[a-z0-9.-]+:[0-9]{1,5}$/i.test(v.stun) ||
+          +v.stun.split(":")[2] > 65535
+        )
+          throw Error(t("STUNの設定を確認してください", "Check STUN settings"));
+        sessionStorage.peerStun = v.stun;
+      }
+      const keys = stream
+        ? await crypto.subtle.generateKey(
+            { name: "ECDH", namedCurve: "P-256" },
+            false,
+            ["deriveBits"],
+          )
+        : null;
+      const point = stream
+        ? hexPoint(await crypto.subtle.exportKey("raw", keys.publicKey))
+        : undefined;
       let file = v.clip;
       if (sending) {
         const mime = file.type
@@ -2119,14 +2282,24 @@ function attachment(link) {
               "Choose PNG, JPEG, WebP or supported audio up to 10 MiB",
             ),
           );
-        const request = { r: link.r, mime, bytes: file.size };
+        const request = { r: link.r, mime, bytes: file.size, point };
         link = { ...request, ...(await api("rtc/invite", request)) };
-      } else await api("rtc/accept", { id: link.id });
+      } else if (stream) await api("rtc/join", { id: link.id, point });
+      else await api("rtc/accept", { id: link.id });
       if (p !== active) {
         await api("rtc/end", { id: link.id });
         return;
       }
-      const x = (transfer = { ...link, p, file, sending, stun: v.stun });
+      const x = (transfer = {
+        ...link,
+        p,
+        file,
+        sending,
+        stream,
+        keys,
+        abort: new AbortController(),
+        stun: v.stun,
+      });
       x.timer = setTimeout(
         () =>
           endPeer(
@@ -2136,7 +2309,7 @@ function attachment(link) {
               "Timed out. Reopen the conversation on both sides.",
             ),
           ),
-        60000,
+        stream ? 100000 : 60000,
       );
       progress(
         sending
@@ -2144,8 +2317,20 @@ function attachment(link) {
           : t("接続しています…", "Connecting…"),
       );
       nextPoll = 0;
+      if (stream && !sending) startPipe(x, link.point);
     },
   );
+  if (sending) {
+    const el = $("[name=transport]");
+    const toggle = () => {
+      const direct = el.value === "direct";
+      $("#pipeTerms").hidden = direct;
+      $("#directTerms").hidden = !direct;
+      $("[name=stun]").disabled = !direct;
+    };
+    el.onchange = toggle;
+    toggle();
+  }
 }
 const interrupted = () =>
   t(
@@ -2216,25 +2401,7 @@ function attachChannel(x, ch) {
       finished = true;
       const bytes = await receive(packets, x.id, hash, x.bytes, true);
       if (transfer !== x) return;
-      const blob = new Blob([bytes], { type: x.mime });
-      if (x.mime.startsWith("image/")) {
-        const image = await createImageBitmap(blob);
-        image.close();
-      } else {
-        const audio = document.createElement("audio"),
-          src = URL.createObjectURL(blob);
-        try {
-          await new Promise((resolve, reject) => {
-            audio.onloadedmetadata = resolve;
-            audio.onerror = reject;
-            audio.src = src;
-            audio.preload = "metadata";
-            audio.load();
-          });
-        } finally {
-          URL.revokeObjectURL(src);
-        }
-      }
+      const blob = await playable(bytes, x.mime);
       if (transfer !== x) return;
       showClip(blob, false);
       x.complete = true;
@@ -2322,7 +2489,7 @@ async function peerPoll() {
     !p ||
     Date.now() < nextPoll ||
     document.hidden ||
-    !window.RTCPeerConnection ||
+    !window.crypto?.subtle ||
     !data.prompts.some(
       (q) => q.id === p && !q.closed && q.expires > serverSeconds(),
     ) ||
@@ -2335,7 +2502,10 @@ async function peerPoll() {
     if (active !== p || x !== transfer) return;
     if (!x) {
       const l = (pending = links.find(
-        (l) => !l.mine && l.phase === "invite" && replyBy(l.r),
+        (l) =>
+          !l.mine &&
+          ["invite", "https_invite"].includes(l.phase) &&
+          replyBy(l.r),
       ));
       if (l && $("#peerStatus [data-a=receivePeer]")?.dataset.id === l.id)
         return;
@@ -2364,6 +2534,15 @@ async function peerPoll() {
       );
       return;
     }
+    if (x.stream) {
+      if (x.sending && link.phase === "https_stream") startPipe(x, link.point);
+      if (x.sending && link.phase === "verified" && x.started) {
+        showClip(x.file, true);
+        x.complete = true;
+        endPeer(x);
+      }
+      return;
+    }
     if (link.phase === "no_route") {
       endPeer(
         x,
@@ -2383,7 +2562,7 @@ async function peerPoll() {
     if (x.sending && link.phase === "answer" && x.pc && !x.pc.remoteDescription)
       await x.pc.setRemoteDescription({ type: "answer", sdp: link.sdp });
   } catch (err) {
-    if (x && !x.complete) endPeer(x, interrupted());
+    if (x && !x.complete && !x.stream) endPeer(x, interrupted());
   } finally {
     peerBusy = false;
     nextPoll = Date.now() + (transfer ? 1300 : 4000);

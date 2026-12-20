@@ -76,8 +76,17 @@ const enabled = (mime) =>
   mime.startsWith("image/")
     ? media.FF_MEDIA_IMAGE_P2P
     : media.FF_MEDIA_AUDIO_CLIP_P2P;
+// Only ephemeral P-256 public points are exchanged. No file or private key fields.
+const publicPoint = z.string().regex(/^04[0-9a-f]{128}$/);
 const schema = {
-  "rtc/invite": { r: id, mime: z.enum(formats), bytes: int(1, 10485760) },
+  "rtc/invite": {
+    r: id,
+    mime: z.enum(formats),
+    bytes: int(1, 10485760),
+    point: publicPoint.optional(),
+  },
+  "rtc/join": { id, point: publicPoint },
+  "rtc/ack": { id },
   "rtc/accept": { id },
   "rtc/end": { id, reason: z.literal("no_route").optional() },
   "rtc/describe": {
@@ -208,6 +217,8 @@ async function handle(req, env) {
     ![
       "rtc/invite",
       "rtc/accept",
+      "rtc/join",
+      "rtc/ack",
       "rtc/describe",
       "rtc/end",
       "rtc/list",
@@ -441,7 +452,9 @@ async function handle(req, env) {
       )
         fail("NOT_FOUND", 404);
       const links = await all(
-        `select id,r,src=? mine,mime,bytes,phase,case when (phase='offer' and dst=?) or (phase='answer' and src=?) then sdp end sdp from peer_links where ${live} and r in(select id from responses where p=?) order by expires desc limit 10`,
+        `select id,r,src=? mine,mime,bytes,phase,case when (phase='https_invite' and dst=?) or (phase='https_stream' and src=?) then sdp end point,case when (phase='offer' and dst=?) or (phase='answer' and src=?) then sdp end sdp from peer_links where ${live} and r in(select id from responses where p=?) order by expires desc limit 10`,
+        u,
+        u,
         u,
         u,
         u,
@@ -461,8 +474,8 @@ async function handle(req, env) {
         u,
       ).run();
       const created = await one(
-        `insert or ignore into peer_links(id,r,src,dst,mime,bytes,phase,expires)
-         select ?,r.id,?,iif(p.u=?,r.u,p.u),?,?,'invite',? ${pair}
+        `insert or ignore into peer_links(id,r,src,dst,mime,bytes,phase,sdp,expires)
+         select ?,r.id,?,iif(p.u=?,r.u,p.u),?,?,?,?,? ${pair}
          and r.id=? and ? in (p.u,r.u)
          and not exists(select 1 from peer_links where src=? or dst=?) returning id`,
         key,
@@ -470,6 +483,8 @@ async function handle(req, env) {
         u,
         b.mime,
         b.bytes,
+        b.point ? "https_invite" : "invite",
+        b.point ?? null,
         now + 60,
         b.r,
         u,
@@ -478,6 +493,25 @@ async function handle(req, env) {
       );
       if (!created) fail("UNAVAILABLE", 404);
       return json({ id: key });
+    }
+    if (path === "rtc/join" || path === "rtc/ack") {
+      const join = path === "rtc/join";
+      const row = await one(
+        `update peer_links set phase=?,sdp=?,expires=unixepoch()+? where id=? and phase=? and dst=? and ${live}
+        and (case when mime like 'image/%' then ? else ? end)=1 returning id`,
+        join ? "https_stream" : "verified",
+        join ? b.point : null,
+        join ? 100 : 20,
+        b.id,
+        join ? "https_invite" : "https_stream",
+        u,
+        u,
+        u,
+        +media.FF_MEDIA_IMAGE_P2P,
+        +media.FF_MEDIA_AUDIO_CLIP_P2P,
+      );
+      if (!row) fail("NOT_FOUND", 404);
+      return json({ ok: true });
     }
     if (path === "rtc/end" && b.reason === "no_route") {
       if (
@@ -572,19 +606,27 @@ async function handle(req, env) {
     // Filter before LIMIT. Skips release capacity but remain in the exclusion set.
     const pool = await all(
       `
+      with available_users as materialized (
+        select id,lang from users where mode='answer' and active=1 and seen>=? and ${busy}<cap
+      )
       select id,u,kind,tag,lang, case when kind!='adaptive' then n
         when created > ?-15 then 3 when created > ?-45 then 6 else 10 end as wave,
         (select count(*) from assignments where p=prompts.id and skip=0) as occupied
       from prompts where ${open} and kind!='follow' ${target ? "and id=?" : ""}
         and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))
         and occupied < wave
-        and exists(select 1 from users where ${available("?", "prompts.u", "prompts.lang")}
-          and not exists(select 1 from assignments where p=prompts.id and u=users.id))
+        ${
+          target
+            ? ""
+            : `and exists(select 1 from available_users c where c.id<>prompts.u and instr(','||c.lang||',',','||prompts.lang||',')>0
+          and not exists(select 1 from assignments where p=prompts.id and u=c.id)
+          and not exists(select 1 from blocks where (u=c.id and v=prompts.u) or (v=c.id and u=prompts.u)))`
+        }
       order by (occupied=0) desc, created-case priority when 2 then 300 when 1 then 120 else 0 end, id limit 12`,
+      now - 45,
       now,
       now,
       ...(target ? [target] : []),
-      now - 45,
     );
     for (const p of pool) {
       // Spread first deliveries across the backlog before adding more recipients.
@@ -713,14 +755,23 @@ async function handle(req, env) {
           ),
         ]);
       }
-      await dispatch();
+      // Preserve global sweeps while avoiding a candidate scan on a drained queue.
+      if (
+        me.mode === "answer" ||
+        (await one(
+          `select 1 from prompts where ${open} and kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)) limit 1`,
+        ))
+      )
+        await dispatch();
     }
     let prompts = await all(
       "select id,body,context,lang,tag,kind,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
-        " bounty from prompts where " +
+        " bounty from prompts where prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
         access +
         " and expires>? order by (closed=0 and expires>unixepoch() and u<>? and not exists(select 1 from responses already where already.p=prompts.id and already.u=?)) desc,created desc,rowid desc limit 40",
+      u,
+      u,
       u,
       u,
       u,
@@ -732,11 +783,13 @@ async function handle(req, env) {
       u,
     );
     let replies = await all(
-      "select r.id,r.p,r.body,r.rating,r.ask,r.at,a.alias,r.u=? mine from responses r join assignments a on a.u=r.u and a.p=r.p join prompts on prompts.id=r.p where prompts.expires>? and " +
+      "select r.id,r.p,r.body,r.rating,r.ask,r.at,a.alias,r.u=? mine from responses r join assignments a on a.u=r.u and a.p=r.p join prompts on prompts.id=r.p where prompts.expires>? and prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0) and " +
         access +
         " and (prompts.u=? or r.u=?) and not exists(select 1 from blocks where (u=? and v=r.u) or (v=? and u=r.u)) order by r.at desc limit 300",
       u,
       now - day,
+      u,
+      u,
       u,
       u,
       u,
