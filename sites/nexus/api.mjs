@@ -75,6 +75,7 @@ const schema = {
     body: str.max(6000),
     context: z.array(str.max(6000)).max(64),
     parent: id.optional(),
+    follow: id.optional(),
     lang,
     tag: z.string().max(40),
     kind: z.enum(["adaptive", "unicast", "multicast", "broadcast"]),
@@ -428,7 +429,7 @@ async function handle(req, env) {
       });
     }
     if (path !== "sync/events") fail("NOT_FOUND", 404);
-    if (me.seen <= now - 15) {
+    if (me.seen <= now - (me.mode === "answer" ? 5 : 15)) {
       await sql("update users set seen=? where id=?", now, u).run();
       if (
         await one(
@@ -470,7 +471,7 @@ async function handle(req, env) {
       let pool = await all(
         "select * from prompts where " +
           open +
-          " and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)) and (select count(*) from assignments where p=prompts.id)<n and exists(select 1 from users candidate where candidate.active=1 and candidate.mode='answer' and candidate.seen>=unixepoch()-45 and candidate.id!=prompts.u and instr(','||candidate.lang||',',','||prompts.lang||',')>0 and not exists(select 1 from assignments where p=prompts.id and u=candidate.id)) order by created-case priority when 2 then 300 when 1 then 120 else 0 end limit 4",
+          " and kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)) and (select count(*) from assignments where p=prompts.id)<n and exists(select 1 from users candidate where candidate.active=1 and candidate.mode='answer' and candidate.seen>=unixepoch()-45 and candidate.id!=prompts.u and instr(','||candidate.lang||',',','||prompts.lang||',')>0 and not exists(select 1 from assignments where p=prompts.id and u=candidate.id)) order by created-case priority when 2 then 300 when 1 then 120 else 0 end limit 4",
       );
       for (let p of pool) {
         let wave =
@@ -542,7 +543,7 @@ async function handle(req, env) {
       }
     }
     let prompts = await all(
-      "select id,body,context,lang,tag,kind,expires,closed,created,coalesce((select icon from asker_icons where owner=prompts.u),0) icon,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
+      "select id,body,context,lang,tag,kind,expires,closed,created,exists(select 1 from assignments where p=prompts.id and skip=0) delivered,coalesce((select icon from asker_icons where owner=prompts.u),0) icon,(select parent from branches where child=prompts.id and author=?) parent,u=? mine," +
         escrow +
         " bounty from prompts where " +
         access +
@@ -730,8 +731,33 @@ async function handle(req, env) {
       (b.kind === "multicast" && b.n > 10)
     )
       fail("CONTEXT_OR_FANOUT");
+    // Direct continuations never fall back to the public routing pool.
+    let target = null;
+    if (b.follow) {
+      if (
+        !b.parent ||
+        b.kind !== "unicast" ||
+        b.context.length ||
+        b.bounty ||
+        b.priority ||
+        b.days !== 1 ||
+        b.n !== 1
+      )
+        fail("INVALID_INPUT");
+      target = await one(
+        `SELECT r.u,r.body reply,p.body question,p.lang
+        FROM responses r JOIN prompts p ON p.id=r.p
+        WHERE r.id=? AND p.id=? AND p.u=? AND p.closed=0 AND p.expires>unixepoch()`,
+        b.follow,
+        b.parent,
+        u,
+      );
+      if (!target) fail("NOT_FOUND", 404);
+      b.context = [target.question, target.reply];
+      b.lang = target.lang;
+    }
     let p = (result.id = uuid()),
-      cost = quote(b);
+      cost = target ? 0 : quote(b);
     const size = (await sql("select 1 as ready").all()).meta?.size_after || 0;
     const fill = size / 10737418240;
     if (fill >= 0.9) fail("QUEUE_SATURATED", 429);
@@ -754,7 +780,7 @@ async function handle(req, env) {
         JSON.stringify(b.context),
         b.lang,
         b.tag,
-        b.kind,
+        target ? "follow" : b.kind,
         n,
         b.priority,
         now,
@@ -766,6 +792,36 @@ async function handle(req, env) {
         guard("exists(select 1 from prompts where id=? and u=?)", b.parent, u),
         clear,
         sql("insert into branches values(?,?,?)", p, b.parent, u),
+      );
+    }
+    if (target) {
+      const alias =
+        "Human #" +
+        (await mac(secret, p + ":" + target.u)).slice(0, 4).toUpperCase();
+      // Verify availability, participant access and capacity in the same atomic batch.
+      tx.push(
+        sql(
+          `insert into assignments
+        select ?,usr.id,?,?,0 from users usr
+        join assignments prev on prev.u=usr.id and prev.p=? and prev.skip=0
+        join prompts orig on orig.id=prev.p and orig.u=? and orig.closed=0 and orig.expires>unixepoch()
+        where usr.id=? and usr.active=1 and usr.mode='answer' and usr.seen>=unixepoch()-45
+        and not exists(select 1 from blocks where (u=usr.id and v=orig.u) or (u=orig.u and v=usr.id))
+        and (select count(*) from assignments q join prompts z on z.id=q.p where q.u=usr.id and q.skip=0
+            and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses x where x.u=usr.id and x.p=q.p))<usr.cap
+        and not exists(select 1 from branches br join prompts z on z.id=br.child join assignments q on q.p=z.id
+           where br.parent=orig.id and q.u=usr.id and z.kind='follow' and z.closed=0 and z.expires>unixepoch()
+           and not exists(select 1 from responses x where x.u=usr.id and x.p=q.p))`,
+          p,
+          alias,
+          now,
+          b.parent,
+          u,
+          target.u,
+        ),
+        guard("changes()=1"),
+        clear,
+        event(target.u, p),
       );
     }
     if (cost) tx.push(move(u, "sink", cost * M, "utility", p));
@@ -957,6 +1013,12 @@ async function handle(req, env) {
   } catch (e) {
     let saved = await replay();
     if (saved) return saved;
+    if (
+      path === "prompt" &&
+      b.follow &&
+      /constraint/i.test(String(e.cause || e))
+    )
+      fail("FOLLOW_UNAVAILABLE", 409);
     throw e;
   }
   return json(result);

@@ -158,6 +158,55 @@ let ask = await sync(a),
 assert.match(ask.replies[0].alias, /^Human #[0-9A-F]{4}$/);
 assert.ok(!JSON.stringify(ask).includes(b.u));
 assert.equal(ask.reserved, 3 * M);
+const follow = {
+  ...p,
+  kind: "unicast",
+  n: 1,
+  body: "How did that work?",
+  follow: r,
+  parent: first.id,
+};
+assert.equal((await call(c, "prompt", follow)).status, 404);
+assert.equal(
+  (await call(a, "prompt", { ...follow, kind: "adaptive" })).status,
+  400,
+);
+assert.equal(
+  (await call(a, "prompt", { ...follow, context: ["unexpected"] })).status,
+  400,
+);
+q("update users set seen=? where id=?").run(now - 50, b.u);
+assert.equal((await call(a, "prompt", follow)).status, 409);
+q("update users set seen=? where id=?").run(now, b.u);
+const fk = id(),
+  again = await call(a, "prompt", follow, fk);
+assert.ok(again.ok, JSON.stringify(again));
+assert.deepEqual(await call(a, "prompt", follow, fk), again);
+assert.equal((await call(a, "prompt", follow)).status, 409);
+assert.equal(
+  q("select count(*) n from prompts where kind='follow'").get().n,
+  1,
+);
+const delivered = (await sync(b)).prompts.find((x) => x.id === again.id);
+assert.equal(delivered.kind, "follow");
+assert.deepEqual(JSON.parse(delivered.context), [p.body, reply.body]);
+assert.equal(delivered.delivered, 1);
+assert.ok(!(await sync(c)).prompts.some((x) => x.id === again.id));
+assert.equal((await call(c, "reply", { ...reply, p: again.id })).status, 404);
+assert.equal((await call(b, "skip", { p: again.id })).status, 200);
+assert.ok(!(await sync(b)).prompts.some((x) => x.id === again.id));
+assert.equal((await call(a, "close", { p: again.id })).status, 200);
+q("insert into blocks values(?,?)").run(b.u, a.u);
+assert.equal((await call(a, "prompt", follow)).status, 409);
+q("delete from blocks where u=? and v=?").run(b.u, a.u);
+assert.equal(
+  q("select count(*) n from assignments where p=?").get(again.id).n,
+  1,
+);
+console.log(
+  "Direct follow-up, atomic rollback, replay, offline, skip, blocks and third-party isolation OK",
+);
+
 let ratings = await Promise.all(
   Array.from({ length: 10 }, () => call(a, "rate", { r, q: 5 })),
 );

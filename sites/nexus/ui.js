@@ -20,6 +20,8 @@ let en = localStorage.locale === "en",
   cursor = 0,
   offline = false;
 const paths = {
+  follow: "M10 5 3 12l7 7M3 12h11q7 0 7 7",
+  star: "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 18l-5.8 2.9 1.1-6.5-4.7-4.6 6.5-.9Z",
   panel: "M4 4H20V20H4ZM10 4V20",
   plus: "M12 4V20M4 12H20",
   ask: "M4 4H20V17H10L4 21Z",
@@ -111,6 +113,14 @@ function notice(s) {
   timer = setTimeout(() => (o.hidden = true), 4200);
 }
 const errors = {
+  FOLLOW_UNAVAILABLE: t(
+    "今はこの人に送れません。ほかの人には送信していません。",
+    "This person is unavailable. Nothing was sent to anyone else.",
+  ),
+  NOT_FOUND: t(
+    "この会話は終了したか、利用できません。",
+    "Conversation closed or unavailable.",
+  ),
   TRANSFER_LOCKED: t(
     "送金は登録24時間後、または初報酬後に可能です",
     "Transfers unlock after 24 hours or your first award",
@@ -304,8 +314,18 @@ async function sync(force = false) {
       if (generation !== syncGeneration) return;
     }
     cursor = v.events.at(-1)?.id || cursor;
-    if (v.events.length && data && !force)
-      notice(t("新しい更新があります", "New activity"));
+    if (
+      data &&
+      !force &&
+      data.local === v.local &&
+      v.replies.some(
+        (r) =>
+          !r.mine &&
+          r.p !== active &&
+          !data.replies.some((old) => old.id === r.id),
+      )
+    )
+      notice(t("別の質問に回答が届きました", "Another question has a reply"));
     let changed =
       JSON.stringify({ ...v, events: [] }) !==
       JSON.stringify({ ...data, events: [] });
@@ -377,7 +397,7 @@ function price() {
           : 10
         : 0) +
     (selected.length > 32 || bytes > 32768 ? 3 : 0);
-  $("#price").textContent = mode === "answer" ? "" : amount + " EMP";
+  $("#price").textContent = mode === "answer" || !amount ? "" : amount + " EMP";
   $("#context").textContent = selected.length
     ? t("共有文脈 ", "Shared ") +
       selected.length +
@@ -402,6 +422,27 @@ function price() {
     }[cfg.kind];
   $("#options").hidden = mode === "answer";
   return amount;
+}
+function timeLeft(expires) {
+  const mins = Math.max(1, Math.ceil((expires - Date.now() / 1000) / 60));
+  const label =
+    mins >= 60 ? Math.floor(mins / 60) + t("時間", "h") : mins + t("分", "m");
+  return t("残り" + label, label + " left");
+}
+function replyBy(id) {
+  return (
+    data?.replies.find((r) => r.id === id && r.p === active) ||
+    promptBy(active)?.replies?.find((r) => r.id === id)
+  );
+}
+function moreBtn(id) {
+  return (
+    '<button type="button" class="more" data-a="more" data-id="' +
+    e(id) +
+    '" aria-label="' +
+    t("その他の操作", "More actions") +
+    '">•••</button>'
+  );
 }
 function render() {
   let a = mode === "answer",
@@ -443,7 +484,7 @@ function render() {
   $("#language").textContent = en ? "JA" : "EN";
   $("#model").innerHTML = '<span class="dot"></span> Human ' + icon("down");
   $("#histLabel").textContent = a
-    ? t("受信キュー", "Inbox")
+    ? t("届いた質問", "Inbox")
     : t("最近の質問", "Recent");
   let hist = a
     ? queue
@@ -453,25 +494,29 @@ function render() {
     "<p>" + t("まだ履歴はありません", "Nothing here yet") + "</p>";
   $("main").classList.toggle("thread", thread);
   $("#hero").hidden = thread;
-  $("h1").textContent = t("みんなに、何を聞きますか？", "What’s on your mind?");
+  $("h1").textContent = t("誰かに、聞いてみよう。", "What’s on your mind?");
   $("#how").textContent = t("NE3XSの使い方を見る →", "How NE3XS works →");
   $("#hero p").textContent = t(
-    "いまは Human モード。匿名の人たちが答えます。",
-    "Human mode · Hear from real people, anonymously.",
+    "匿名で質問。気になる答えには、その人だけに続きを聞けます。",
+    "Ask anonymously. Follow up with the person whose answer caught your eye.",
   );
   draft.placeholder = a
     ? t("あなたの回答を書く…", "Write your answer…")
-    : t("質問や相談を入力…", "Ask the network…");
+    : selected.length
+      ? t("引用してみんなに聞く…", "Ask everyone with this quote…")
+      : t("聞いてみたいことを書く…", "Ask the network…");
   $("#composer").hidden =
-    mode === "idle" || (a && (!p || p.closed || p.expires < Date.now() / 1000));
+    mode === "idle" ||
+    (!a && p && !selected.length) ||
+    (a && (!p || p.closed || p.expires < Date.now() / 1000));
   $("#note").textContent = t(
-    "Human モードです。個人情報の入力はお控えください。",
+    "匿名でやりとりできます。個人情報は書かないでください。",
     "People write the replies. Keep personal information private.",
   );
   $("#ideas").innerHTML = [
-    ["bulb", t("アイデアを募る", "Brainstorm")],
-    ["compare", t("意見を比べる", "Compare views")],
-    ["code", t("コードを相談", "Review code")],
+    ["bulb", t("アイデアがほしい", "Brainstorm")],
+    ["compare", t("どっちがいい？", "Help me choose")],
+    ["ask", t("おまかせの一問", "Surprise me")],
   ]
     .map(([k, l], i) => btn("idea", icon(k) + l, i))
     .join("");
@@ -487,7 +532,7 @@ function render() {
   if (a && !p)
     out =
       '<div class="row"><h2>' +
-      t("受信キュー", "Inbox") +
+      t("届いた質問", "Inbox") +
       " · " +
       queue.length +
       "</h2>" +
@@ -498,17 +543,20 @@ function render() {
           (q) =>
             '<article class="incoming"><div class="entryTag">' +
             icon("ask") +
-            t("届いた質問", "Incoming question") +
+            (q.kind === "follow"
+              ? t("あなたへの続きの質問", "Follow-up for you")
+              : t("新しい質問", "New question")) +
             "</div>" +
             askerLabel(q) +
             e(q.body) +
             "<p>" +
-            e(q.tag) +
-            " · " +
-            Math.ceil((q.expires - Date.now() / 1000) / 60) +
-            " min · " +
-            emp(q.bounty) +
-            t(" 懸賞 · 評価報酬 0–50 EMP", " bounty · ratings 0–50 EMP") +
+            [
+              e(q.tag),
+              timeLeft(q.expires),
+              q.bounty ? t("懸賞 ", "Bounty ") + emp(q.bounty) : "",
+            ]
+              .filter(Boolean)
+              .join(" · ") +
             "</p>" +
             btn("open", t("回答する", "Answer"), q.id) +
             btn("skip", t("スキップ", "Skip"), q.id) +
@@ -537,118 +585,144 @@ function render() {
             : x.at - y.at,
       );
     let closed = !live || p.closed || p.expires < Date.now() / 1000;
+    const status = !live
+      ? t("端末の履歴", "Local archive")
+      : closed
+        ? t("終了", "Closed")
+        : p.kind === "follow"
+          ? t("会話の続き", "Follow-up")
+          : p.bounty
+            ? t("懸賞 ", "Bounty ") + emp(p.bounty)
+            : "";
     out =
-      '<div class="row">' +
-      btn("back", "← " + t("戻る", "Back")) +
+      '<div class="row threadHead">' +
+      btn("back", "← " + (a ? t("受信箱", "Inbox") : t("戻る", "Back"))) +
       (p.parent && promptBy(p.parent)
-        ? btn("open", t("元の質問", "Parent"), p.parent)
+        ? btn("open", t("元の質問", "Original question"), p.parent)
         : "") +
       "<small>" +
-      (!live
-        ? t("端末の履歴", "Local archive")
-        : closed
-          ? t("終了", "Closed")
-          : t("回答受付中", "Open")) +
-      " · " +
-      emp(p.bounty) +
+      status +
       "</small>" +
       (a
-        ? btn("skip", t("スキップ", "Skip")) + safety("")
-        : !closed
-          ? btn("close", t("受付終了", "Close"))
-          : "") +
+        ? btn("skip", t("スキップ", "Skip"))
+        : btn("back", icon("plus") + t("新しい質問", "New question"))) +
+      (live && (a || !closed) ? moreBtn("") : "") +
       "</div>";
-    out +=
-      '<div class="bubble">' +
-      askerLabel(p) +
-      e(p.body) +
-      (p.context !== "[]"
-        ? "<details><summary>" +
-          t("共有文脈", "Context") +
-          "</summary>" +
-          e(JSON.parse(p.context).join("\n")) +
-          "</details>"
-        : "") +
-      "</div>";
-    out +=
-      '<div class="row"><small>' +
-      rs.length +
-      t(" 件の回答", " replies") +
-      "</small>" +
-      ["time", "stars", "who"]
-        .map((k, i) =>
-          btn(
-            "sort",
-            (k === sort ? "✓ " : "") +
+    const ctx = JSON.parse(p.context);
+    if (ctx.length)
+      out +=
+        '<details class="prior" ' +
+        (p.kind === "follow" ? "open" : "") +
+        "><summary>" +
+        t("これまでの会話", "Earlier conversation") +
+        "</summary>" +
+        ctx.map((x) => "<div>" + e(x) + "</div>").join("") +
+        "</details>";
+    out += '<div class="bubble">' + askerLabel(p) + e(p.body) + "</div>";
+    if (rs.length > 1 && !a)
+      out +=
+        '<div class="sortLine"><small>' +
+        rs.length +
+        t("件の回答", " replies") +
+        '</small><select id="order" aria-label="' +
+        t("回答の並び順", "Sort replies") +
+        '">' +
+        ["time", "stars", "who"]
+          .map(
+            (k, i) =>
+              '<option value="' +
+              k +
+              '" ' +
+              (k === sort ? "selected" : "") +
+              ">" +
               [
                 t("到着順", "Time"),
                 t("評価順", "Rating"),
                 t("回答者別", "Author"),
-              ][i],
-            k,
-          ),
-        )
-        .join("") +
-      "</div>";
-    if (!rs.length && !a && !closed)
+              ][i] +
+              "</option>",
+          )
+          .join("") +
+        "</select></div>";
+    if (!rs.length && !a && !closed) {
+      const waiting = p.delivered
+        ? t("届きました。返信を待っています", "Delivered. Waiting for a reply")
+        : p.kind === "follow"
+          ? t("今は返信を受け付けていません", "Not accepting replies right now")
+          : t("回答できる人を探しています", "Looking for someone to answer");
       out +=
-        '<p role="status"><span class="waiting" aria-hidden="true">•••</span>' +
-        t(
-          "回答を待っています。画面を離れても受付は続きます。",
-          "Waiting for replies. You can leave this page.",
-        ) +
-        "</p>";
-    for (let r of rs)
+        '<div class="delivery" role="status"><span class="waiting" aria-hidden="true">•••</span>' +
+        waiting +
+        "</div>";
+    }
+    for (let r of rs) {
+      const canTalk = !a && live && !closed;
+      const chosen = selected.includes(r.body);
       out +=
         '<article class="response"><div class="row"><span class="humanMark" aria-hidden="true">' +
         icon("answer") +
         '</span><b class="green">' +
-        e(r.alias) +
-        "</b><small> · " +
-        new Date(r.at * 1000).toLocaleTimeString() +
+        (a ? t("あなた", "You") : e(r.alias)) +
+        "</b><small>" +
+        new Date(r.at * 1000).toLocaleTimeString(en ? "en" : "ja", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }) +
         "</small>" +
-        (r.ask ? e(r.ask) + " EMP " + t("希望", "requested") : "") +
-        "</div>" +
-        '<div class="replyText" data-reply="' +
+        (r.ask
+          ? "<small>" + e(r.ask) + t(" EMP 希望", " EMP requested") + "</small>"
+          : "") +
+        '</div><div class="replyText" data-reply="' +
         e(r.id) +
         '">' +
         e(r.body) +
-        "</div>" +
-        '<div class="row">' +
-        (r.rating
-          ? "★ " + e(r.rating)
-          : !a && live
-            ? [1, 2, 3, 4, 5]
-                .map(
-                  (q) =>
-                    '<button class="star" aria-label="' +
-                    q +
-                    '" data-a="rate" data-id="' +
-                    r.id +
-                    '" data-q="' +
-                    q +
-                    '">☆</button>',
-                )
-                .join("")
+        "</div>";
+      if (!a) {
+        out +=
+          '<div class="row actions">' +
+          (canTalk
+            ? btn("follow", icon("follow") + t("続きを聞く", "Follow up"), r.id)
             : "") +
-        (!a && live
-          ? btn("tip", t("チップ", "Tip"), r.id) +
-            (p.bounty && !closed
-              ? btn("release", t("懸賞を渡す", "Award"), r.id)
-              : "") +
-            safety(r.id)
-          : "") +
-        "</div>" +
-        (!a
-          ? '<label><input type="checkbox" data-ctx="' +
-            r.id +
-            '" ' +
-            (selected.includes(r.body) ? "checked" : "") +
-            "> " +
-            t("次の質問に含める", "Use as context") +
-            "</label>"
-          : "") +
-        "</article>";
+          (live
+            ? (r.rating
+                ? '<small class="score">★ ' + e(r.rating) + "</small>"
+                : btn("stars", icon("star") + t("評価", "Rate"), r.id)) +
+              btn("tip", t("チップ", "Tip"), r.id)
+            : "") +
+          (canTalk && p.bounty
+            ? btn("release", t("懸賞を渡す", "Award"), r.id)
+            : "") +
+          moreBtn(r.id) +
+          "</div>";
+        if (chosen)
+          out += btn(
+            "context",
+            "✓ " +
+              t("みんなへの質問に含める", "Included in next question") +
+              " ×",
+            r.id,
+          );
+      } else if (r.rating)
+        out += '<small class="score">★ ' + e(r.rating) + "</small>";
+      out += "</article>";
+    }
+  }
+  if (a && p) {
+    const next = queue.find(
+      (x) =>
+        x.kind === "follow" &&
+        x.id !== p.id &&
+        !data.replies.some((r) => r.p === x.id && r.mine),
+    );
+    if (next)
+      out +=
+        '<div class="nextReply">' +
+        btn(
+          "open",
+          t("続きの質問が届きました →", "A follow-up arrived →"),
+          next.id,
+        ) +
+        "</div>";
   }
   $("#feed").classList.toggle("inbox", a && !p);
   $("#feed").innerHTML = out;
@@ -901,7 +975,7 @@ function guide() {
         ],
         [
           "Pick up the conversation",
-          "Select a reply to include it in your next question. Rate useful replies or send a tip.",
+          "Follow up with just that person, or use ••• to quote a reply in a new question.",
         ],
         [
           "Take a turn answering",
@@ -919,7 +993,7 @@ function guide() {
         ],
         [
           "気になる答えから、次の質問へ",
-          "「次の質問に含める」で回答を選んで、さらに聞いてみましょう。役立った回答には星やチップを贈れます。",
+          "「続きを聞く」で、その人だけにもう一問。別の人にも聞きたいときは「•••」から回答を引用できます。",
         ],
         [
           "今度はあなたが回答者に",
@@ -1077,7 +1151,11 @@ function amount(action, id) {
   let a = mode === "answer",
     max = a || action === "tip" ? 200 : 500;
   sheet(
-    action || t("報酬の設定", "Reward"),
+    action === "tip"
+      ? t("チップを贈る", "Send a tip")
+      : action === "release"
+        ? t("懸賞を渡す", "Award bounty")
+        : t("報酬の設定", "Reward"),
     input(
       "EMP",
       "value",
@@ -1105,17 +1183,29 @@ function amount(action, id) {
 $("#amount").onclick = () => amount();
 async function action(a, id, q) {
   if (a === "idea") {
-    draft.value = (
-      en
+    if (id === "2") {
+      const picks = en
         ? [
-            "Help me brainstorm ideas for ",
-            "What are the tradeoffs of ",
-            "How would you improve this code?\n",
+            "What made you laugh today?",
+            "What would you do with one free hour?",
+            "What song makes a walk better?",
           ]
         : [
-            "次のテーマで新しいアイデアを考えてください。\n",
-            "それぞれのメリットとデメリットを比較してください。\n",
-            "次のコードの改善点を教えてください。\n",
+            "今日、ちょっと笑ったことを教えて。",
+            "急に1時間空いたら、何をする？",
+            "夜の散歩にぴったりの曲を一つ教えて。",
+          ];
+      const choices = picks.filter((x) => x !== draft.value);
+      draft.value = choices[Math.floor(Math.random() * choices.length)];
+      draft.focus();
+      return;
+    }
+    draft.value = (
+      en
+        ? ["Help me brainstorm ideas for ", "What are the tradeoffs of "]
+        : [
+            "思いつかないので、アイデアを貸してください。\n",
+            "あなたならどっちを選ぶ？ 理由も教えて。\n",
           ]
     )[id];
     draft.focus();
@@ -1145,17 +1235,18 @@ async function action(a, id, q) {
     return;
   }
   if (a === "open" || a === "back") {
+    if (
+      draft.value.trim() &&
+      !confirm(t("書きかけの内容を破棄しますか？", "Discard your draft?"))
+    )
+      return;
     reset();
     active = id;
     render();
     $("#scroll").scrollTop = 0;
     return;
   }
-  if (a === "sort") {
-    sort = id;
-    render();
-    return;
-  }
+
   if (a === "prefs")
     return sheet(
       t("受付設定", "Availability"),
@@ -1250,24 +1341,150 @@ async function action(a, id, q) {
     dialog.close();
   }
   if (a === "tip" || a === "release") return amount(a, id);
-  if (a === "rate")
+  if (a === "more") {
+    if (!id) {
+      if (mode === "answer")
+        return sheet(
+          t("質問の管理", "Question options"),
+          '<div class="extras">' + safety("") + "</div>",
+        );
+      return sheet(
+        t("質問の管理", "Question options"),
+        '<div class="extras">' +
+          btn("close", t("回答の受付を終了", "Close question")) +
+          "</div>",
+      );
+    }
+    const r = replyBy(id);
+    if (!r) return;
     return sheet(
-      "★ " + q + " / 5",
-      "<p>" +
+      t("回答のメニュー", "Reply options"),
+      '<div class="extras">' +
+        btn(
+          "context",
+          selected.includes(r.body)
+            ? t("次の質問から外す", "Remove from context")
+            : t("みんなへの質問に引用", "Quote in a new question"),
+          id,
+        ) +
+        (data.prompts.some((p) => p.id === active) ? safety(id) : "") +
+        "</div>",
+    );
+  }
+  if (a === "context") {
+    const r = replyBy(id);
+    if (!r) return;
+    const next = selected.includes(r.body)
+      ? selected.filter((x) => x !== r.body)
+      : [...selected, r.body];
+    if (
+      next.length > 64 ||
+      new TextEncoder().encode(next.join("")).length > 65536
+    )
+      return notice(t("引用できる上限に達しました", "Context is full"));
+    selected = next;
+    dialog.close();
+    render();
+    if (selected.length) draft.focus();
+    return;
+  }
+  if (a === "follow") {
+    const r = replyBy(id),
+      parent = active;
+    if (!r) return;
+    sheet(
+      t("続きを聞く", "Follow up"),
+      '<div class="quoteLine"><b>' +
+        e(r.alias) +
+        "</b><div>" +
+        e(r.body) +
+        "</div></div><label>" +
+        t("この回答者だけに送信", "Send only to this person") +
+        '<textarea id="followBody" name="question" required maxlength="6000" rows="3" placeholder="' +
+        t("もう少し教えてほしいことは？", "What else would you like to know?") +
+        '"></textarea></label><small>' +
         t(
-          "評価は変更できません。4以上で報酬対象になります。",
-          "Final rating. Four or more stars can earn EMP.",
+          "元の質問とこの回答を添えて送ります。",
+          "Includes the original question and this answer.",
+        ) +
+        "</small>",
+      t("送信", "Send"),
+      async (v) => {
+        if (!v.question.trim())
+          throw Error(t("質問を入力してください", "Enter your question"));
+        const res = await api("prompt", {
+          parent,
+          follow: id,
+          body: v.question.trim(),
+          context: [],
+          lang: en ? "en" : "ja",
+          kind: "unicast",
+          n: 1,
+          days: 1,
+          priority: 0,
+          bounty: 0,
+          tag: "",
+        });
+        reset();
+        active = res.id;
+        await sync(true);
+        $("#scroll").scrollTop = 0;
+      },
+    );
+    $("#followBody").focus();
+    return;
+  }
+  if (a === "stars") {
+    let r = replyBy(id);
+    if (!r || r.rating) return;
+    sheet(
+      t("この回答、役に立った？", "How helpful was this reply?"),
+      '<div class="ratingPick">' +
+        [1, 2, 3, 4, 5]
+          .map(
+            (q) =>
+              '<button type="button" class="star" aria-label="' +
+              q +
+              t("つ星", " stars") +
+              '" data-a="rate" data-id="' +
+              e(id) +
+              '" data-q="' +
+              q +
+              '">★</button>',
+          )
+          .join("") +
+        '</div><p id="ratingHint" aria-live="polite">' +
+        t(
+          "星を選んでください。評価は一度だけです。",
+          "Choose a rating. You can rate once.",
         ) +
         "</p>",
-      confirmText,
+      t("評価を送る", "Submit rating"),
       async () => {
-        await api("rate", { r: id, q: +q });
+        const q = Number($(".ratingPick").dataset.value);
+        if (q < 1 || q > 5 || !Number.isInteger(q)) return;
+        await api("rate", { r: id, q });
         await sync(true);
       },
     );
+    $("#apply").disabled = true;
+    return;
+  }
+  if (a === "rate") {
+    const group = $(".ratingPick");
+    group.dataset.value = q;
+    all(".ratingPick .star").forEach((el) => {
+      el.classList.toggle("picked", Number(el.dataset.q) <= Number(q));
+      el.setAttribute("aria-pressed", String(el.dataset.q === q));
+    });
+    $("#ratingHint").textContent =
+      q + t(" / 5　評価は変更できません", " / 5 · Ratings are final");
+    $("#apply").disabled = false;
+    return;
+  }
   if (a === "report" || a === "block")
     return sheet(
-      a,
+      a === "report" ? t("通報", "Report") : t("ブロック", "Block"),
       a === "report"
         ? input(
             t(
@@ -1293,6 +1510,7 @@ async function action(a, id, q) {
       !confirm(t("回答受付を終了しますか？", "Close this question?"))
     )
       return;
+    dialog.close();
     await api(a, { p: id || active });
     reset();
   }
@@ -1311,16 +1529,10 @@ document.addEventListener("click", async (ev) => {
   }
 });
 $("#feed").onchange = (ev) => {
-  let r = ev.target.dataset.ctx;
-  if (!r) return;
-  let body = (
-    data.replies.find((x) => x.id === r) ||
-    promptBy(active).replies.find((x) => x.id === r)
-  ).body;
-  selected = ev.target.checked
-    ? [...new Set([...selected, body])]
-    : selected.filter((x) => x !== body);
-  price();
+  if (ev.target.id === "order") {
+    sort = ev.target.value;
+    render();
+  }
 };
 draft.onkeydown = (ev) => {
   if (

@@ -82,3 +82,11 @@ The follow-up used Chromium against the public origin, with real D1 requests and
 | 8 | Report accepted, aggregate audit confirmed one report linked to its matching audit action. No live third-party isolation certification. |
 
 Version 7 deployment appgdep_6b276a038ccc8191b17b8e91df8dd5b1 succeeded. Source hash confirmed by get_site_version. Sites DB read of activity_checks at 1797745162 found 7 accounts, 8 movements, 3 starter grants, 2 mining awards, 1 release of 5 EMP and 1 report with 1 matching audit log. The four violation counts were all zero. Trigger names matched the six from the first snapshot. D1 size remains unverified. No content or identifiers were collected by these aggregate snapshots. The audit snapshot has no automatic refresh. The link remains public by express owner request. External gates remain UNCERTAIN.
+
+## Conversation interface and recipient-limited follow-ups
+
+Sites source 3be33f2f7abf985a876c09c3097ff923db8121e2, deployment appgdep_6b2774c22588819182096ad0f12e9cc4. The action row prioritizes asking a follow-up. Star selection is optional and opened on demand. Sorting is available when there are multiple replies. The overflow menu groups quoting, blocking and reporting. Removing zero-value labels does not change prices. Delivery status reflects an active assignment, not a read receipt.
+
+A prompt with follow and parent references must be a free single-recipient request. The server checks that the author owns the active parent, reconstructs context from the question and selected reply, and assigns a new prompt-scoped alias. It rechecks availability, blocks, skip and remaining slots inside the batch. A failed guard rolls back the request. The general router explicitly excludes follow prompts. No automatic reassignment occurs. No persistent recipient ID is exposed. A participant can infer continuity by design. The UI distinguishes quoting into a new general prompt from sending a direct follow-up.
+
+Verification commands from sites include npm run build, npm test and python3 tests/browser.py. Tests cover authorization, unavailable recipients, double requests, receipt replay, rollback, participant isolation, the mobile follow-up notification and return reply, optional rating, report and block controls, and the existing EMP regression suite. The hosted site uses the same application code within Sites packaging.

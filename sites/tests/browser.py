@@ -105,7 +105,17 @@ with sync_playwright() as p:
  a.click('article .showAll')
  assert a.locator('.replyText').inner_text()=='Read a chapter before committing to the whole book.'
  print('PASS guide, replay, reduced motion and skip new reply')
- a.wait_for_selector('article .star',timeout=10000)
+ assert a.locator('article .star').count()==0
+ a.screenshot(path='/tmp/convdesktop.png')
+ a.set_viewport_size({'width':390,'height':844})
+ a.screenshot(path='/tmp/convmobile.png')
+ a.click('article [data-a=more]')
+ assert a.locator('#fields [data-a=block]').count()==1 and a.locator('#fields [data-a=report]').count()==1
+ a.click('#x')
+ a.click('article [data-a=stars]')
+ a.wait_for_selector('.ratingPick .star',timeout=10000)
+ assert a.locator('#apply').is_disabled()
+ a.set_viewport_size({'width':1360,'height':850})
  a.click('[data-q="5"]')
  a.click('#apply')
  a.wait_for_selector('dialog',state='hidden')
@@ -118,6 +128,21 @@ with sync_playwright() as p:
  assert len(answers)==2 and answers[0]['alias']==answers[1]['alias']
  assert api(b)['balance']>20000000
  assert all('icon' not in v for v in answers)
+ a.wait_for_selector('#order',timeout=16000)
+ a.select_option('#order','who')
+ a.locator('[data-a=follow]').first.click()
+ a.fill('#followBody','Which chapter should I start with?')
+ a.click('#apply');a.wait_for_selector('dialog',state='hidden')
+ a.wait_for_selector('.prior')
+ b.click('.nextReply button',timeout=18000)
+ b.wait_for_selector('.prior')
+ assert 'Read a chapter' in b.locator('.prior').inner_text()
+ b.fill('#composer textarea','Try the chapter on building a reading habit.')
+ b.click('#send')
+ a.wait_for_selector('.replyText',timeout=16000)
+ assert 'reading habit' in a.locator('.replyText').text_content()
+ assert api(a)['balance']==18000000
+ print('PASS direct conversation across accounts, reply menu and optional rating')
  a.click('#account');a.click('[data-a=avatar]');a.click('#erase');a.click('[data-icon="0"]')
  a.click('#apply');a.wait_for_selector('dialog',state='hidden')
  a.reload();a.wait_for_selector('#hist button')
