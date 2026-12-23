@@ -1,0 +1,294 @@
+// Connection-private fingerprints. Fast validation is only allowed against a
+// matching acknowledged version, with a session and quota check on each tick.
+const encode = new TextEncoder();
+async function fingerprint(value) {
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    encode.encode(JSON.stringify(value)),
+  );
+  return String.fromCharCode(...new Uint8Array(buf));
+}
+export function encoder() {
+  let previous,
+    version = 0;
+  return async function (snapshot, base) {
+    const { serverTime, events, prompts, replies, ...meta } = snapshot;
+    const rows = [...prompts, ...replies];
+    // For large unchanged histories do one digest instead of hundreds.
+    const signature =
+      rows.length > 12 ? await fingerprint([meta, prompts, replies]) : null;
+    if (
+      signature &&
+      signature === previous?.signature &&
+      base === version &&
+      !events.length
+    )
+      return serverTime;
+    const hashes = await Promise.all(rows.map(fingerprint));
+    const next = {
+      signature,
+      local: meta.local,
+      meta: await fingerprint(meta),
+      hashes: new Map(rows.map((r, i) => [r.id, hashes[i]])),
+      order: [prompts.map((p) => p.id), replies.map((r) => r.id)],
+    };
+    const old = previous;
+    previous = next;
+    if (!old || old.local !== meta.local || base !== version)
+      return { v: ++version, full: snapshot };
+    const patch = { t: serverTime };
+    if (events.length) patch.e = events;
+    if (old.meta !== next.meta) patch.m = meta;
+    for (const [i, items] of [prompts, replies].entries()) {
+      const before = old.order[i],
+        indices = new Map(before.map((id, j) => [id, j]));
+      const delta = items.map((r) =>
+        old.hashes.get(r.id) === next.hashes.get(r.id) && indices.has(r.id)
+          ? indices.get(r.id)
+          : r,
+      );
+      if (items.length !== before.length || delta.some((v, j) => v !== j))
+        patch[i ? "r" : "p"] = delta;
+    }
+    if (Object.keys(patch).length === 1) return serverTime;
+    return { ...patch, v: ++version, b: base };
+  };
+}
+import { measuredBudget as budget } from "./economy.mjs";
+import { api } from "./api.mjs";
+// Same authentication, revocation, visibility checks and rate limits as HTTPS.
+// Only idempotent chat commands. Reuse the original cookie, origin and client IP.
+export function command(origin, headers, path, payload, token, client) {
+  if (
+    !["prompt", "reply", "mode", "skip", "rate", "close"].includes(path) ||
+    client !== 1 ||
+    headers.get("Origin") !== origin ||
+    typeof payload !== "string" ||
+    new TextEncoder().encode(payload).length > 180000 ||
+    typeof token !== "string" ||
+    !/^[0-9a-f-]{36}$/i.test(token)
+  )
+    return null;
+  const h = new Headers(headers);
+  h.set("Content-Type", "application/json");
+  h.set("Idempotency-Key", token);
+  h.set("X-NE3XS-Client", "1");
+  h.delete("Content-Length");
+  return new Request(origin + "/api/" + path, {
+    headers: h,
+    method: "POST",
+    body: payload,
+  });
+}
+export function expandRead(route, waitFor) {
+  if (Number.isSafeInteger(route) && route >= 0)
+    return "sync/events?cursor=" + route;
+  if (typeof route !== "string" || !/^[aw]\d{1,18}$/.test(route)) return route;
+  if (route[0] === "w" && !waitFor) return null;
+  return (
+    "sync/events?cursor=" +
+    route.slice(1) +
+    (route[0] === "w" ? "&wait=" + waitFor : "&work=1")
+  );
+}
+export async function socket(req, env) {
+  const url = new URL(req.url);
+  if (
+    typeof WebSocketPair === "undefined" ||
+    req.method !== "GET" ||
+    req.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
+    req.headers.get("Origin") !== url.origin ||
+    env.pressure >= 3
+  )
+    return new Response(null, { status: 403 });
+  const headers = new Headers(req.headers);
+  headers.delete("Upgrade");
+  headers.delete("Connection");
+  headers.delete("X-NE3XS-Revision");
+  headers.set("X-NE3XS-Client", "1");
+  // A long-lived connection must observe the same budget cutoff as HTTP.
+  env = { ...env };
+  let checked = Date.now();
+  async function refreshPressure(db) {
+    const date = new Date();
+    const row = await db.prepare(
+      "select hits from request_meter where month=?",
+    )
+      .bind(date.toISOString().slice(0, 7))
+      .all();
+    env.pressure = budget(
+      row.results[0]?.hits ?? 0,
+      row.meta?.size_after ?? 0,
+      date,
+    );
+    checked = date.getTime();
+  }
+  const read = (path, stream, runtime = env) =>
+    api(
+      new Request(url.origin + "/api/" + path, { headers }),
+      stream ? { ...runtime, stream } : runtime,
+    );
+  let stream = {},
+    sentVersion = 0;
+  const check=await read("live/check",undefined,env.batchUpgrade?{...env,meterInBatch:true}:env);
+  if(check.status===403)return new Response(null,{status:403});
+  if (!check.ok)
+    return new Response(null, { status: 401 });
+  if(env.batchUpgrade)env.pressure=(await check.json()).pressure;
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  let unwatch,resend,closed=false, announced=false;
+  if(env.hub){
+    const cleanup=()=>{closed=true;unwatch?.();};
+    server.addEventListener("close",cleanup);
+    server.addEventListener("error",cleanup);
+    env.watch=(user,sid)=>{
+      if(closed||unwatch)return;
+      let chain=Promise.resolve();
+      const sent=new Map();
+      let retries=0,serial=0;
+      resend=(p,n)=>{
+        const id=sent.get(p+":"+n);
+        if(!id || ++retries>32)return server.send('["dirty"]');
+        deliver(id,true);
+      };
+      const deliver=(id,retry=false)=>{
+        chain=chain.then(async()=>{
+          if(closed)return;
+          if(id && env.hub.online && sid && Date.now()<end){
+            const row=await env.DB.prepare(`
+              select (select count(*) from responses x where x.p=r.p and x.rowid<=r.rowid) n,r.id,r.p,r.body,(select kinds from post_media where post=r.id and expires>unixepoch()) media,0 mine,
+                exists(select 1 from movements m where m.p=r.p and m.r=r.id and m.src=p.u and m.kind='tip') tipped
+              from responses r join prompts p on p.id=r.p
+              join assignments a on a.p=r.p and a.u=r.u
+              join sessions s on s.u=p.u join users v on v.id=s.u
+              where r.id=? and p.u=? and s.id=? and s.expires>unixepoch() and v.active=1
+              and p.kind='adaptive' and p.priority=0 and p.closed=0 and p.expires>unixepoch()
+              and p.context='[]' and r.u<>p.u and r.body<>''
+              and not exists(select 1 from follow_routes where child=p.id)
+              and not exists(select 1 from blocks where (u=p.u and blocks.v=r.u) or (u=r.u and blocks.v=p.u))
+            `).bind(id,user,sid).all();
+            if(row.results.length && !closed){
+              const r=row.results[0];
+              r.ticket=++serial;
+              sent.set(r.ticket+":"+r.n,r.id);
+              if(sent.size>300)sent.delete(sent.keys().next().value);
+              server.send(JSON.stringify(["answer",r]));
+              if(!retry)server.send(JSON.stringify(["h",r.ticket,r.n]));
+              return;
+            }
+          }
+          if(!closed)server.send('["dirty"]');
+        }).catch(()=>{try{if(!closed)server.send('["dirty"]')}catch{}});
+      };
+      unwatch=env.hub.watch(user,id=>deliver(id));
+    };
+  }
+  const channel=env.notices ?? env.feed;
+  if(!env.hub && channel?.subscribe){
+    let release,owner,queued=false;
+    const clear=()=>{release?.();release=null;owner=null;queued=false};
+    const dispose=()=>{closed=true;clear()};
+    server.addEventListener("close",dispose);
+    server.addEventListener("error",dispose);
+    env.inbox=user=>{
+      if(closed)return;
+      queued=false;
+      if(owner===user)return;
+      clear();
+      if(!user)return;
+      release=channel.subscribe(user,()=>{
+        if(closed||queued)return;
+        queued=true;
+        server.send('["dirty"]');
+      });
+      if(release){owner=user;if(!env.notices)server.send('["inbox"]')}
+    };
+  }
+  const upgradeTrace = env.trace?.report();
+  const end = Date.now() + 1200000;
+  const diff = encoder();
+  let reading = false;
+  let pending = 0;
+  server.addEventListener("message", async ({ data }) => {
+    let locked = false,
+      counted = false;
+    try {
+      if (
+        typeof data !== "string" ||
+        data.length > 190000 ||
+        Date.now() > end ||
+        pending >= 2
+      )
+        return server.close(1000, "renew");
+      const [key, route, base, token, clientFlag, known, revision] = JSON.parse(data);
+      if(key==="gap" && resend && Number.isSafeInteger(route) && Number.isSafeInteger(base)){
+        resend(route,base);return;
+      }
+      const path = expandRead(route, stream.waitFor);
+      const write = token !== undefined && !(token===null && Array.isArray(known));
+      const request = write
+        ? command(url.origin, headers, path, base, token, clientFlag)
+        : null;
+      if (write && !request) return server.close(1008, "invalid");
+      if (
+        !Number.isSafeInteger(key) ||
+        typeof path !== "string" ||
+        (!write &&
+          !/^(sync\/events\?cursor=\d{1,18}(?:(?:&wait=[a-f0-9-]{36}|&work=1)(?:&typing=[a-f0-9-]{36})?)?)$/.test(
+            path,
+          ))
+      )
+        return server.close(1008, "invalid");
+      const incremental =
+        Number.isSafeInteger(base) && base >= 0 && path.startsWith("sync/");
+      if (incremental && reading) return server.close(1000, "renew");
+      if (incremental) locked = reading = true;
+      pending++;
+      counted = true;
+      const trace = env.trace?.frame();
+      const db = trace?.DB ?? env.DB;
+      if (Date.now() - checked >= 60000) await refreshPressure(db);
+      const runtime = trace ? { ...env, DB: db } : env;
+      if (incremental && base !== sentVersion) stream = {};
+      const response = request
+        ? await api(request, runtime)
+        : await read(path, incremental ? stream : undefined, incremental && base===0 && revision ? {...runtime,handoff:revision} : runtime);
+      if (write && response.ok && (path === "reply" || path === "skip")) {
+        stream.refill = true;
+        stream.stamp = null;
+      }
+      const body = await response.json();
+      const message =
+        incremental && response.ok
+          ? body.unchanged
+            ? (base===0 ? {unchanged:true,serverTime:body.serverTime} : body.serverTime)
+            : await diff(body, base)
+          : body;
+      if (incremental && response.ok && message.v) sentVersion = message.v;
+      if(message?.full && Array.isArray(known) && known.length<=300){
+        const ids=new Set(known);
+        message.full.replies=message.full.replies.map(r=>ids.has(r.id)&&r.body?
+          {...r,body:undefined,reuse:true}:r);
+      }
+      const result = [key, response.status, message];
+      if (trace) result.push({ ...trace.report(), upgrade: upgradeTrace });
+      server.send(JSON.stringify(result));
+      if(unwatch && !announced && response.ok){
+        announced=true;
+        server.send(env.hub.online ? '["watch",1]' : '["watch"]');
+      }
+      if (response.status === 401 || response.status === 429)
+        server.close(1000, "pause");
+    } catch {
+      try {
+        server.close(1011, "retry");
+      } catch {}
+    } finally {
+      if (locked) reading = false;
+      if (counted) pending--;
+    }
+  });
+  return new Response(null, { status: 101, webSocket: client,
+    ...(upgradeTrace ? { headers: { "X-Ne3xs-Trace": JSON.stringify(upgradeTrace) } } : {}) });
+}

@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS follow_routes (
+  child TEXT PRIMARY KEY REFERENCES prompts(id) ON DELETE CASCADE,
+  preferred TEXT NOT NULL REFERENCES users(id)
+);

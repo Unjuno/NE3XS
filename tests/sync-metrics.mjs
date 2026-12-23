@@ -1,0 +1,17 @@
+import {sampleSync} from "../nexus/sync-metrics.mjs";
+import {database} from "./db.mjs";
+import assert from "node:assert/strict";
+const sample=sampleSync(database(),"ws");
+const stmt = n => sample.DB.prepare("select ? n").bind(n);
+assert.equal((await stmt(2).first()).n,2);
+assert.equal((await sample.DB.batch([stmt(4),stmt(6)]))[1].results[0].n,6);
+assert.equal(sample.report().calls,2);
+assert.equal(sample.report().statements,3);
+const meta={rows_read:7,rows_written:2};
+const fake=sampleSync({prepare:()=>({all:async()=>({meta})}),batch:async s=>s.map(()=>({meta}))},"http");
+await fake.DB.prepare("dummy").all();
+await fake.DB.batch([fake.DB.prepare("dummy")]);
+assert.equal(fake.report().rowsRead,14);
+assert.equal(fake.report().rowsWritten,4);
+assert.equal(fake.report().measured,2);
+console.log("PASS sync sampling, binding, batch, metadata coverage");
