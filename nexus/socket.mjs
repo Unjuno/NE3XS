@@ -131,12 +131,16 @@ export async function socket(req, env) {
   }
   const read = (path, stream, runtime = env) =>
     api(
-      new Request(url.origin + "/api/" + path, { headers }),
-      stream ? { ...runtime, stream } : runtime,
+      stream ? {url:url.origin+"/api/"+path,headers,method:"GET"} :
+        new Request(url.origin + "/api/" + path, { headers }),
+      stream ? { ...runtime, stream, socketFrame:true } : runtime,
     );
   let stream = {},
     sentVersion = 0;
-  const check=await read("live/check",undefined,env.batchUpgrade?{...env,meterInBatch:true}:env);
+  const check=await read("live/check",undefined,{
+    ...env,meterInBatch:env.batchUpgrade||env.meterInBatch,
+    onActor:id=>{env.socketActor=id}
+  });
   if(check.status===403)return new Response(null,{status:403});
   if (!check.ok)
     return new Response(null, { status: 401 });

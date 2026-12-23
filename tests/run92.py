@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
 import base64,os,subprocess,json,sys,io,time,pathlib
 pathlib.Path("scroll").mkdir(exist_ok=True)
-version,run=sys.argv[1:3];src=("../bench95/nexus/" if os.getenv("V95") else "../bench94/nexus/" if os.getenv("V94") else "../bench93/nexus/") if version=='base' else "../release/nexus/" if version=="old" else "../bench92/nexus/" if version=="fast" else "nexus/";W=390;H=844
+version,run=sys.argv[1:3];src=("../bench96/nexus/" if os.getenv("V96") else "../bench95/nexus/" if os.getenv("V95") else "../bench94/nexus/" if os.getenv("V94") else "../bench93/nexus/") if version=='base' else "../release/nexus/" if version=="old" else "../bench92/nexus/" if version=="fast" else "nexus/";W=390;H=844
 url='https://local.ne3xs.test/'
 with sync_playwright() as pw:
  def launch():return pw.chromium.launch(executable_path=os.getenv('CHROME',os.path.abspath('tmp/new/chromium')),args=['--ignore-certificate-errors','--no-proxy-server','--no-sandbox','--single-process','--disable-gpu','--no-zygote','--disable-dev-shm-usage'])
@@ -55,7 +55,7 @@ with sync_playwright() as pw:
    p.screenshot(path=f'first/shots/{W}-{name}.png')
   def rpc(k):
    print(k,file=proc.stdin,flush=True);return json.loads(proc.stdout.readline())
-  out=('../bench95/' if os.getenv('V95') else '../bench94/' if os.getenv('V94') else '../bench92/')+version+run
+  out=('../bench96/' if os.getenv('V96') else '../bench95/' if os.getenv('V95') else '../bench94/' if os.getenv('V94') else '../bench92/')+version+run
   def snap(p,key):
    p.screenshot(path=out+key+'.png')
   def post(p,text):

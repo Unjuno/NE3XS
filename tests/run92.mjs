@@ -5,13 +5,13 @@ import {readFileSync} from 'node:fs';
 import {WebSocketServer} from 'ws';
 import {createInterface} from 'node:readline';
 import {AsyncLocalStorage} from 'node:async_hooks';
-const dir=({base:process.env.V95?'../../bench95':process.env.V94?'../../bench94':'../../bench93',old:'../../release',new:'..',fast:'../../bench92'})[process.argv[2]]+'/nexus/';
+const dir=({base:process.env.V96?'../../bench96':process.env.V95?'../../bench95':process.env.V94?'../../bench94':'../../bench93',old:'../../release',new:'..',fast:'../../bench92'})[process.argv[2]]+'/nexus/';
 const {api}=await import(dir+'api.mjs'),{socket}=await import(dir+'socket.mjs');
 const {db,mf}=await fixture(38),ctx=new AsyncLocalStorage(),orig=new WeakMap();
-let rows=[],phase='setup',connections=0;
+let timings=[],rows=[],phase='setup',connections=0;
 console.info=console.error;
 function rec(obj){rows.push({stage:phase,path:ctx.getStore(),...obj})}
-function log(r,q){rec({returned:r.results?.length,q:q.replace(/\s+/g,' ').trim(),read:r.meta.rows_read,write:r.meta.rows_written});return r}
+function log(r,q){if(process.env.V96)timings.push([Date.now(),q.startsWith("with batch")?(q.includes("update users")?"lease":"quota"):"other"]);rec({returned:r.results?.length,q:q.replace(/\s+/g,' ').trim(),read:r.meta.rows_read,write:r.meta.rows_written});return r}
 function wrap(s,q){
  const w={bind:(...a)=>wrap(s.bind(...a),q),all:async()=>log(await s.all(),q),run:async()=>log(await s.run(),q),first:async k=>{const r=(await w.all()).results[0];return k===undefined?r??null:r?.[k]??null}};
  orig.set(w,[s,q]);return w;
@@ -20,10 +20,12 @@ const DB={prepare:q=>wrap(db.prepare(q),q),batch:async a=>{const b=a.map(x=>orig
 for(const sql of readFileSync('drizzle/0039_market.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 for(const sql of readFileSync('drizzle/0040_receipts.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 for(const sql of readFileSync('drizzle/0041_incremental.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
-if((process.argv[2]==='new' || (process.argv[2]==='base' && (process.env.V94 || process.env.V95))) && !process.env.OLD_SCHEMA)
+if((process.argv[2]==='new' || (process.argv[2]==='base' && (process.env.V94 || process.env.V95 || process.env.V96))) && !process.env.OLD_SCHEMA)
  for(const sql of readFileSync('drizzle/0042_compact.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
-if(process.argv[2]==="new" && process.env.V95)
+if((process.argv[2]==="new" && process.env.V95) || process.env.V96)
  for(const sql of readFileSync('drizzle/0043_feed.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
+const syncPool=process.env.V96 && process.argv[2]==="new" && !process.env.NO_POOL ?
+  (await import("../nexus/sync-pool.mjs")).syncPool(DB,Number(process.env.WIDTH||88),Number(process.env.DELAY||4)):undefined;
 const peers=new Map();
 const watchers=new Map();function notify(u){for(const f of watchers.get(u)??[])queueMicrotask(f)}
 const notices={assigned:notify,notify,subscribe(u,f){if(!watchers.has(u))watchers.set(u,new Set());const s=watchers.get(u);s.add(f);queueMicrotask(f);return ()=>s.delete(f)}};
@@ -63,7 +65,7 @@ globalThis.WebSocketPair = class {
   }
 };
 server.on('upgrade',(req,s,h)=>ctx.run('upgrade',async()=>{
- const r=await socket(new Request('https://'+req.headers.host+req.url,{headers:{...req.headers,'cf-connecting-ip':req.headers['x-test-ip']||'192.0.2.1'}}),{DB,notices});
+ const r=await socket(new Request('https://'+req.headers.host+req.url,{headers:{...req.headers,'cf-connecting-ip':req.headers['x-test-ip']||'192.0.2.1'}}),{DB,notices,syncPool});
  if(!r.webSocket){console.error('upgrade',r.status);return s.destroy()}
  wss.handleUpgrade(req,s,h,ws=>{
   connections++;peers.set(req.headers["x-test-ip"],ws);const c=r.webSocket;c.ws=ws;
@@ -83,6 +85,8 @@ for await(const line of createInterface({input:process.stdin})){
     const u=randomUUID(),token=randomUUID();tokens.push(token);
     batch.push(db.prepare("insert into users(id,created,age,mode,seen) values(?,unixepoch()-172800,1,?,unixepoch())").bind(u,j%2?'answer':'ask'),
       db.prepare("insert into sessions values(?,?,unixepoch()+600)").bind(createHash('sha256').update(token).digest('hex'),u));
+    if(process.env.MIX96 && j%10===0)batch.push(db.prepare(
+      "insert into movements values(?,'mint',?,1000000,'grant',null,null,unixepoch(),null)").bind(randomUUID(),u));
    }
    await db.batch(batch)
   }
@@ -90,6 +94,13 @@ for await(const line of createInterface({input:process.stdin})){
  }
  if(line==="cost"){
   const q=rows.filter(r=>r.q);
+  if(process.env.V96){
+   for(const stage of ["quota","lease","other"]){
+    const ts=timings.filter(t=>t[1]===stage).map(t=>t[0]);
+    if(ts.length)console.error(stage,ts.length,ts[0]-timings[0][0],ts.at(-1)-timings[0][0]);
+   }
+   timings=[];
+  }
   send({sql:q.length,reads:q.reduce((n,r)=>n+r.read,0),writes:q.reduce((n,r)=>n+r.write,0)});
   rows=[];continue;
  }

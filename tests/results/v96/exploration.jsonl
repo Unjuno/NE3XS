@@ -1,0 +1,21 @@
+{"trial": "burst1", "version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 8914.96, "p95": 9042.75, "maximum": 9067.65, "p99": 9064.46, "sql": 2179, "reads": 10860, "writes": 2575}
+{"trial": "burst1", "version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"trial": "burst1", "version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 2237.6, "p95": 2268.49, "maximum": 2268.95, "p99": 2268.81, "sql": 62, "reads": 15549, "writes": 4500}
+{"trial": "burst2", "version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 1699.25, "p95": 1776.7, "maximum": 1785.72, "p99": 1778.94, "sql": 70, "reads": 10289, "writes": 2680}
+{"trial": "burst2", "version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"trial": "burst2", "version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 1868.98, "p95": 1887.28, "maximum": 1888.75, "p99": 1887.82, "sql": 52, "reads": 15530, "writes": 4545}
+{"trial": "burst3", "version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 1391.77, "p95": 1441.8, "maximum": 1450.25, "p99": 1442.31, "sql": 84, "reads": 8822, "writes": 2575}
+{"trial": "burst3", "version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"trial": "burst3", "version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 1920.73, "p95": 1925.68, "maximum": 1927.06, "p99": 1926.27, "sql": 48, "reads": 13544, "writes": 4500}
+{"trial": "burst4", "version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 1437.28, "p95": 1605.4, "maximum": 1609.28, "p99": 1607.95, "sql": 62, "reads": 9000, "writes": 2635}
+{"trial": "burst4", "version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"trial": "burst4", "version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 1708.66, "p95": 1718.57, "maximum": 1718.92, "p99": 1718.77, "sql": 52, "reads": 13556, "writes": 4500}
+{"trial": "burst5", "version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 1362.1, "p95": 1499.88, "maximum": 1505.5, "p99": 1504.37, "sql": 67, "reads": 7738, "writes": 2545}
+{"trial": "burst5", "version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"trial": "burst5", "version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 1749.72, "p95": 1755.51, "maximum": 1757.29, "p99": 1757.24, "sql": 46, "reads": 12579, "writes": 4500}
+{"trial": "burst6", "version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 1128.11, "p95": 1242.99, "maximum": 1245.5, "p99": 1245.22, "sql": 61, "reads": 7736, "writes": 2545}
+{"trial": "burst6", "version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"trial": "burst6", "version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 1746.99, "p95": 1750.64, "maximum": 1750.89, "p99": 1750.81, "sql": 48, "reads": 12572, "writes": 4500}
+{"trial": "burst7", "version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 1516.28, "p95": 1599.56, "maximum": 1635.25, "p99": 1605.99, "sql": 79, "reads": 7840, "writes": 2575}
+{"trial": "burst7", "version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"trial": "burst7", "version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 1761.6, "p95": 1766.75, "maximum": 1767.68, "p99": 1767.34, "sql": 58, "reads": 12584, "writes": 4500}

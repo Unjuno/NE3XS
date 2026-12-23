@@ -56,13 +56,7 @@ async function routingKey(secret) {
   return key;
 }
 export async function mac(secret, s) {
-  let k = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
+  const k=await routingKey(secret);
   return hex(await crypto.subtle.sign("HMAC", k, enc.encode(s)));
 }
 export function tokens(s) {
@@ -471,6 +465,7 @@ async function handle(req, env, usage) {
   const auth = post && ["options", "finish"].includes(path);
   const capacity={...(env.headroom ?? local).read()};
   let pressure = env.pressure ?? 0;
+  const pool=!usage && env.stream && env.socketActor && env.syncPool?.db===db ? env.syncPool : null;
   const preflight = async (checks) => {
     if (!usage) return db.batch(checks);
     const [entry, ...rows] = await db.batch([
@@ -504,12 +499,15 @@ async function handle(req, env, usage) {
   let me, secret, net, previous, preflightSize, replyParent;
   if (path === "live/check" && !post) {
     if(usage){
-      const [session]=await preflight([sql("select 1"+account,sid,now)]);
+      const [session]=await preflight([sql("select a.id"+account,sid,now)]);
       if(pressure>=3)fail("LIMIT",403);
       if(!session.results.length)fail("LOGIN",401);
+      env.onActor?.(session.results[0].id);
       return json({ok:true,pressure});
     }
-    if (!(await one("select 1" + account, sid, now))) fail("LOGIN", 401);
+    const session=await one("select a.id"+account,sid,now);
+    if(!session)fail("LOGIN",401);
+    env.onActor?.(session.id);
     return json({ ok: true });
   }
   if (auth) {
@@ -565,7 +563,7 @@ async function handle(req, env, usage) {
       and not exists(select 1 from user_events where u=a.id)
       then (select json_group_array(id) from keys where u=a.id) end emptyKeys,
       case when not exists(select 1 from prompts where closed=0 and expires>unixepoch())
-        and coalesce((select v from config where k='gc'),0)>unixepoch() then 1 end quietPool` : "";
+        then case when coalesce((select v from config where k='gc'),0)>unixepoch() then 1 else 2 end end quietPool` : "";
     // A just-committed reply already ran the first-slot refill. Check whether
     // routing could add anything before repeating the market and candidate scans.
     const afterReply=syncRequest && env.stream?.answered && !watching &&
@@ -589,11 +587,13 @@ async function handle(req, env, usage) {
     if(command)fields.push("cachedHash","cachedResult");
     if(path==="viewed")fields.push("viewTarget");
     const suffix=":"+(post?"w":"r")+minute;
-    const check = await preflight([
-      sql(
-        "insert into limits select a.id||?,1,?"+account+
+    const grouped=pool && syncRequest && !afterReply && !watching && !composing &&
+      !url.searchParams.has("work");
+    const packedFields=grouped?"json_array("+fields.join(",")+")":
+      "json_object("+fields.map(f=>"'"+f+"',"+f).join(",")+")";
+    const quotaTail=
         " on conflict(k) do update set n=n+1 where n<? returning n,"+
-        "(select json_object("+fields.map(f=>"'"+f+"',"+f).join(",")+") from (select a.*,"+(readAlias?"(select v from secrets where k='alias')":"null")+" secret" +
+        "(select "+packedFields+" from (select a.*,"+(readAlias?"(select v from secrets where k='alias')":"null")+" secret" +
           (!post ? ",case when a.mode='answer' then exists(select 1 from opinion_queue limit 1) end legacyQueue" : "") +
           ((syncRequest || path==="prompt") ? questionState : "") +
           (sample ? ",(select hits from request_meter where month=?) monthHits" : "") +
@@ -612,15 +612,27 @@ async function handle(req, env, usage) {
             ? ",ik.h cachedHash,ik.result cachedResult" +
               " from users a left join idempotency_keys ik on ik.u=a.id and ik.k=?"
             : " from users a") +
-          " where a.id=substr(limits.k,1,length(limits.k)-?))) actor_data",
-        suffix,now+120,sid,now,post?60:90,
+          " where a.id=substr(limits.k,1,length(limits.k)-?))) actor_data";
+    const quotaArgs=[
+        post?60:90,
         ...(sample?[sample.toISOString().slice(0,7)]:[]),
         ...(watchLive ? [watching] : []),
         ...(parent ? [b.p] : []),
         ...(path==="viewed"?[b.r]:[]),
         ...(command ? [requestId] : []),
         suffix.length,
-      ),
+    ];
+    // Bind both the session hash and the actor observed at upgrade. A stale
+    // or revoked association cannot receive a different participant's data.
+    const check=grouped ? [await pool.submit(
+      "insert into limits select a.id||?,1,? from batch b "+
+      "cross join sessions s on s.id=json_extract(b.value,'$[0]') "+
+      "cross join users a on a.id=s.u where s.u=json_extract(b.value,'$[1]') "+
+      "and s.expires>? and s.expires>unixepoch() and a.active=1"+quotaTail,
+      [suffix,now+120,now,...quotaArgs],env.socketActor,[sid,env.socketActor]
+    )] : await preflight([
+      sql("insert into limits select a.id||?,1,?"+account+quotaTail,
+        suffix,now+120,sid,now,...quotaArgs),
       ...(signalLive
         ? [
             sql(
@@ -651,13 +663,17 @@ async function handle(req, env, usage) {
         : []),
     ]);
     if (!check[0].results.length) {
-      if(!await one("select 1"+account,sid,now))fail("LOGIN",401);
+      const session=await one("select a.id"+account,sid,now);
+      if(!session || (env.socketActor && session.id!==env.socketActor))fail("LOGIN",401);
       if(!post)throw Object.assign(new Error("QUEUE_SATURATED"),{
         status:429,limitReason:"read",retryMs:Math.max(1,(minute+1)*60000-Date.now())
       });
       fail("QUEUE_SATURATED",429,"write");
     }
-    me=JSON.parse(check[0].results[0].actor_data);
+    const row=check[0].results[0];
+    me=grouped ? Object.fromEntries(fields.map((field,i)=>[field,row.values[i]])) :
+      JSON.parse(row.actor_data);
+    if(env.socketActor && me.id!==env.socketActor)fail("LOGIN",401);
     secret = aliasHit ? priorAlias.key : me.secret;
     if(syncRequest && env.stream && secret && !aliasHit)
       aliasesByStream.set(env.stream,{sid,key:secret,at:now});
@@ -696,11 +712,11 @@ async function handle(req, env, usage) {
   )
     fail("BUDGET_PAUSE", 429);
   if (needsAlias && !secret) {
-    await sql(
-      "insert or ignore into secrets values('alias',?)",
-      uuid() + uuid(),
-    ).run();
-    secret = (await one("select v from secrets where k='alias'")).v;
+    const initialize=async()=>{
+      await sql("insert or ignore into secrets values('alias',?)",uuid()+uuid()).run();
+      return (await one("select v from secrets where k='alias'")).v;
+    };
+    secret=pool ? await pool.initialize(initialize) : await initialize();
   }
   let authLimit;
   if (auth) {
@@ -1502,6 +1518,9 @@ async function handle(req, env, usage) {
     env.inbox?.(env.notices || me.mode==="answer"?u:null);
     if(me.mode==="ask" && !pressure)env.arm?.(sid,u);
 
+    // A socket will serialize its own frame. Avoid building an HTTP body and
+    // parsing it back for an internal success. Errors use the normal handler.
+    const frame=env.socketFrame ? data=>({ok:true,status:200,json:async()=>data}) : json;
     const waitFor = url.searchParams.get("wait");
     const waiting =
       me.mode === "ask" && id.safeParse(waitFor).success && pressure < 3;
@@ -1547,24 +1566,31 @@ async function handle(req, env, usage) {
       checkpoint.cursor === ack &&
       now < checkpoint.until
     ) {
-      return json({ unchanged: true, serverTime: Date.now() });
+      return frame({ unchanged: true, serverTime: Date.now() });
     }
     // The authenticated snapshot proves no queued work,
     // and no maintenance due. Only eligible for cursor zero, without work or typing.
     let noQuestions=false;
     if(heartbeat && me.quietPool && me.emptyKeys && !me.legacyQueue &&
-       !liveIds && env.stream && !checkpoint.refill && !pressure){
+       !liveIds && env.stream && !checkpoint.refill && !pressure &&
+       (me.quietPool===1 || (pool && !pool.elect(now)))){
       // First loads still receive full state. Only reuse a matching checkpoint.
       // Compare and swap the lease so a concurrent mode reset wins.
       const fresh=me.seen>now-10;
-      if(fresh || await one("update users set seen=? where id=? and active=1 and seen=? and mode=? and stream_rev=? returning seen",now,u,me.seen,me.mode,me.stream_rev)){
+      const renewed=fresh || (pool ? (await pool.submit(
+        `update users set seen=? from batch b where users.id=json_extract(b.value,'$[0]')
+        and active=1 and seen=json_extract(b.value,'$[1]') and mode=json_extract(b.value,'$[2]')
+        and stream_rev=json_extract(b.value,'$[3]') returning id`,
+        [now],u,[u,me.seen,me.mode,me.stream_rev])).results.length :
+        await one("update users set seen=? where id=? and active=1 and seen=? and mode=? and stream_rev=? returning seen",now,u,me.seen,me.mode,me.stream_rev));
+      if(renewed){
         noQuestions=true;
         checkpoint.lastSeen=fresh?me.seen:now;
         checkpoint.lastPulse=now;
         if(checkpoint.stamp===stamp && checkpoint.cursor===0 &&
            checkpoint.waitFor===null && checkpoint.emptyInbox===me.emptyKeys){
           checkpoint.until=now+5;
-          return json({unchanged:true,serverTime:Date.now()});
+          return frame({unchanged:true,serverTime:Date.now()});
         }
       }
     }
@@ -2056,7 +2082,7 @@ async function handle(req, env, usage) {
       }
       return json({ ...state, revision });
     }
-    return json(state);
+    return frame(state);
   }
   if (path === "logout") {
     await sql("delete from sessions where id=?", sid).run();

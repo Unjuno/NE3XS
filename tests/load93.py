@@ -26,11 +26,15 @@ async def test(version,n):
    begin=time.monotonic()
    try:
     w=clients[i];await w.send(json.dumps([k,0,rev[i]]))
-    async with asyncio.timeout(45):
+    async with asyncio.timeout(float(os.getenv("SYNC_TIMEOUT","45"))):
      while True:
       m=json.loads(await w.recv())
       if m[0]!=k:continue
       if m[1]!=200:return False
+      if os.getenv("V96") and k==1:
+       state=m[2]["full"]
+       assert state["mode"]==("answer" if i%2 else "ask")
+       assert state["balance"]==(1000000 if os.getenv("MIX96") and i%10==0 else 0)
       if isinstance(m[2],dict):rev[i]=m[2].get('v',rev[i])
       return 1000*(time.monotonic()-begin)
    except (TimeoutError,websockets.ConnectionClosed):return False

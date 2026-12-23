@@ -3,7 +3,19 @@ import { notices } from "../nexus/notice.mjs";
 export { Notice } from "../nexus/notice.mjs";
 import { diagnostics, continuous, measureBinding } from "../nexus/diagnostic.mjs";
 import { meter } from "../nexus/economy.mjs";
+import { syncPool } from "../nexus/sync-pool.mjs";
 const measuredDB = continuous();
+// Only a persistent host that owns all these sockets and the same DB may
+// supply this object. Ordinary request-scoped Workers use the unpooled path.
+const pools = new WeakMap<object,{source:object,pool:ReturnType<typeof syncPool>}>();
+function poolFor(owner:object, source:object){
+  let cached=pools.get(owner);
+  if(!cached || cached.source!==source){
+    cached={source,pool:syncPool(measuredDB(source,"socket"))};
+    pools.set(owner,cached);
+  }
+  return cached.pool;
+}
 import { socket } from "../nexus/socket.mjs";
 import contextSource from "../nexus/context.mjs?raw";
 import { api } from "../nexus/api.mjs";
@@ -86,7 +98,10 @@ export default {
     const scoped = typeof observer==="function"
       ? measureBinding(source,channel,(m:any)=>observer(channel,m?.rows_read,m?.rows_written)).DB
       : source;
-    const db = measuredDB(scoped,channel);
+    const owner=Reflect.get(env,"NE3XS_SYNC_OWNER");
+    const pool=channel==="socket" && !trace && !observer && owner?.DB===source && source
+      ? poolFor(owner,source) : undefined;
+    const db = pool?.db ?? measuredDB(scoped,channel);
     const asset =
       request.method === "GET" || request.method === "HEAD"
         ? publicFile(path, request.method === "HEAD")
@@ -119,6 +134,7 @@ export default {
     if (asset) return asset;
     const runtime = {
       DB: db,
+      syncPool: pool,
       BUCKET: Reflect.get(env,"BUCKET"),
       defer: execution ? (job:Promise<unknown>)=>execution.waitUntil(job) : undefined,
       batchUpgrade: true,
