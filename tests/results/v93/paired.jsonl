@@ -1,0 +1,8 @@
+{"version": "new", "n": 100, "phase": "cold", "total": 100, "ok": 100, "median": 1206.9, "p95": 1208.23, "maximum": 1208.5, "p99": 1208.29, "sql": 230, "reads": 900, "writes": 202}
+{"version": "new", "n": 100, "phase": "warm", "total": 1000, "ok": 1000, "median": 431.86, "p95": 668.6, "maximum": 909.13, "p99": 908.9, "sql": 1195, "reads": 8508, "writes": 1003}
+{"version": "base", "n": 100, "phase": "cold", "total": 100, "ok": 100, "median": 745.63, "p95": 844.5, "maximum": 844.53, "p99": 844.52, "sql": 168, "reads": 800, "writes": 302}
+{"version": "base", "n": 100, "phase": "warm", "total": 1000, "ok": 1000, "median": 410.05, "p95": 748.2, "maximum": 1141.6, "p99": 1138.83, "sql": 1219, "reads": 9432, "writes": 1003}
+{"version": "base", "n": 100, "phase": "cold", "total": 100, "ok": 100, "median": 1267.23, "p95": 1267.81, "maximum": 1267.84, "p99": 1267.84, "sql": 264, "reads": 800, "writes": 302}
+{"version": "base", "n": 100, "phase": "warm", "total": 1000, "ok": 1000, "median": 398.28, "p95": 849.11, "maximum": 1117.83, "p99": 1117.12, "sql": 1209, "reads": 9422, "writes": 1003}
+{"version": "new", "n": 100, "phase": "cold", "total": 100, "ok": 100, "median": 837.38, "p95": 900.24, "maximum": 900.47, "p99": 900.24, "sql": 174, "reads": 900, "writes": 202}
+{"version": "new", "n": 100, "phase": "warm", "total": 1000, "ok": 1000, "median": 420.02, "p95": 793.65, "maximum": 1114.74, "p99": 1112.65, "sql": 1173, "reads": 8467, "writes": 1003}

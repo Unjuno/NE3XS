@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {WebSocketServer} from 'ws';
 import {createInterface} from 'node:readline';
 import {AsyncLocalStorage} from 'node:async_hooks';
-const dir=({old:'../../release',new:'..',fast:'../../bench92'})[process.argv[2]]+'/nexus/';
+const dir=({base:'../../bench93',old:'../../release',new:'..',fast:'../../bench92'})[process.argv[2]]+'/nexus/';
 const {api}=await import(dir+'api.mjs'),{socket}=await import(dir+'socket.mjs');
 const {db,mf}=await fixture(38),ctx=new AsyncLocalStorage(),orig=new WeakMap();
 let rows=[],phase='setup',connections=0;
@@ -20,6 +20,8 @@ const DB={prepare:q=>wrap(db.prepare(q),q),batch:async a=>{const b=a.map(x=>orig
 for(const sql of readFileSync('drizzle/0039_market.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 for(const sql of readFileSync('drizzle/0040_receipts.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 for(const sql of readFileSync('drizzle/0041_incremental.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
+if(process.argv[2]==='new' && !process.env.OLD_SCHEMA)
+ for(const sql of readFileSync('drizzle/0042_compact.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 const peers=new Map();
 const watchers=new Map();function notify(u){for(const f of watchers.get(u)??[])queueMicrotask(f)}
 const notices={assigned:notify,notify,subscribe(u,f){if(!watchers.has(u))watchers.set(u,new Set());const s=watchers.get(u);s.add(f);queueMicrotask(f);return ()=>s.delete(f)}};
@@ -72,7 +74,7 @@ const send=x=>console.log(JSON.stringify(x));send(server.address().port);
 for await(const line of createInterface({input:process.stdin})){
  if(line.startsWith("seed ")){
   const n=Number(line.slice(5)), tokens=[];
-  if(!Number.isSafeInteger(n)||n<1||n>300)throw Error('sample size');
+  if(!Number.isSafeInteger(n)||n<1||n>1000)throw Error('sample size');
   for(let i=0;i<n;i+=30){
    const batch=[];
    for(let j=i;j<Math.min(i+30,n);j++){

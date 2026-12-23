@@ -19,6 +19,7 @@ async function migration(name){
 }
 try{
  await migration('drizzle/0039_market.sql');await migration('drizzle/0040_receipts.sql');await migration('drizzle/0041_incremental.sql');
+ if(process.env.COMPACT93)await migration('drizzle/0042_compact.sql');
  const c=await user(),d=await user(),stream={};
  const read=async w=>(await api(new Request(origin+'/api/sync/events?cursor=0',{headers:{cookie:'__Host-ne3xs='+w.token,'X-NE3XS-Client':'1'}}),{DB,stream})).status;
  assert.equal(await read(c),200);
@@ -90,8 +91,10 @@ try{
  assert.equal(await query('select count(*) n from movements').first('n'),before);
  await audit();
  console.log('PASS injected second-statement failure, rollback, routing and balances');
+ if(process.env.COMPACT93)await migration('tests/rollback/0042.sql');
  await migration('tests/rollback41.sql');
  await migration('tests/rollback40.sql');await migration('drizzle/0040_receipts.sql');await migration('drizzle/0041_incremental.sql');
+ if(process.env.COMPACT93)await migration('drizzle/0042_compact.sql');
  await audit();
  console.log('PASS concurrent debit, reward, tip, ledger reconciliation, rollback and reapply');
 }finally{await mf.dispose()}

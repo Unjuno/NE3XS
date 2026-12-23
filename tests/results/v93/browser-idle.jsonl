@@ -1,0 +1,2 @@
+{"version": "base", "seconds": 60, "sql": 173, "reads": 888, "writes": 113, "times": [0.44130775799567346, 5.87649901000259], "counts": [2, 1]}
+{"version": "new", "seconds": 60, "sql": 30, "reads": 118, "writes": 21, "times": [0.48870984299719566, 5.886869948997628], "counts": [2, 1]}

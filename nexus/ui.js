@@ -898,6 +898,12 @@ function liveRead(path, body, token) {
         if (s !== streamSocket) return;
         try {
           const [key, status, body] = JSON.parse(e.data);
+          if(key==="unsubscribed"){
+            s.queueNotice=0;
+            s.idleLease=0;
+            networkEpoch++;
+            return;
+          }
           if(key==="inbox"){s.inbox=true;return;}
           if(key==="watch"){s.presence=status===1;s.push=true; s.checked=Date.now();return;}
           if(key==="h"){
@@ -927,7 +933,10 @@ function liveRead(path, body, token) {
             }
           }
           if(key==="dirty"||key==="answer"){
-            if(key==="dirty" && status===1)s.queueNotice=Date.now();
+            if(key==="dirty" && status===1){
+              s.queueNotice=Date.now();
+              s.idleLease ||= 24000+Math.floor(Math.random()*6000);
+            }
             if(s.dirty)return;
             s.dirty=true;
             const flush=()=>{
@@ -4068,6 +4077,19 @@ async function loop() {
   if (!navigator.onLine || (data && document.hidden)) {
     setTimeout(loop, 1000);
     return;
+  }
+  // No timer pushes out an outstanding question or a timed offer. In
+  // particular keep D1's responder lease fresh even with a live subscription.
+  if(data && !data.pressure && !offline && !active && !sideRoot && !shortId &&
+     !data.prompts.length && !data.replies.length && streamSocket?.readyState===1){
+    const age=Date.now()-streamSocket.checked;
+    const limit=streamSocket.idleLease
+      ? (mode==="answer" ? streamSocket.idleLease : 4*streamSocket.idleLease)
+      : mode==="answer" ? 5000 : 0;
+    if(age<limit){
+      setTimeout(loop,Math.min(500,limit-age));
+      return;
+    }
   }
   // Assignment events interrupt this local wait via dirty. Retain the
   // five-second routing pulse for leases, refill and missed notifications.

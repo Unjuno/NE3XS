@@ -208,6 +208,10 @@ export async function socket(req, env) {
         if(closed||queued)return;
         queued=true;
         server.send(compact && env.notices ? '["dirty",1]' : '["dirty"]');
+      },()=>{
+        if(closed || owner!==user)return;
+        clear();
+        if(compact)server.send('["unsubscribed"]');
       });
       if(release){owner=user;if(!env.notices)server.send('["inbox"]')}
     };

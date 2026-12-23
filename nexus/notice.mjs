@@ -21,15 +21,18 @@ export function notices(ns,ctx){
   function notify(u){
     ctx.waitUntil(target(u).fetch(url,{method:'POST'}).catch(()=>console.warn('notice unavailable')));
   }
-  return {notify,assigned:notify,subscribe(u,fn){
+  return {notify,assigned:notify,subscribe(u,fn,lost){
     let closed=false,ws;
     ctx.waitUntil(target(u).fetch(url,{headers:{Upgrade:'websocket'}}).then(res=>{
       ws=res.webSocket;
+      const failed=()=>{if(!closed){closed=true;lost?.()}};
+      ws.addEventListener('close',failed);
+      ws.addEventListener('error',failed);
       ws.accept();
       if(closed)return ws.close();
       ws.addEventListener('message',()=>{if(!closed)fn()});
       fn(); // close the gap between initial snapshot and subscription
-    }).catch(()=>console.warn('subscription unavailable')));
+    }).catch(()=>{if(!closed)lost?.();console.warn('subscription unavailable')}));
     return ()=>{closed=true;ws?.close()};
   }};
 }

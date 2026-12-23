@@ -1,0 +1,12 @@
+{"version":91,"heartbeat":false,"expired":false,"auth":100,"other":0,"pulse":0,"sql":100}
+{"version":91,"heartbeat":false,"expired":true,"auth":100,"other":100,"pulse":0,"sql":200}
+{"version":91,"heartbeat":true,"expired":false,"auth":100,"other":51,"pulse":50,"sql":201}
+{"version":91,"heartbeat":true,"expired":true,"auth":100,"other":100,"pulse":50,"sql":250}
+{"version":92,"heartbeat":false,"expired":false,"auth":100,"other":0,"pulse":0,"sql":100}
+{"version":92,"heartbeat":false,"expired":true,"auth":100,"other":100,"pulse":0,"sql":200}
+{"version":92,"heartbeat":true,"expired":false,"auth":100,"other":50,"pulse":50,"sql":200}
+{"version":92,"heartbeat":true,"expired":true,"auth":100,"other":100,"pulse":50,"sql":250}
+{"version":93,"heartbeat":false,"expired":false,"auth":100,"other":0,"pulse":0,"sql":100}
+{"version":93,"heartbeat":false,"expired":true,"auth":100,"other":0,"pulse":0,"sql":100}
+{"version":93,"heartbeat":true,"expired":false,"auth":100,"other":50,"pulse":50,"sql":200}
+{"version":93,"heartbeat":true,"expired":true,"auth":100,"other":0,"pulse":0,"sql":100}

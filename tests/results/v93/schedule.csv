@@ -1,0 +1,9 @@
+version,transport,duration_s,ask_due,answer_due,total,max_per_second
+base,notice,60,1000,10000,11000,1000
+base,notice,180,1500,70000,71500,1000
+base,fallback,60,1000,29500,30500,1000
+base,fallback,180,1500,89500,91000,1000
+new,notice,60,0,1000,1000,84
+new,notice,180,500,3143,3643,84
+new,fallback,60,1000,6000,7000,500
+new,fallback,180,1500,18000,19500,500

@@ -1,0 +1,2 @@
+{"version": "base", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 14347.25, "p95": 14713.5, "maximum": 14719.46, "p99": 14719.31, "sql": 4674, "reads": 13394, "writes": 3515}
+{"version": "base", "n": 1000, "phase": "idle-loop", "window": 60, "elapsed": 83.37, "planned": 11000, "total": 2501, "ok": 2501, "p95": 26747.2, "sql": 15780, "reads": 44293, "writes": 9503}

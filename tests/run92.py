@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
 import base64,os,subprocess,json,sys,io,time,pathlib
 pathlib.Path("scroll").mkdir(exist_ok=True)
-version,run=sys.argv[1:3];src="../release/nexus/" if version=="old" else "../bench92/nexus/" if version=="fast" else "nexus/";W=390;H=844
+version,run=sys.argv[1:3];src="../bench93/nexus/" if version=='base' else "../release/nexus/" if version=="old" else "../bench92/nexus/" if version=="fast" else "nexus/";W=390;H=844
 url='https://local.ne3xs.test/'
 with sync_playwright() as pw:
  def launch():return pw.chromium.launch(executable_path=os.getenv('CHROME',os.path.abspath('tmp/new/chromium')),args=['--ignore-certificate-errors','--no-proxy-server','--no-sandbox','--single-process','--disable-gpu','--no-zygote','--disable-dev-shm-usage'])
@@ -146,6 +146,11 @@ with sync_playwright() as pw:
    for tab in (a,b,c,d):tab.reload();tab.wait_for_selector('body:not(.guest)')
    a.wait_for_function("document.querySelector('#price').textContent==='無料枠'")
    a.click('#boost');assert '無料枠' not in a.inner_text('#price');a.click('#boost')
+  if os.getenv('IDLE93'):
+   a.wait_for_timeout(1800)
+   rpc('cost')
+   a.wait_for_timeout(60000)
+   print('idle-cost',json.dumps(rpc('cost')))
   a.wait_for_timeout(400);assert rpc("stats")["connections"]==(8 if os.getenv('FREE91') else 4);rpc('start');stage='queue'
   one='雨の日に聴きたい音楽は？';two='晴れた休日、どこに出かけたい？'
   t1=post(a,one)
@@ -167,7 +172,7 @@ with sync_playwright() as pw:
    a.context.set_offline(False)
   a.wait_for_selector('.answerStream article');f1=T()-t1
   print('first',f1)
-  if version in ("new","fast"):
+  if version in ("new","base","fast"):
    assert not a.locator('#threadTray strong').count();assert a.locator('.moreWaiting .waiting').count()==1
    assert a.locator('.offerSwitch').get_attribute('aria-checked')=='false'
   if os.getenv("UI_REPLY") and version=="new":
@@ -236,11 +241,11 @@ with sync_playwright() as pw:
   toastChecked=False
   while T()-t2<13:
    if f2==None and b.locator('.answerStream article').count():f2=T()-t2
-   if version in ("new","fast") and not toastChecked and a.locator('.answerStream article').count()==2:
+   if version in ("new","base","fast") and not toastChecked and a.locator('.answerStream article').count()==2:
     assert not a.locator('#threadTray>div').count()
     toastChecked=True;print('PASS no toast on active thread and waiting')
    b.wait_for_timeout(100)
-  if version in ("new","fast"):assert toastChecked
+  if version in ("new","base","fast"):assert toastChecked
   counts=[p.locator('.answerStream article').count() for p in (a,b)]
   snap(a,'-results');snap(b,'-second');snap(d,'-end')
   print('end',counts,f2,errors)

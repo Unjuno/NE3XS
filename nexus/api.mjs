@@ -543,9 +543,10 @@ async function handle(req, env, usage) {
     ) asked`;
     // Empty inbox on initial or stateless sync: prove absence from every source
     // inside the authenticated statement, including legacy account data.
-    const initialLive=syncRequest && !env.stream?.rows &&
+    const initialLive=syncRequest && (!env.stream?.rows || (env.stream.emptyInbox &&
+      now>=env.stream.until)) &&
       !watching && !composing && !url.searchParams.has("work") && url.searchParams.get("cursor")==="0";
-    const emptyFields=initialLive ? `,case when a.stream_rev=0 and a.seen>unixepoch()-(case when a.mode='ask' then 15 else 5 end)
+    const emptyFields=initialLive ? `,case when a.stream_rev=0
       and a.mode in ('ask','answer')
       and not exists(select 1 from prompts where u=a.id)
       and not exists(select 1 from assignments where u=a.id and skip=0)
@@ -553,9 +554,11 @@ async function handle(req, env, usage) {
       and not exists(select 1 from movements where src=a.id)
       and not exists(select 1 from movements where dst=a.id)
       and not exists(select 1 from user_events where u=a.id)
-      then (select json_group_array(id) from keys where u=a.id) end emptyKeys` : "";
+      then (select json_group_array(id) from keys where u=a.id) end emptyKeys,
+      case when a.seen>unixepoch()-10 and not exists(select 1 from prompts where closed=0 and expires>unixepoch())
+        and coalesce((select v from config where k='gc'),0)>unixepoch() then 1 end quietPool` : "";
     const fields=["id","created","mode","seen","lang","tags","cap","stream_rev","sync_changes","secret"];
-    if(initialLive)fields.push("emptyKeys");
+    if(initialLive)fields.push("emptyKeys","quietPool");
     if(!post)fields.push("legacyQueue");
     if(syncRequest || path==="prompt")fields.push("asked");
     if(syncRequest)fields.push("premium","marketEpoch");
@@ -1512,6 +1515,16 @@ async function handle(req, env, usage) {
     ) {
       return json({ unchanged: true, serverTime: Date.now() });
     }
+    // The authenticated snapshot proves a recent lease, no queued work,
+    // and no maintenance due. Only eligible for cursor zero, without work or typing.
+    if(heartbeat && me.quietPool && me.emptyKeys && env.stream?.emptyInbox===me.emptyKeys && !me.legacyQueue &&
+       !liveIds && checkpoint && !checkpoint.refill && checkpoint.stamp===stamp &&
+       checkpoint.cursor===0 && checkpoint.waitFor===null && !pressure){
+      checkpoint.lastSeen=me.seen;
+      checkpoint.lastPulse=now;
+      checkpoint.until=now+5;
+      return json({unchanged:true,serverTime:Date.now()});
+    }
     let noQuestions=false;
     if (heartbeat) {
       // Events invalidate full authorized snapshots. Other devices reconstruct from source.
@@ -1816,7 +1829,7 @@ async function handle(req, env, usage) {
           u,
         ),
         cached ? null : Array.of(
-          "select kind,at,case when dst=? then amount else -amount end delta from movements where src=? or dst=? order by at desc,id desc limit 25",
+          "select kind,at,case when dst=? then amount else -amount end delta from movements where (src=? and src!='mint') or dst=? order by at desc,id desc limit 25",
           u,
           u,
           u,
@@ -1849,7 +1862,21 @@ async function handle(req, env, usage) {
         parts=queries.flatMap((entry,i)=>entry?[JSON.parse(result["q"+i])]:[])
           .map((rows,i)=>rows.map(values=>Object.fromEntries(names[i].map((key,j)=>[key,values[j]]))));
       }else{
+        // Keep unbounded text rows separate. Pack only the bounded EMP
+        // projection with the tail, in the same consistent batch.
+        if(!cached){
+          const [[wallet,...wa],[history,...ha],[tail,...ta]]=queries.splice(2);
+          queries.push([`select
+            (select json_array(balance,reserved,unlocked) from (${wallet})) w,
+            (select json_group_array(json_array(kind,at,delta)) from (${history})) h,
+            events,ids,valid from (${tail})`,...wa,...ha,...ta]);
+        }
         parts=(await db.batch(queries.filter(Boolean).map(q=>sql(...q)))).map(row=>row.results);
+        if(!cached){
+          const [tail]=parts.pop();
+          const [balance,reserved,unlocked]=JSON.parse(tail.w);
+          parts.push([{balance,reserved,unlocked}],JSON.parse(tail.h).map(([kind,at,delta])=>({kind,at,delta})),[tail]);
+        }
       }
       if(skip)parts.unshift([]);
       if(skipReplies)parts.splice(1,0,[]);
@@ -1858,10 +1885,14 @@ async function handle(req, env, usage) {
       parts.push(JSON.parse(tail.events),JSON.parse(tail.ids),tail.valid?[1]:[]);
       return parts;
     };
-    const empty=!heartbeat && !waiting && !delta && !cached && me.emptyKeys;
+    // A drained heartbeat cannot dispatch, and an empty zero-cursor account
+    // has no acknowledged events to remove. Use the same auth-time snapshot.
+    const empty=(!heartbeat || noQuestions) && !waiting && !me.legacyQueue && me.emptyKeys;
+    if(empty)delta=null;
+    if(env.stream)env.stream.emptyInbox=empty || null;
     let resultRows=empty ? [[],[],[{balance:0,reserved:0,unlocked:+aged}],[],[],JSON.parse(empty),[1]]
       : await readState(delta,cached);
-    const raced=(delta||cached) && !resultRows[6].length;
+    const raced=!empty && (delta||cached) && !resultRows[6].length;
     if(raced){
       delta=null;
       resultRows=await readState(null,null);

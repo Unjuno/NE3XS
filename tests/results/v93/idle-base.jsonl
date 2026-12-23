@@ -1,0 +1,3 @@
+{"version": "base", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 15710.46, "p95": 15863.17, "maximum": 15874.1, "p99": 15873.7, "sql": 5155, "reads": 14101, "writes": 3695}
+{"version": "base", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"version": "base", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 28665.37, "p95": 29172.18, "maximum": 29383.84, "p99": 29206.05, "sql": 9000, "reads": 19500, "writes": 5500}
