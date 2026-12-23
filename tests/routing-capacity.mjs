@@ -67,7 +67,7 @@ async function wave(list,f){
  times.sort((a,b)=>a-b);
  return [res,Math.round(times[Math.ceil(.95*times.length)-1]),Math.round(performance.now()-start)];
 }
-const [sent,p95]=await wave(ask,(w,i)=>call(w,'prompt',{body:'question '+i,lang:'ja',tag:'travel',kind:'adaptive',context:[],bounty:0,priority:0,n:3,days:1}));
+const [sent,p95]=await wave(ask,(w,i)=>call(w,'prompt',{fee:3,body:'question '+i,lang:'ja',tag:'travel',kind:'adaptive',context:[],bounty:0,priority:0,n:3,days:1}));
 if(process.env.PULSE)q("update users set seen=unixepoch()-6 where mode='answer'").run();
 const [feed,s95]=await wave(team,sync);
 const offers=feed.map((v,i)=>[team[i],v.prompts?.find(p=>!p.mine && !p.covered)]).filter(x=>x[1]);

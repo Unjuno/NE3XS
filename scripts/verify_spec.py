@@ -15,7 +15,6 @@ Mechanically checks:
 
 from __future__ import annotations
 
-import glob
 import math
 import os
 import re
@@ -95,16 +94,19 @@ def count_tokens(text: str) -> int:
 def main() -> int:
     errors: list[str] = []
 
-    all_files = sorted(
-        set(
-            [
-                os.path.relpath(p, ROOT)
-                for p in glob.glob(os.path.join(ROOT, "**", "*"), recursive=True)
-                if os.path.isfile(p) and "/.git/" not in p.replace("\\", "/")
-            ]
-            + [f for f in (".gitignore", ".env.example") if os.path.isfile(os.path.join(ROOT, f))]
-        )
-    )
+    all_files = []
+    for directory, folders, files in os.walk(ROOT):
+        folders[:] = [d for d in folders if d not in {
+            ".git", "node_modules", "dist", ".next", ".wrangler", "__pycache__"
+        }]
+        for filename in files:
+            path = os.path.join(directory, filename)
+            if filename.endswith(".png"):
+                with open(path, "rb") as image:
+                    if image.read(8) == b"\x89PNG\r\n\x1a\n":
+                        continue
+            all_files.append(os.path.relpath(path, ROOT))
+    all_files.sort()
 
     # 1. SQL migration verification
     sql = read_file("migrations/0001_initial_schema.sql")

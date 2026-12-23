@@ -90,7 +90,7 @@ for (let i = 0; i < (burst ? 1 : 2); i++) {
   for (const j of burst ? [1, 2, 3] : [i + 2])
     await db.raw
       .prepare("insert into assignments values(?,?,?,?,0)")
-      .run(p, ids[j], "Human #000" + j, now);
+      .run(p, ids[j], "Human #" + j.toString(16).toUpperCase().padStart(4, "0"), now);
 }
 const als = new AsyncLocalStorage(),
   log = [],

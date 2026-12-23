@@ -1,0 +1,4 @@
+{"version": "fast", "n": 100, "phase": "cold", "total": 100, "ok": 100, "median": 1939.34, "p95": 2280.46, "maximum": 2280.5, "sql": 690, "reads": 1400, "writes": 302}
+{"version": "fast", "n": 100, "phase": "warm", "total": 1000, "ok": 1000, "median": 460.66, "p95": 810.7, "maximum": 1301.81, "sql": 1230, "reads": 9538, "writes": 1003}
+{"version": "new", "n": 100, "phase": "cold", "total": 100, "ok": 100, "median": 1416.5, "p95": 1416.96, "maximum": 1417.01, "sql": 300, "reads": 800, "writes": 302}
+{"version": "new", "n": 100, "phase": "warm", "total": 1000, "ok": 1000, "median": 434.94, "p95": 855.68, "maximum": 1165.99, "sql": 1188, "reads": 9401, "writes": 1003}

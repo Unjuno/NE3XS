@@ -809,7 +809,7 @@ function deferLive(reason) {
   failedOpens = Math.min(failedOpens + 1, 4);
   retryLive = now + Math.min(300000, 60000 * 2 ** (failedOpens - 1)) +
     Math.floor(Math.random() * 3000);
-  if (reason === "pause" || reason === "invalid") serverPause = retryLive;
+  if (reason === "pause" || reason === "invalid") serverPause = Math.max(serverPause,retryLive);
   else if(navigator.onLine)retryLive=now+Math.min(30000,2500*2**(failedOpens-1))+Math.random()*500;
 }
 async function resumeConnection() {
@@ -870,7 +870,7 @@ function liveRead(path, body, token) {
     document.hidden ||
     data?.pressure >= 3 ||
     !navigator.onLine ||
-    Date.now() < retryLive ||
+    Date.now() < Math.max(retryLive,serverPause) ||
     !window.WebSocket
   )
     return null;
@@ -937,7 +937,11 @@ function liveRead(path, body, token) {
               s.dirty=false;
               void sync(true);
             };
-            setTimeout(flush,25);
+            // An idle responder or an asker awaiting their first reply should
+            // not pay a batching delay on both legs of the exchange.
+            const waitingFirst=mode==="ask" && active && !data?.replies.some(r=>r.p===active && !r.mine);
+            if(!busy && !syncing && !recovering && (waitingFirst || (mode==="answer" && !shortId)))flush();
+            else setTimeout(flush,25);
             return;
           }
           const done = pendingReads.get(key);
@@ -2465,7 +2469,7 @@ quick.onsubmit = async (ev) => {
     }
     render();
     notice(t("回答を送りました", "Answer sent"));
-    await sync(true);
+    refreshAfterAnswer();
   } catch (err) {
     notice(err.message);
   } finally {
@@ -2475,6 +2479,18 @@ quick.onsubmit = async (ev) => {
     updateSend();
   }
 };
+// A committed answer is already rendered. A notification (including a
+// view award) or a newer foreground read supersedes this fallback refresh.
+function refreshAfterAnswer(){
+  const socket=streamSocket;
+  if(socket?.readyState!==1 || offline || !socket.queueNotice)return sync(true);
+  const generation=syncGeneration, owner=scope;
+  setTimeout(function refresh(){
+    if(!data || owner!==scope || generation!==syncGeneration)return;
+    if(busy || syncing || recovering){setTimeout(refresh,75);return}
+    void sync(true);
+  },1400);
+}
 function backToQuestion(keep) {
   const id = sideRoot;
   if (keep) pausedReply = { root: id, id: active, text: draft.value };
@@ -3983,7 +3999,7 @@ $("#composer").onsubmit = async (ev) => {
       if (!returning && data && data.prompts.some((x) => x.id === active))
         render();
       const visible = !!data?.prompts.some((x) => x.id === active);
-      const refresh = sync(true);
+      const refresh = visible && mode==="answer" && !returning ? refreshAfterAnswer() : sync(true);
       // Confirmation owns the form only until the server accepts. A slower
       // follow-up refresh may not steal focus, clear the next draft or scroll.
       if (!visible) await refresh;
@@ -4235,7 +4251,7 @@ window.addEventListener("offline", () => {
 });
 window.addEventListener("online", resumeConnection);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && data) resumeConnection();
+  if (!document.hidden && (data || offline)) resumeConnection();
 });
 // Consent is local to this device. No plaintext peer history is returned.
 function replicaStore(account,value){

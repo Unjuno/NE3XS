@@ -33,7 +33,7 @@ const pack=await (await call(0,'upload',clip,'46')).json();
 assert.equal(pack.kinds,"a",JSON.stringify(pack));
 const file=(await BUCKET.list()).objects[0];
 assert.notDeepEqual(Buffer.from(await (await BUCKET.get(file.key)).arrayBuffer()),clip);
-const payload={body:"何が聴こえますか？",lang:"ja",tag:"",kind:"adaptive",context:[],bounty:0,priority:0,n:3,days:1,bundle:pack.token};
+const payload={fee:3,body:"何が聴こえますか？",lang:"ja",tag:"",kind:"adaptive",context:[],bounty:0,priority:0,n:3,days:1,bundle:pack.token};
 assert.equal((await call(2,'prompt',payload)).status,409);
 const key=id(),p=await (await call(0,'prompt',payload,null,key)).json();
 assert.ok(p.id,JSON.stringify(p));

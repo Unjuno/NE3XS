@@ -23,7 +23,7 @@ for(let i=0;i<4;i++){
 for(let i=0;i<(burst?1:2);i++){
  const p=randomUUID();
  db.raw.prepare("insert into prompts(id,u,body,context,lang,tag,kind,n,priority,created,expires) values(?,?,?,'[]','ja','','adaptive',3,0,?,?)").run(p,ids[i],['朝の気分転換、何をしますか？','雨の日の楽しみ方を教えて。'][i],now,now+900);
- for(const j of burst?[1,2,3]:[i+2]) db.raw.prepare("insert into assignments values(?,?,?,?,0)").run(p,ids[j],'Human #000'+j,now);
+ for(const j of burst?[1,2,3]:[i+2]) db.raw.prepare("insert into assignments values(?,?,?,?,0)").run(p,ids[j],"Human #" + j.toString(16).toUpperCase().padStart(4, "0"),now);
 }
 const als=new AsyncLocalStorage(),log=[],links=new Map(),wss=new WebSocketServer({noServer:true,perMessageDeflate:false});
 function mark(kind,size=0){log.push([Date.now(),als.getStore(),kind,size])}

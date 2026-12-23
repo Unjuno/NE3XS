@@ -9,7 +9,7 @@ const add=user=>q("insert into users(id,created,age,mode,seen) values(?,unixepoc
 add(u);
 q("insert into sessions values(?,?,unixepoch()+600)").run(createHash("sha256").update(token).digest("hex"),u);
 q("insert into movements values(?,'mint',?,10000000,'grant',null,null,unixepoch(),null)").run(id(),u);
-const res=await api(new Request(origin+"/api/prompt",{method:"POST",headers:{...headers,"Content-Type":"application/json","Idempotency-Key":id()},body:JSON.stringify({body:"匿名テスト",lang:"ja",tag:"",kind:"adaptive",n:3,priority:0,bounty:0,context:[],days:1,fee:0})}),{DB});
+const res=await api(new Request(origin+"/api/prompt",{method:"POST",headers:{...headers,"Content-Type":"application/json","Idempotency-Key":id()},body:JSON.stringify({body:"匿名テスト",lang:"ja",tag:"",kind:"adaptive",n:3,priority:0,bounty:0,context:[],days:1,fee:3})}),{DB});
 const p=await res.json();assert.equal(res.status,200,JSON.stringify(p));
 const frames=[];let notify,listener;
 globalThis.WebSocketPair=class{client={};server={accept(){},send(s){frames.push(JSON.parse(s))},addEventListener(k,f){if(k==="message")listener=f},close(code){throw Error(String(code))}}};
@@ -22,7 +22,7 @@ await send(1,"sync/events?cursor=0",0);
 assert.equal(typeof notify,"function",JSON.stringify(frames).slice(0,80));
 for(let i=1;i<=3;i++){
  const v=id(),r=id();add(v);
- q("insert into assignments values(?,?,?,unixepoch(),0)").run(p.id,v,"Human #000"+i);
+ q("insert into assignments values(?,?,?,unixepoch(),0)").run(p.id,v,"Human #" + i.toString(16).toUpperCase().padStart(4, "0"));
  q("insert into responses values(?,?,?,?,unixepoch(),null,0)").run(r,p.id,v,"本文"+i);
  notify(r);
  await new Promise(resolve=>setTimeout(resolve,30));

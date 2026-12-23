@@ -7,7 +7,7 @@ import {sampleSync} from "./sync-metrics.mjs";
 import {local} from "./headroom.mjs";
 import {enqueue} from "./window-match.mjs";
 import {credit} from "./view-award.mjs";
-const markets=new Map();
+const markets=new Map(), sampling=new Map();
 const QUESTION_EMP = 3;
 import { replica } from "./replica.mjs";
 import { measuredBudget as budget, meterStatement, meter } from "./economy.mjs";
@@ -541,7 +541,21 @@ async function handle(req, env, usage) {
        order by created desc limit 1),
       (exists(select 1 from first_question where u=a.id) or exists(select 1 from prompts where u=a.id))
     ) asked`;
+    // Empty inbox on initial or stateless sync: prove absence from every source
+    // inside the authenticated statement, including legacy account data.
+    const initialLive=syncRequest && !env.stream?.rows &&
+      !watching && !composing && !url.searchParams.has("work") && url.searchParams.get("cursor")==="0";
+    const emptyFields=initialLive ? `,case when a.stream_rev=0 and a.seen>unixepoch()-(case when a.mode='ask' then 15 else 5 end)
+      and a.mode in ('ask','answer')
+      and not exists(select 1 from prompts where u=a.id)
+      and not exists(select 1 from assignments where u=a.id and skip=0)
+      and not exists(select 1 from emp_balance where account=a.id)
+      and not exists(select 1 from movements where src=a.id)
+      and not exists(select 1 from movements where dst=a.id)
+      and not exists(select 1 from user_events where u=a.id)
+      then (select json_group_array(id) from keys where u=a.id) end emptyKeys` : "";
     const fields=["id","created","mode","seen","lang","tags","cap","stream_rev","sync_changes","secret"];
+    if(initialLive)fields.push("emptyKeys");
     if(!post)fields.push("legacyQueue");
     if(syncRequest || path==="prompt")fields.push("asked");
     if(syncRequest)fields.push("premium","marketEpoch");
@@ -558,7 +572,7 @@ async function handle(req, env, usage) {
         "(select json_object("+fields.map(f=>"'"+f+"',"+f).join(",")+") from (select a.*,(select v from secrets where k='alias') secret" +
           (!post ? ",case when a.mode='answer' then exists(select 1 from opinion_queue limit 1) end legacyQueue" : "") +
           ((syncRequest || path==="prompt") ? questionState : "") +
-          marketFields +
+          emptyFields + marketFields +
           watched +
           (watchLive
             ? `,exists(select 1 from composing t join prompts h on h.id=t.p join assignments i on i.p=t.p and i.u=t.u where t.p=? and h.u=a.id and i.skip=0 and t.until_ts>unixepoch() and not exists(select 1 from blocks where (u=t.u and v=a.id) or (v=t.u and u=a.id))) writing`
@@ -677,6 +691,9 @@ async function handle(req, env, usage) {
         ...a,
       ),
     clear = sql("DELETE FROM guards");
+  // CHECK(ok=1) aborts the whole batch on failure. A successful mutation
+  // leaves the guard table untouched, so no cleanup write is needed.
+  const requireOne=()=>sql("insert into guards select 1,0 where changes()<>1");
   const move = (src, dst, amount, kind, p = null, r = null) =>
     sql(
       "insert into movements values(?,?,?,?,?,?,?,?,?)",
@@ -1495,6 +1512,7 @@ async function handle(req, env, usage) {
     ) {
       return json({ unchanged: true, serverTime: Date.now() });
     }
+    let noQuestions=false;
     if (heartbeat) {
       // Events invalidate full authorized snapshots. Other devices reconstruct from source.
       // Preserve the day boundary for daily_active without persisting heartbeats.
@@ -1528,12 +1546,14 @@ async function handle(req, env, usage) {
       // Only the conditional write can claim a sweep, even with concurrent workers.
       writes.push(sql(`select
         coalesce((select v from config where k='gc'),0)<=? due,
+        not exists(select 1 from prompts where ${open}) drained,
         case when exists(select 1 from prompts where ${open} and kind!='follow'
           and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
         then (select count(*) from (select 1 from users where mode='answer'
           and ${present()} and active=1 limit 64)) else 0 end eligible`,now,presenceArg()));
       const pulse = await db.batch(writes);
-      const {due,eligible}=pulse.at(-1).results[0];
+      const {due,eligible,drained}=pulse.at(-1).results[0];
+      noQuestions=!!drained;
       if (checkpoint) {
         checkpoint.lastPulse = now;
         checkpoint.lastSeen = refreshSeen ? now : me.seen;
@@ -1667,7 +1687,13 @@ async function handle(req, env, usage) {
       const marketKey=JSON.stringify([me.marketEpoch,me.lang,members]);
       let sample=me.marketEpoch && markets.get(marketKey);
       if(!sample || sample.until<=now || (heartbeat && me.seen<now-45)){
-        const [row]=await all(`with demand as materialized (
+        // Share only identical, versioned demand reads. Never share an
+        // authorization result, a lease renewal or an unversioned sample.
+        const share=!!me.marketEpoch && marketKey.length<8192 && sampling.size<64 &&
+          !(heartbeat && me.seen<now-45);
+        const key=share && JSON.stringify([marketKey,now]);
+        const pending=share && sampling.get(key);
+        const query=pending || all(`with demand as materialized (
           select count(*) n from (select 1 from prompts where ${open}
           and kind='adaptive' and instr(','||?||',',','||lang||',')>0
           and not exists(select 1 from responses where p=prompts.id) limit 16))
@@ -1680,6 +1706,9 @@ async function handle(req, env, usage) {
           (select min(expires) from prompts where closed=0 and expires>unixepoch()) expiry,
           ${liveIds?'null':"(select min(seen)+46 from users where mode='answer' and seen>=unixepoch()-45)"} lease
           from demand`,me.lang,members??now-45,me.lang.includes(',')?JSON.stringify(me.lang.split(',')):me.lang);
+        if(share && !pending)sampling.set(key,query);
+        let row;
+        try{[row]=await query}finally{if(share && !pending)sampling.delete(key)}
         sample={...row,until:Math.min(row.expiry??Infinity,row.lease??Infinity)};
         if(row.epoch && marketKey.length<8192){
           if(markets.size>=64)markets.delete(markets.keys().next().value);
@@ -1693,7 +1722,7 @@ async function handle(req, env, usage) {
     // Only a heartbeat may actually dispatch. Other reads need the market
     // only when a visible, open question has a second wave to display.
     const windows=[0,0,300,600,1200,1800];
-    if(calculateMarket && heartbeat)await measureMarket();
+    if(calculateMarket && heartbeat && !noQuestions)await measureMarket();
     let seconds=windows[target];
     const extraUntil=target>1 ? `case when prompts.kind='adaptive'
       and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id)
@@ -1829,7 +1858,9 @@ async function handle(req, env, usage) {
       parts.push(JSON.parse(tail.events),JSON.parse(tail.ids),tail.valid?[1]:[]);
       return parts;
     };
-    let resultRows=await readState(delta,cached);
+    const empty=!heartbeat && !waiting && !delta && !cached && me.emptyKeys;
+    let resultRows=empty ? [[],[],[{balance:0,reserved:0,unlocked:+aged}],[],[],JSON.parse(empty),[1]]
+      : await readState(delta,cached);
     const raced=(delta||cached) && !resultRows[6].length;
     if(raced){
       delta=null;
@@ -1845,7 +1876,7 @@ async function handle(req, env, usage) {
     if(env.stream)env.stream.empView=empView;
     if(saved && delta)saved.until=Math.min(saved.until,base.until);
     if(env.stream)env.stream.rows=saved;
-    if(calculateMarket && !heartbeat && rows.prompts.some(p=>
+    if(calculateMarket && (!heartbeat || noQuestions) && rows.prompts.some(p=>
       p._wave && !p.extraUntil && p.covered && !p.closed && p.expires>now &&
       !p.mine && !rows.replies.some(r=>r.mine && r.p===p.id))){
       await measureMarket();
@@ -2034,8 +2065,7 @@ async function handle(req, env, usage) {
         b.key,
         u,
       ),
-      guard("changes()=1"),
-      clear,
+      requireOne(),
     );
     tx.push(sql("select id from keys where u=?",u));
   }
@@ -2052,14 +2082,15 @@ async function handle(req, env, usage) {
     if (fee!==0 && fee!==QUESTION_EMP) fail("PRICE_CHANGED",409);
     if (!fee) {
       if (!standard || me.asked>now) fail("PRICE_CHANGED",409);
-      if (!me.asked) tx.push(sql("insert into first_question(u) values(?)",u));
+      // The slot serializes first use too. remember_question retains first
+      // use in this same transaction, even after the slot expires.
       // D1 batch rechecks the actual balance and serializes competing claims.
       // This slot is independent of closure, prompt retention and paid questions.
       tx.push(sql(`insert into limits(k,n,expires)
         select ?,1,unixepoch()+86400 where
         coalesce((select micro from emp_balance where account=?),0)<?
         on conflict(k) do update set expires=excluded.expires where limits.expires<=unixepoch()`,
-        u+":free-question",u,QUESTION_EMP*M),guard("changes()=1"),clear);
+        u+":free-question",u,QUESTION_EMP*M),requireOne());
     }
     if (b.priority && b.kind==="adaptive" && (!b.goal || b.goal==="speed")) {
       const base=[0,2,5][b.priority], live=capacity.prices[b.priority];
@@ -2196,8 +2227,7 @@ async function handle(req, env, usage) {
             u,
 
           ),
-          guard("changes()=1"),
-          clear,
+          requireOne(),
           // After the guarded response, read the queue flag in the event write.
           sql("insert into user_events(u,p,at) values(?,?,?) returning exists(select 1 from waiting_first where until_ts>unixepoch()) pending",p.u,p.id,now),
         );
@@ -2292,7 +2322,7 @@ async function handle(req, env, usage) {
     const parent = path==="prompt" ? result.id : b.p;
     tx.push(sql(`update post_media set post=?,p=?,expires=min(unixepoch()+86400,(select expires from prompts where id=?))
       where token=? and u=? and post is null and expires>unixepoch() and secret is not null`,
-      result.id,parent,parent,b.bundle,u),guard("changes()=1"),clear);
+      result.id,parent,parent,b.bundle,u),requireOne());
   }
   tx.unshift(
     sql(

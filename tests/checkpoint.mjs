@@ -3,7 +3,7 @@ import {replica} from '../nexus/replica.mjs';
 import {verifiedRows} from '../nexus/recover.mjs';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-const prior=await import('data:text/javascript;base64,'+execFileSync('git',['show','acea2e5:nexus/replica.mjs']).toString('base64'));
+const prior=process.env.CURRENT_ONLY?null:await import('data:text/javascript;base64,'+execFileSync('git',['show','acea2e5:nexus/replica.mjs']).toString('base64'));
 const users=['a','b','c','d'],keys=users.map(()=>crypto.getRandomValues(new Uint8Array(32)));
 let hashes=0;
 const hash=crypto.subtle.digest.bind(crypto.subtle);
@@ -30,7 +30,7 @@ function setup(legacy){
  };
  return {raw,sync,run,add,advance:()=>now+=86401};
 }
-for(const legacy of [true,false]){
+for(const legacy of prior?[true,false]:[false]){
  const x=setup(legacy);x.add(0,124);await x.run('warm',2);
  for(let j=0;j<3;j++)console.log(legacy,await x.run('unchanged',4));
  x.add(124,125);console.log(legacy,await x.run('one added'));

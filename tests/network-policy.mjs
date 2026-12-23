@@ -23,13 +23,15 @@ ctx.document.hidden=false;ctx.data.pressure=3;await listener.online();assert.equ
 ctx.data.pressure=0;listener.offline();await listener.online();assert.equal(opens,2);
 socket.onclose({reason:'pause'});now+=1000;listener.offline();await listener.online();assert.equal(opens,2);
 ctx.deferLive();const delay=runInNewContext('retryLive',ctx)-now;
-assert(delay>=120000 && delay<=123000);
+assert(delay>=5000 && delay<=5500);
+now+=6000;ctx.liveRead(null);assert.equal(opens,2,'a server pause outlasts a network retry');
+now+=60000;ctx.liveRead(null);assert.equal(opens,3);
 console.log('PASS coalescing, flap cooldown, hidden, pressure, pause, backoff');
 // A disconnect during an in-flight poll used to arm a 30s offline timer.
 // Ensure a subsequent online event interrupts it on its first local tick.
 const timers=[];
 let attempts=0;
-const sim={retryReadAt:0,recordLimit:()=>{},Date:{now:()=>now}, performance:{now:()=>now},document:{hidden:false},
+const sim={connectionFailures:1,retryReadAt:0,recordLimit:()=>{},Date:{now:()=>now}, performance:{now:()=>now},document:{hidden:false},
  navigator:{onLine:true},data:{pressure:0,prompts:[],replies:[]}, mode:"ask",active:"thread",
  busy:false,syncing:false,recovering:false,offline:false,networkEpoch:0,catchupAt:0,
  normalCadenceAt:0,sideRoot:"",streamSocket:null,transfer:false,quietSince:0,

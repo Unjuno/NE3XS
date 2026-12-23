@@ -1,0 +1,2 @@
+{"version": "fast", "n": 50, "total": 3000, "ok": 3000, "median": 1008.36, "p95": 1444.2, "maximum": 1796.67, "sql": 21981, "reads": 49834, "writes": 7005}
+{"version": "new", "n": 50, "total": 3000, "ok": 3000, "median": 405.42, "p95": 901.68, "maximum": 1307.58, "sql": 7789, "reads": 32407, "writes": 6405}
