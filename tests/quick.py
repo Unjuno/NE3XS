@@ -39,7 +39,7 @@ with sync_playwright() as p:
     if(notify)return notify.call(this,o);
   }''')
   page.goto('https://local.ne3xs.test/')
-  page.wait_for_selector('#firstLook',timeout=20000)
+  page.wait_for_selector('#composer textarea',timeout=20000)
   page.click('#account')
   page.check('#age')
   page.click('#apply')

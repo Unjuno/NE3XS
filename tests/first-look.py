@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     clips[p].append((time.monotonic(),ev["data"]))
    session.on("Page.screencastFrame",capture)
    session.send("Page.startScreencast",{"format":"jpeg","quality":93,"maxWidth":W,"maxHeight":H})
-   p.goto(url);p.wait_for_selector('#firstLook')
+   p.goto(url);p.wait_for_selector('#composer textarea')
    return p
   shots=[]
   def frame(p,label,seconds=1.6):
@@ -68,11 +68,10 @@ with sync_playwright() as pw:
    p.click('article [data-a=open]');p.wait_for_selector('.bubble')
   a=page(0)
   a.wait_for_timeout(500);a.screenshot(path=f'/tmp/landing{W}.png')
-  frame(a,'01   初めての NE3XS  ·  質問と回答の例',3)
-  a.click('#anotherSample');frame(a,'01   例を切り替える',2)
-  a.click('#trySample');q=a.input_value('#composer textarea')
+  frame(a,'01   初めての NE3XS  ·  質問の入力',3)
+  a.fill('#composer textarea','月にひとつ持っていくなら？');q=a.input_value('#composer textarea')
   assert q=='月にひとつ持っていくなら？'
-  frame(a,'02   例を使って質問  ·  送信前に編集できます',2)
+  frame(a,'02   文章で質問  ·  送信前に編集できます',2)
   a.click('#send');a.wait_for_selector('#age');frame(a,'02   初回登録  ·  パスキーを使う',2)
   b=page(1);register(b,'answer')
   c=page(2);register(c,'answer')

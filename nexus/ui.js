@@ -403,7 +403,7 @@ let featured = null,
   sideRoot = "",
   pausedReply = null;
 const offersOn = () => localStorage.getItem("whileWaiting:" + scope) !== "off";
-const deck=new Map(), tips=new Set(), paying=new Set();
+const tips=new Set(), paying=new Set();
 let deckRows=[];
 const reader=$("#scroll");
 const visibleReplies=new Set();
@@ -416,7 +416,7 @@ function cancelDwell(){
 function visibleAnswer(el){
   if(document.hidden||mode!=="ask"||document.querySelector("dialog[open]")||!el.isConnected)return false;
   const box=el.getBoundingClientRect(),frame=reader.getBoundingClientRect();
-  const top=Math.max(frame.top,$("#feed .pager")?.getBoundingClientRect().bottom||0,box.top,0);
+  const top=Math.max(frame.top,box.top,0);
   const bottom=Math.min(frame.bottom,box.bottom,innerHeight);
   return bottom-top>=Math.min(box.height*.5,frame.height*.5) && bottom>top &&
     el.contains(document.elementFromPoint(box.left+box.width/2,(top+bottom)/2));
@@ -447,16 +447,14 @@ function trackReader(){
   if(readFrame)return;
   readFrame=requestAnimationFrame(()=>{
     readFrame=0;
-    const bar=$("#feed .pager");
-    if(!bar||!deckRows.length||mode!=="ask"||document.hidden||dialog.open)return;
+    if(!deckRows.length||mode!=="ask"||document.hidden||dialog.open)return;
     const rect=reader.getBoundingClientRect();
-    const top=bar.getBoundingClientRect().bottom;
+    const top=Math.max(rect.top,0);
     const list=$("#feed .answerStream");
     if(!list)return;
     const cards=list.children;
-    const end=reader.scrollTop+reader.clientHeight>=reader.scrollHeight-2;
     const live=data?.prompts.some(q=>q.id===active);
-    let selected=cards[0],changed=false;
+    let changed=false;
     // Skip all answers above the viewport, even for very long threads.
     let low=0,high=cards.length;
     while(low<high){
@@ -467,38 +465,22 @@ function trackReader(){
     for(let i=low;i<cards.length;i++){
       const el=cards[i],r=el.getBoundingClientRect();
       if(r.top>=rect.bottom)break;
-      if(i===low || r.top<=top+56 || (end && reader.scrollTop>1))selected=el;
       if(live && data.prompts.some(p=>p.id===active&&p.mine))observeAnswer(el);
       if(live && !readReplies.has(el.dataset.answer) && visibleAnswer(el)){
         visibleReplies.add(el.dataset.answer);
         changed=true;
       }
     }
-    const pinned=bar.getBoundingClientRect().top<=rect.top+1;
-    bar.classList.toggle("pinned",pinned);
-    if(selected && deck.get(active)!==selected.dataset.answer){
-      deck.set(active,selected.dataset.answer);
-      syncPosition();
-    }
     if(changed)render();
   });
 }
 reader.addEventListener("scroll",trackReader,{passive:true});
 const layoutObserver=new ResizeObserver(()=>{
-  if($("#feed .answerStream")){ syncPosition();trackReader(); }
+  if($("#feed .answerStream")){ trackReader(); }
 });
 layoutObserver.observe($("#feed"));
 layoutObserver.observe(reader);
 document.addEventListener("visibilitychange",trackReader);
-function syncPosition(){
-  const heading=$("#feed .pager");
-  if(!heading)return;
-  const n=deckRows.length;
-  const total=heading.querySelector("strong");
-  const caption=t("回答 "+n+"件",n===1?"1 reply":n+" replies");
-  if(total.textContent!==caption)total.textContent=caption;
-
-}
 let readReplies = new Set(), historyCache;
 function historyButtons(hist, a) {
   const unread = new Set();
@@ -512,6 +494,13 @@ function historyButtons(hist, a) {
       unread.add(r.p);
       count++;
     }
+  }
+  const menu=$("#menu"), label=$("#histLabel");
+  menu.classList.toggle("hasUnread",!!count);
+  if(count){
+    menu.ariaLabel=t("履歴と設定、未読"+count+"件","History and settings, "+count+" unread");
+    label.insertAdjacentHTML("beforeend",btn("readAll",t("すべて既読にする","Mark all as read")));
+    if(a)label.insertAdjacentHTML("beforeend",btn("mode",t("未読の回答 "+count+"件",count+" unread replies"),"ask"));
   }
   const askTab = $('#model [data-id="ask"]');
   if (count) {
@@ -606,7 +595,7 @@ function creditNotice(label,delta) {
   clearTimeout(creditTimer);
   o.textContent=label+"  +"+emp(delta);
   o.hidden=false;
-  creditTimer=setTimeout(()=>{o.hidden=true},2800);
+  creditTimer=setTimeout(()=>{o.hidden=true},2200);
 }
 // A toast is a preview only. It never acknowledges a read or changes focus.
 const threadTray = document.createElement("section");
@@ -680,6 +669,10 @@ function threadNotice(p,r){
   const title=document.createElement("strong"),preview=document.createElement("span");
   title.textContent=r?t("新しい回答 · ","New reply · ")+p.body:t("届いた質問","New question");
   preview.textContent=(r?r.body:p.body)||t("添付","Attachment");
+  if(localStorage.replyPreview==="off"){
+    title.textContent=r?t("新しい回答","New reply"):t("届いた質問","New question");
+    preview.textContent=t("見る →","View →");
+  }
   card.firstChild.replaceChildren(title,preview);
   threadTray.prepend(card);
   threadTray.scrollTop=0;
@@ -1689,57 +1682,6 @@ const wordDecks=[
  ["cat","robot","ghost","detective","alien","witch","penguin","king"],
  ["key","letter","pudding","boots","umbrella","clock","ticket","flowers"]
 ];
-let sampleIndex = 0;
-function sampleLines() {
-  const examples = en ? [
-    ["What would you do with an extra hour today?", "Walk home without checking a map.", "Call my grandma and learn her curry recipe."],
-    ["What would you take to the moon?", "A guitar. First concert with an Earth view.", "A postcard to send back home."],
-    ["What can you do on a rainy day?", "Record the rain and turn it into a song.", "Take a book to a café and stay all afternoon."]
-  ] : [
-    ["今日、あと1時間あったら何する？", "地図を見ずに、知らない道を歩く。", "祖母に電話して、カレーの作り方を聞く。"],
-    ["月にひとつ持っていくなら？", "ギター。地球を眺めながら弾きたい。", "母に送る絵はがき。切手はいくらかな。"],
-    ["雨の日を楽しくする方法は？", "雨音を録音して、曲にしてみる。", "本を一冊持って、喫茶店にこもる。"]
-  ];
-  return examples[sampleIndex % examples.length];
-}
-function showMoods(){
-  const strip=$("#moods");
-  const items=en?[["Unwind","What made you smile today?"],["Curious","What have you changed your mind about lately?"],["Imagine","Where would you wake up tomorrow if you could choose?"]]:
-    [["ほっとしたい","今日、ちょっと嬉しかったことは？"],["知りたい","最近、考えが変わったことはある？"],["もしも","明日の朝、好きな場所で目覚められるならどこ？"]];
-  if(strip.lang===document.documentElement.lang)return;
-  strip.lang=document.documentElement.lang;
-  strip.replaceChildren();
-  for(const [label,question] of items){
-    const b=document.createElement("button");
-    b.type="button";b.textContent=label;b.title=question;
-    const example=document.createElement("span");
-    example.textContent=question;b.append(example);
-    b.onclick=()=>{
-      if(draft.value || busy || mode!=="ask" || active)return;
-      draft.value=question;draft.dispatchEvent(new Event("input"));draft.focus();
-    };
-    strip.append(b);
-  }
-}
-function showSample() {
-  $("#trySample").disabled = !!draft.value;
-  const lines = sampleLines();
-  $("#sampleLabel").textContent = t("例","Example");
-  $("#sampleTitle").textContent = lines[0];
-  $("#anotherSample").textContent = t("別の例","Another example");
-  $("#trySample").textContent = t("この質問を使う","Use this question");
-  all("#sampleLines > p").forEach((node,i) => {
-    if (node.textContent !== lines[i+1]) node.textContent = lines[i+1];
-  });
-}
-$("#anotherSample").onclick = () => { sampleIndex++; showSample(); };
-$("#trySample").onclick = () => {
-  if (data || draft.value) return;
-  $("#firstLook").open=false;
-  draft.value = sampleLines()[0];
-  draft.dispatchEvent(new Event("input"));
-  draft.focus();
-};
 function wordPrompt(words,english){
   return (english?"Three in one":"三語でひとこと")+" ✦ "+words.join(" / ")+"\n"+
     (english?"Use all three words in one short story.":"この3語をすべて使って、短い物語を作ってください。");
@@ -1785,14 +1727,8 @@ function openGames(){
   const games=gameList();
   sheet(t("遊ぶ","Play"),'<div class="gameList">'+games.map((g,i)=>
     '<button type="button" data-game="'+i+'"><span>'+g.mark+'</span><div><b>'+e(g.title)+'</b><small>'+e(g.hint)+'</small></div>›</button>'
-  ).join("")+'<button type="button" id="suggest"><span>↻</span><div><b>'+t("おまかせ","Random question")+'</b><small>'+t("ランダムな質問を下書きに","Insert a random prompt")+'</small></div>›</button></div><p>'+t("お題を送ると、ほかの人が回答で参加します。通常の質問と同じ配信条件です。","Send a prompt to play through replies. Standard question costs apply.")+'</p>');
+  ).join("")+'</div><p>'+t("お題を送ると、ほかの人が回答で参加します。通常の質問と同じ配信条件です。","Send a prompt to play through replies. Standard question costs apply.")+'</p>');
   $("#sheetTitle").tabIndex=-1; $("#sheetTitle").focus({preventScroll:true});
-  $("#suggest").onclick=()=>{
-    if(draft.value.trim()||busy)return;
-    const pool=en?["What would you teach someone in ten minutes?","Which sound takes you back home?","What would you do with one extra hour today?"]:["10分だけ先生になれるなら、何を教える？","どんな音を聞くと故郷を思い出す？","今日があと1時間長かったら、何をする？"];
-    dialog.close();draft.value=pool[Math.floor(Math.random()*pool.length)];
-    draft.dispatchEvent(new Event("input")); draft.focus();
-  };
   for(const button of all("[data-game]"))button.onclick=()=>{
     const g=games[Number(button.dataset.game)];
     if(!g.items)return threeWords();
@@ -1875,8 +1811,6 @@ function fitAsk(){
 window.addEventListener("resize",fitAsk);
 draft.addEventListener("input", () => {
   memo(composeKey(),draft.value);
-  $("#trySample").disabled = !!draft.value;
-  if (draft.value && $("#firstLook").open) $("#firstLook").open=false;
   fitAsk();
   editing = mode === "answer" && draft.value.trim() ? active : "";
   touched = performance.now();
@@ -2077,7 +2011,7 @@ async function sync(force = false, starter) {
       sideRoot = "";
       pausedReply = null;
       scope = v.local;
-      deck.clear();tips.clear();paying.clear();deckRows=[];
+      tips.clear();paying.clear();deckRows=[];
       readReplies = new Set();
       try {
         readReplies = new Set(
@@ -2642,6 +2576,7 @@ function render() {
     : t("設定", "Settings");
   $("#menu").innerHTML = icon(data ? "menuLines" : "settings");
   const menu=$("#menu"), right=$("header .right");
+  if(!data)menu.classList.remove("hasUnread");
   if(!data && menu.parentElement!==right)right.append(menu);
   if(data && menu.parentElement===right)$("header").prepend(menu);
   if(right.firstElementChild.id==="language")right.append($("#language"),...(!data?[menu]:[]));
@@ -2657,12 +2592,12 @@ function render() {
     "Switch between ask and answer",
   );
   $("#histLabel").textContent = a
-    ? t("回答した質問", "My replies")
+    ? ""
     : t("最近の質問", "Recent");
   const stream=[];
   const ownIds = new Set(mine.map(x=>x.id));
-  let hist = a
-    ? inbox.filter((x) => answered.has(x.id))
+  const hist = a
+    ? []
     : [...mine, ...archive.filter((x) => !ownIds.has(x.id))];
   $("main").classList.toggle("thread", thread);
   const home = !p;
@@ -2676,9 +2611,6 @@ function render() {
     slot.before(selector);
     focused?.focus({preventScroll:true});
   }
-  showMoods();
-  $("#firstLook").hidden = !!data;
-  if (!data) showSample();
   $("#composer").toggleAttribute("data-ask",!a);
   leaseLabel();
   draft.rows = a ? 2 : 1;
@@ -2772,14 +2704,6 @@ function render() {
         "</details>";
     if(a&&p.reward)out+="<small>"+t("回答で +","Reply +")+emp(p.reward)+"</small>";
     out += '<div class="bubble">' + roundCard(p.body) + "</div>" + fileLinks(p);
-    const current = a ? 0 : Math.max(0,rs.findIndex(r=>r.id===deck.get(p.id)));
-    if(!a && rs.length){
-      deck.set(p.id,rs[current].id);
-
-
-      // Keep the heading stable when new replies arrive.
-      out += '<div class="pager"><strong aria-live="polite"></strong><em>'+e(p.body.slice(0,120))+'</em><span></span></div>';
-    }
     deckRows=a?[]:rs;
     if (!rs.length && !a && !closed) {
       const waiting = p.accepted
@@ -2910,8 +2834,8 @@ function render() {
   }
   $("#feed").inert = !!modeFlight;
   $("#feed").classList.toggle("inbox", a && !p);
-  const history = historyButtons(hist,a) ||
-    "<p>"+t("まだ履歴はありません","Nothing here yet")+"</p>";
+  const history = historyButtons(hist,a) || (a ? "" :
+    "<p>"+t("まだ履歴はありません","Nothing here yet")+"</p>");
   if(lastHistory!==history || lastSelected!==active){
     if(lastHistory!==history) $("#hist").innerHTML=history;
     for(const item of all("#hist button")){
@@ -2935,7 +2859,6 @@ function render() {
   if(list){
     // Keep unchanged answers mounted. Appending a reply leaves selections,
     // playback, focus and the current scroll position untouched.
-    let arrived=false;
     const keep=new Set(stream.map(row=>row.id));
     for(const el of Array.from(list.children))if(!keep.has(el.dataset.answer))el.remove();
     for(const [index,row] of stream.entries()){
@@ -2953,7 +2876,6 @@ function render() {
         list.insertBefore(el,list.children[index]||null);
         if(!existing && freshAnswers.delete(row.id) && !document.hidden && !dialog.open){
           el.classList.add("justArrived");
-          arrived=true;
         }
       }
     }
@@ -2962,12 +2884,6 @@ function render() {
     if(dots && dots.dataset.last!==stream.at(-1)?.id){
       dots.dataset.last=stream.at(-1)?.id;
       for(const animation of dots.getAnimations({subtree:true}))animation.currentTime=0;
-    }
-    syncPosition();
-    if(arrived && !reducedMotion.matches){
-      $("#feed .pager strong")?.animate(
-        [{opacity:.45,transform:"translateY(4px)"},{opacity:1,transform:"translateY(0)"}],
-        {duration:300,easing:"ease-out"});
     }
     trackReader();
   }
@@ -3030,6 +2946,8 @@ function settings() {
         ],
         localStorage.locale || "auto",
       ) +
+      select(t("通知のプレビュー","Notification previews"),"replyPreview",
+        [["on",t("質問と回答を表示","Show questions and replies")],["off",t("本文を隠す","Hide content")]],localStorage.replyPreview||"on") +
       (innerWidth > 760
         ? select(
             t("送信キー", "Send shortcut"),
@@ -3057,19 +2975,10 @@ function settings() {
           t("この端末の履歴", "History on this device") +
           "</summary><p>" +
           t(
-            "履歴は端末間で同期されません。別の端末に移すには、同じアカウントで復元してください。",
-            "History stays on this device. Restore with the same account.",
+            "質問履歴はこのブラウザに保存されます。",
+            "Question history stays in this browser.",
           ) +
           "</p>" +
-          btn("export", t("暗号化して保存", "Download encrypted backup")) +
-          input(
-            t("復元するファイル（最大32 MB）", "Backup file (up to 32 MB)"),
-            "backup",
-            "",
-            "file",
-            'accept=".ne3xs"',
-          ) +
-          btn("import", t("ファイルから復元", "Restore from file")) +
           btn("clear", t("端末の履歴を消去", "Clear local history")) +
           "</details>"
         : "") +
@@ -3079,6 +2988,7 @@ function settings() {
       "</div>",
     t("完了", "Done"),
     (v) => {
+      if(v.replyPreview){localStorage.replyPreview=v.replyPreview;clearCards()}
       if (v.shortcut) localStorage.shortcut = v.shortcut;
       if (data && v.offers)
         localStorage.setItem("whileWaiting:" + scope, v.offers);
@@ -3095,93 +3005,6 @@ function settings() {
       $('#fields [name="locale"]').focus({preventScroll:true});
     }
   };
-}
-async function backup(importing) {
-  let file = $("[name=backup]").files[0];
-  if (importing && (!file || file.size > 32000000))
-    throw Error(
-      t(
-        "32 MB以下のバックアップを選んでください",
-        "Select a backup up to 32 MB",
-      ),
-    );
-  let pass = prompt(
-    t(
-      "バックアップのパスフレーズ（12文字以上）",
-      "Backup passphrase (12+ characters)",
-    ),
-  );
-  if (pass === null) return;
-  if (pass.length < 12)
-    throw Error(
-      t("12文字以上で入力してください", "Enter at least 12 characters"),
-    );
-  let raw = importing
-    ? new Uint8Array(await file.arrayBuffer())
-    : crypto.getRandomValues(new Uint8Array(28));
-  let enc = new TextEncoder(),
-    master = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(pass),
-      "PBKDF2",
-      false,
-      ["deriveKey"],
-    );
-  let key = await crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: raw.slice(0, 16),
-      iterations: 600000,
-      hash: "SHA-256",
-    },
-    master,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-  let spec = { name: "AES-GCM", iv: raw.slice(16, 28) };
-  if (importing) {
-    let v = JSON.parse(
-      new TextDecoder().decode(
-        await crypto.subtle.decrypt(spec, key, raw.slice(28)),
-      ),
-    );
-    if (
-      v.scope !== scope ||
-      !Array.isArray(v.archive) ||
-      v.archive.some(
-        (p) =>
-          !Array.isArray(p.replies) ||
-          !p.replies.every(
-            (r) => /^[\da-f-]{36}$/.test(r.id) && typeof r.body === "string",
-          ) ||
-          typeof p.body !== "string" ||
-          typeof p.context !== "string" ||
-          !Array.isArray(JSON.parse(p.context)),
-      )
-    )
-      throw Error(
-        t("ファイルまたはアカウントが異なります", "Invalid backup or account"),
-      );
-    archive = [
-      ...archive,
-      ...cleanArchive(v.archive).filter((p) => !archive.some((a) => a.id === p.id)),
-    ].slice(0, 150);
-    await cache(true);
-    render();
-    notice(t("履歴を復元しました", "History restored"));
-  } else {
-    let encrypted = await crypto.subtle.encrypt(
-        spec,
-        key,
-        enc.encode(JSON.stringify({ scope, archive })),
-      ),
-      a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([raw, encrypted]));
-    a.download = "history.ne3xs";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-  }
 }
 $("#account").onclick = () => {
   accountKeys = data?.keys.slice() || [];
@@ -3235,14 +3058,13 @@ $("#balance").onclick = () =>
         () => changeMode("answer"),
       )
     : signin();
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function guide() {
   sheet(
     t("NE3XSの使い方", "How it works"),
     '<div class="steps">'+[
       [t("聞く","Ask"),t("名前は表示されません。EMPは質問やチップに使うポイントです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。","Ask anonymously. EMP are points for questions and tips. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions.")],
       [t("答えが届く","Receive replies"),t("届いた回答は順番に読めます。回答が来ないこともあります。自分が「答える」で書いた回答が質問者に読まれると、1 EMPを受け取れます。","Read replies in order. Replies are not guaranteed. Choose Answer to earn 1 EMP when the asker reads your reply.")],
-      [t("チップ","Tip"),t("気に入った回答には「1 EMPを贈る」から、1回だけチップを贈れます。","Choose Tip 1 EMP to thank someone once per reply.")]
+      [t("チップ","Tip"),t("チップは回答ごとに1回、1 EMPを贈れます。","You can tip 1 EMP once per reply.")]
     ].map(([title,body],i)=>"<section><strong>"+(i+1)+"　"+title+"</strong><p>"+body+"</p></section>").join("")+"</div>"+
       terms(),
     t("閉じる", "Close"),
@@ -3433,6 +3255,11 @@ async function action(a, id, q) {
     return;
   }
   if (sendingQuick) return;
+  if(a==="readAll" && data){
+    for(const r of data.replies)if(!r.mine)readReplies.add(r.id);
+    try{localStorage.setItem("read:"+scope,JSON.stringify([...readReplies].slice(-600)))}catch{}
+    clearCards();render();return;
+  }
   if(a==="guide")return guide();
   if (a === "offers") {
     localStorage.setItem("whileWaiting:" + scope, offersOn() ? "off" : "on");
@@ -3623,13 +3450,12 @@ async function action(a, id, q) {
     validate();
     return;
   }
-  if (a === "export" || a === "import") return backup(a === "import");
   if (a === "clear") {
     if (!confirm(t("この端末の履歴を消去しますか？", "Clear device history?")))
       return;
     archive = [];
     readReplies.clear();
-    deck.clear();tips.clear();paying.clear();deckRows=[];
+    tips.clear();paying.clear();deckRows=[];
     localStorage.removeItem("read:" + scope);
     await cache(true);
     dialog.close();
@@ -3841,7 +3667,6 @@ $("#feed").addEventListener(
 let cooldownTimer;
 function updateSend() {
   countText(draft,$("#remaining"));
-  $("#moods").hidden=!!draft.value || !!active || mode!=="ask";
   $("#games").hidden=mode!=="ask" || !!draft.value.trim();
   trackWords(draft,mode==="answer"?promptBy(active)?.body:null);
   clearTimeout(cooldownTimer);

@@ -44,7 +44,7 @@ with sync_playwright() as pw:
    session=c.new_cdp_session(p)
    session.send('WebAuthn.enable')
    session.send('WebAuthn.addVirtualAuthenticator',{'options':{'protocol':'ctap2','transport':'internal','hasResidentKey':True,'hasUserVerification':True,'isUserVerified':True,'automaticPresenceSimulation':True}})
-   p.goto(url);p.wait_for_selector('#firstLook')
+   p.goto(url);p.wait_for_selector('#composer textarea')
    return p
   def frame(p,label,*args):print(label,flush=True);p.wait_for_timeout(150)
   def register(p,mode):
@@ -119,13 +119,15 @@ with sync_playwright() as pw:
    p.evaluate("history.back()")
    p.wait_for_selector("dialog",state="hidden",timeout=2000)
    assert p.url==url
-   p.click('#games');assert p.evaluate("document.activeElement.id")=="sheetTitle"
+   p.click('#games');assert p.locator('[data-game]').count()==3 and not p.locator('#suggest').count()
+   assert p.evaluate("document.activeElement.id")=="sheetTitle"
    p.click('#x');p.wait_for_timeout(250)
-   p.click('#firstLook summary');p.screenshot(path='/tmp/sample'+run+'.png')
+   assert not p.locator('#firstLook').count()
    p.click('#language')
    p.screenshot(path='/tmp/en'+run+'.png')
    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-   p.click('#moods button');assert p.input_value('#composer textarea')
+   assert not p.locator('#moods').count()
+   p.fill('#composer textarea','My question');assert p.is_enabled('#send')
    p.fill('#composer textarea','')
    p.click('#language')
    register(p,'ask')
@@ -134,7 +136,7 @@ with sync_playwright() as pw:
    p.wait_for_selector('body:not(.guest)')
    assert p.input_value('#composer textarea')=='テスト下書き',p.input_value('#composer textarea')
    p.screenshot(path='/tmp/reload'+run+'.png')
-   print("PASS age, modal back, games focus, EN, chip, question restore")
+   print("PASS age, modal back, games focus, EN, free text, question restore")
    assert not errors,errors
    for browser in browsers:browser.close()
    proc.stdin.close();proc.wait(timeout=6)
@@ -179,6 +181,37 @@ with sync_playwright() as pw:
   if version in ("new","base","fast"):
    assert not a.locator('#threadTray strong').count();assert a.locator('.moreWaiting .waiting').count()==1
    assert a.locator('.offerSwitch').get_attribute('aria-checked')=='false'
+  if os.getenv("PREVIEW98"):
+   a.wait_for_timeout(1500)
+   a.click('#feed [data-a=back]')
+   a.click('#menu');a.click('#settings')
+   a.select_option('[name=replyPreview]','off')
+   a.click('#apply')
+   a.wait_for_selector('dialog',state='hidden')
+   assert a.evaluate("localStorage.replyPreview==='off'")
+   if a.locator('body.open').count():a.click('#hide')
+   a.fill('#composer textarea','draft test')
+   a.click('#earnRow button')
+   a.wait_for_selector('#model [data-id=answer][aria-pressed=true]')
+   a.wait_for_selector('#model[aria-busy]',state='detached')
+   c.click('#quick button[type=submit]')
+   a.wait_for_selector('#threadTray>div')
+   assert draft not in a.inner_text('#threadTray') and one not in a.inner_text('#threadTray')
+   d.fill('#quick textarea','third response')
+   d.click('#quick button[type=submit]')
+   a.wait_for_function("document.querySelector('#model .unreadCount')?.textContent==='2'")
+   assert a.locator('#threadTray>div').count()==1 and 'third response' not in a.inner_text('#threadTray')
+   assert a.locator('#menu.hasUnread').count()
+   before=rpc('audit')
+   a.click('#menu');a.click('[data-a=readAll]')
+   a.wait_for_selector('#model .unreadCount',state='detached')
+   assert not a.locator('#menu.hasUnread').count()
+   a.wait_for_timeout(1200)
+   assert rpc('audit')==before and before['rewards']==1,before
+   print("PASS sidebar two replies, private grouped toast, read all without EMP")
+   for browser in browsers:browser.close()
+   proc.stdin.close();proc.wait(timeout=8)
+   sys.exit(0)
   if os.getenv("UI94"):
    badge="#model .unreadCount"
    card=a.locator(".answerStream .justArrived").first
@@ -300,6 +333,21 @@ with sync_playwright() as pw:
   assert sum(counts)==3 and not errors
   assert [2,1]==counts
   assert draft in a.inner_text('.answerStream')
+  if os.getenv("CHECK_UI"):
+   assert not c.locator("#hist button").count() and not d.locator("#hist button").count()
+   assert a.locator("#hist button").count()
+   before=rpc('audit')
+   print("ledger",before)
+   assert before==dict(accounts=4,answers=3,net=0,wallets=3000000,low=0,rewards=3,unique_rewards=3,missing=0)
+   assert not a.locator('[data-a=thanks],.pager').count()
+   a.click('#menu');a.click('#settings')
+   assert not a.locator('[data-a=export],[data-a=import],[name=backup]').count()
+   assert a.locator('[name=offers]').count()
+   assert a.locator('#replica-status').count()
+   b.locator('#settings').evaluate('el=>el.click()')
+   assert b.locator('[name=shortcut]').count() and b.locator('[name=offers]').count()
+   b.click('#x')
+   a.click('#x')
   if gap:
    assert rpc('stats')['connections']==5
    assert 'ボサノバ' in a.inner_text('.answerStream')

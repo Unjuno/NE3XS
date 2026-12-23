@@ -1971,23 +1971,6 @@ body.guest main #hero h1{
 }
 #hero .bloomX{width:1.32em;height:1.32em}
 #hero .signals{width:46%;max-width:306px;height:auto;overflow:visible;flex-shrink:1;min-width:0}
-#firstLook{margin:10px 0 0;text-align:left}
-#firstLook summary{
-  display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;
-  width:fit-content;max-width:100%;min-height:44px;padding:6px 10px;
-  color:var(--soft);font-size:14px;line-height:1.55;border-radius:12px
-}
-#firstLook summary::-webkit-details-marker{display:none}
-#firstLook[open] summary{color:var(--ink);font-weight:600}
-#firstLook[open] summary svg{transform:rotate(180deg)}
-#sampleLabel{color:var(--green);font-weight:600;flex:none}
-#sampleTitle{overflow-wrap:anywhere}
-#sampleLines{margin:4px 10px 0 16px;padding:0 0 0 18px;border-left:2px solid #d6d2ed}
-#sampleLines p{margin:6px 0;color:var(--ink);line-height:1.65;font-size:16px}
-.sampleTools{display:flex;gap:6px;flex-wrap:wrap;margin-left:24px}
-.sampleTools button{min-height:44px;padding:6px 10px;color:var(--soft)}
-#trySample{color:var(--green);font-weight:600}
-#trySample:disabled,body.guest #workspace:has(#composer textarea:not(:placeholder-shown)) #firstLook{display:none}
 
 /* One predictable send target regardless of the current mode. */
 body main #composer:not([hidden]),body #quick:not([hidden]){
@@ -2024,7 +2007,6 @@ body main #composer:not([hidden]):focus-within,body #quick:not([hidden]):focus-w
   body main #composer:not([hidden]),body #quick:not([hidden]){padding:8px}
   #composer #games,#composer #boost{padding:6px 8px}
   #quick textarea{padding-inline:6px}
-  #firstLook summary{gap:7px}
 }
 @media(max-height:540px){
   body.guest main #workspace #hero:not([hidden]){display:none}
@@ -2044,12 +2026,6 @@ main.thread #workspace{max-width:760px}
   width:100%;max-width:100%;border-radius:0;border-bottom:1px solid var(--line);
   font-size:clamp(19px,1.65vw,23px);font-weight:630;line-height:1.6
 }
-#feed .pager{
-  display:flex;justify-content:flex-end;align-items:center;position:sticky;top:0;
-  z-index:1;margin:0;background:var(--bg);min-height:30px;font-size:13px;
-  font-variant-numeric:tabular-nums;color:var(--soft)
-}
-#feed .pager span{min-width:44px;text-align:center}
 #feed article.response{padding:0;margin-block:0;box-shadow:none;background:transparent}
 #feed .response .replyText,#feed .inlineOffer .previewText{
   font-size:clamp(18px,1.55vw,20px);line-height:1.78;letter-spacing:.012em;
@@ -2108,7 +2084,7 @@ dialog .title #x{color:var(--soft)}
   #sheet .gameList button{padding:12px;gap:10px}
 }
 @media(hover:hover){
-  #sheet .gameList button:hover,#composer #games:hover,#firstLook summary:hover,
+  #sheet .gameList button:hover,#composer #games:hover,
   body header :is(#account,#balance):hover,#feed .response .actions button:hover{
     background:var(--tint);color:var(--green)
   }
@@ -2168,7 +2144,6 @@ dialog .title #x{color:var(--soft)}
 .clips small{flex-basis:100%;font-size:12px;line-height:1.5;color:var(--soft);text-align:left}
 .received img,.received audio{display:block;max-width:100%;max-height:48dvh;object-fit:contain;border-radius:12px}
 #feed .received{margin-block:10px}
-#composer:has(.clips:not(:empty)) + #firstLook{display:none}
 @media(max-width:380px){
   #composer .toolbar{gap:1px}
   #composer .toolbar button:is(#games,#boost){padding-inline:5px}
@@ -2247,7 +2222,6 @@ body[data-mode] button:focus-visible{outline:2px solid var(--caret);outline-offs
  body[data-mode] header .right{gap:0}
  body[data-mode] #composer #price{font-size:11px}
  body[data-mode] #note{font-size:11px;padding:8px 0 10px}
- body[data-mode] #firstLook{margin-top:6px}
 }
 @media(max-width:365px){
  body[data-mode] #composer .toolbar :is(#games,#boost){padding:2px 4px;font-size:13px}
@@ -2298,9 +2272,7 @@ body[data-mode].guest.home main #hero:not([hidden]){margin:0 0 28px}
 body[data-mode].guest.home main #model{margin-bottom:28px}
 body[data-mode].guest.home main #hero .a1mark{width:min(69vw,28dvh,250px)}
 body[data-mode].guest.home main #hero h1:before{opacity:.55}
-body[data-mode].guest.home #firstLook{margin-top:8px}
 body[data-mode].guest.home #workspace #composer[data-ask] textarea{min-height:64px}
-body[data-mode].guest.home #sampleLines{border-color:var(--accent)}
 @media(min-width:761px){
  body[data-mode]:not(.home) header{display:grid;grid-template-columns:1fr auto 1fr}
  body[data-mode]:not(.home) header #model{grid-column:2;grid-row:1}
@@ -2312,9 +2284,6 @@ body[data-mode].guest.home #sampleLines{border-color:var(--accent)}
 body main.thread #workspace:has(.answerStream){max-width:750px;align-self:flex-start;margin:0 auto;padding-bottom:36px}
 #feed:has(.answerStream) .threadHead{margin:0;min-height:40px}
 #feed:has(.answerStream) .bubble{font-weight:680;letter-spacing:.005em;line-height:1.48;font-size:clamp(21px,2.3vw,26px);border:none;margin:4px 0 14px;padding:0}
-#feed:has(.answerStream) .pager{position:sticky;top:0;justify-content:space-between;min-height:40px;background:#fff;z-index:2;border-bottom:1px solid var(--line);color:#65666d}
-#feed .pager strong{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:580;color:#393a40}
-#feed .pager strong:before{content:"";width:8px;height:8px;border-radius:100%;background:#15cad1}
 #feed .answerStream article.response{margin:0;padding:20px 0 16px;display:block;border:none;scroll-margin-top:48px}
 #feed .answerStream article.response+.response{border-top:1px solid var(--line)}
 #feed .answerStream .replyText,#feed .answerStream .received,#feed .answerStream .wordScore{grid-column:1/-1;min-width:0}
@@ -2336,12 +2305,6 @@ body main.thread #workspace:has(.answerStream){max-width:750px;align-self:flex-s
  #feed .answerStream .actions [data-a=more]{margin-left:auto}
  #feed .answerStream .actions [data-a=tip]{min-height:44px}
 }
-#feed .pager em{display:none;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;font-style:normal;font-size:14px;font-weight:550;color:#28292e}
-#feed .pager.pinned em{display:block}
-#feed .pager.pinned strong{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
-#feed .pager.pinned{gap:14px}
-#feed .pager span:empty{display:none}
-#feed .pager span{flex:none;text-align:right}
 #feed:has(.answerStream) .bubble{text-wrap:balance}
 #feed .answerStream .replyText{white-space:pre-wrap}
 #feed .answerStream .actions button:focus-visible{outline-offset:1px}
@@ -2384,8 +2347,8 @@ body[data-mode] header #balance[hidden]{display:none}
 #creditNotice:not([hidden]){
   position:fixed;z-index:40;pointer-events:none;
   top:calc(58px + env(safe-area-inset-top));right:clamp(12px,5vw,64px);
-  color:#143c36;background:#e6faf5;border:1px solid #c4ebe1;border-radius:18px;
-  padding:7px 14px;font:600 13px/1.5 system-ui,sans-serif;
+  color:var(--soft);background:var(--paper);border:0;border-radius:8px;
+  padding:4px 8px;font:400 12px/1.5 system-ui,sans-serif;
   font-variant-numeric:tabular-nums;white-space:pre;
 }
 
@@ -2416,15 +2379,8 @@ body[data-mode] #sheet .preferences>label {margin:0;min-height:44px}
 body[data-mode] #sheet .steps section {margin-bottom:24px}
 body[data-mode] #sheet .steps p {margin:6px 0 0;font-size:15px;line-height:1.7;text-wrap:pretty}
 #sheetTitle:focus{outline:none}
-body[data-mode] #firstLook summary {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px}
-body[data-mode] #firstLook #sampleTitle,body[data-mode] #sampleLines p {white-space:normal;text-wrap:balance;line-break:strict;overflow-wrap:anywhere;min-width:0;max-width:100%;height:auto;line-height:1.55}
-body[data-mode] #firstLook .sampleTools {display:flex;flex-wrap:wrap;gap:6px}
-body[data-mode] #firstLook .sampleTools button {white-space:normal;font-size:14px}
-#moods:not([hidden]) {display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:18px auto 12px}
-body[data-mode] #moods button,body[data-mode] #retrySync {font-size:14px;line-height:1.4;border:1px solid #dedfe5;border-radius:24px;background:white;color:#343641;padding:9px 15px;min-height:42px}
-body[data-mode] #moods button:hover,body[data-mode] #moods button:focus-visible {background:#effbfb;border-color:#6ccdcf}
+body[data-mode] #retrySync {font-size:14px;line-height:1.4;border:1px solid #dedfe5;border-radius:24px;background:white;color:#343641;padding:9px 15px;min-height:42px}
 body[data-mode] #retrySync {margin:4px auto;align-self:center}
-@media(max-width:365px){body[data-mode] #moods button{padding-inline:10px}}
 
 /* Landing and composer */
 #tagline{margin:12px 0 0;font-size:14px;line-height:1.55;color:var(--soft);text-wrap:balance}
@@ -2443,15 +2399,7 @@ body[data-mode] #workspace #composer textarea{max-height:min(26dvh,180px);overfl
 #remaining,#quickRemaining{font-size:12px;color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}
 #remaining:not([hidden]){display:block;padding:0 8px 4px}
 #quickRemaining:not([hidden]){flex:none;font-size:11px}
-body[data-mode] #moods:not([hidden]){display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-body[data-mode] #moods button{border-radius:16px;padding:14px 12px;text-align:left;align-items:start;display:flex;flex-direction:column;font-weight:700;gap:7px}
-#moods button span{font-weight:400;font-size:13px;line-height:1.55;color:var(--soft);text-wrap:pretty}
-body[data-mode] #sampleLines p{word-break:auto-phrase}
 @media(max-width:520px){
- html[lang=en] body[data-mode] #firstLook summary{grid-template-columns:1fr auto;gap:3px 8px}
- html[lang=en] #sampleTitle{grid-row:2;grid-column:1}
- html[lang=en] #firstLook summary svg{grid-column:2;grid-row:1/3}
- body[data-mode] #moods button{padding:10px 8px;font-size:13px}
  body[data-mode] #workspace #composer .toolbar{gap:2px}
  body[data-mode] #workspace #composer .toolbar #price:not(:empty){padding:4px 7px;font-size:12px}
  body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])){flex-wrap:wrap}
@@ -2486,14 +2434,14 @@ body[data-mode] #sheet .gameList button:focus-visible{background:transparent}
   --caret:#d6afff;--wash:#362944;--shadow:0 4px 21px #0003;background:var(--bg)
  }
  body[data-mode=answer]{--wash:#12373c;--caret:#61ecf2}
- body[data-mode] :is(main,header,#note),body[data-mode] #feed:has(.answerStream) .pager{background:var(--bg);color:var(--soft)}
+ body[data-mode] :is(main,header,#note){background:var(--bg);color:var(--soft)}
  body[data-mode] :is(main,header),body[data-mode] header :is(#balance,#language,#account,#menu),
- body[data-mode].home main #hero h1,body[data-mode] #feed :is(.replyText,.pager strong,.bubble),
- body[data-mode] #firstLook :is(summary,button,#sampleTitle,#sampleLabel),body[data-mode] #model button{color:var(--ink)}
+ body[data-mode].home main #hero h1,body[data-mode] #feed :is(.replyText,.bubble),
+ body[data-mode] #model button{color:var(--ink)}
  body[data-mode] #model,body[data-mode] #sheet .gameList button span,body[data-mode] #quick textarea{background:var(--tint)}
  body[data-mode] #model button[aria-pressed=true],body[data-mode] #sheet #apply:enabled,
  body[data-mode] #workspace #composer .toolbar #send:enabled,body[data-mode] #workspace #quick button[type=submit]:enabled{background:var(--ink);color:var(--bg)}
- body[data-mode] #workspace :is(#composer,#quick):not([hidden]),body[data-mode] #moods button,
+ body[data-mode] #workspace :is(#composer,#quick):not([hidden]),
  body[data-mode] #retrySync,body[data-mode] #feed.inbox:has(.inlineOffer),body[data-mode] #threadTray button,body[data-mode] #sheet .gameList button{background:var(--paper);border-color:var(--line);color:var(--ink)}
  body[data-mode] #composer .toolbar{border-color:var(--line)}
  body[data-mode] textarea::placeholder{color:var(--soft)}
@@ -2501,7 +2449,7 @@ body[data-mode] #sheet .gameList button:focus-visible{background:transparent}
  body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{background:#372550;color:#dcc7ff}
  body[data-mode] #workspace #composer .toolbar #send:disabled,body[data-mode] #workspace #quick button[type=submit]:disabled,body[data-mode] #sheet #apply:disabled{background:#373740;color:#a6a6b1}
  body[data-mode] #sheet :is(input,select){background:var(--tint);color:var(--ink);border-color:var(--line)}
- body[data-mode] #moods button:hover,body[data-mode] #sheet .gameList button:hover{background:var(--tint)}
+ body[data-mode] #sheet .gameList button:hover{background:var(--tint)}
 }
 @media(prefers-color-scheme:dark){
  body[data-mode] :is(.a1mark,header .miniBrand){filter:invert(1) hue-rotate(180deg) brightness(1.6);mix-blend-mode:screen}
@@ -2557,3 +2505,8 @@ body[data-mode] #workspace #earnRow button{
 body.home:has(#earnRow:not([hidden])) > output{
   top:calc(54px + env(safe-area-inset-top));bottom:auto;width:max-content;pointer-events:none
 }
+#menu.hasUnread{position:relative}
+#menu.hasUnread::after{content:"";position:absolute;top:5px;right:4px;width:9px;height:9px;border-radius:50%;background:#8054df;box-shadow:0 0 0 2px var(--paper)}
+#histLabel{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+#histLabel button{margin-inline-start:auto;min-height:44px;color:#7650ca;font-size:13px}
+.response .actions{flex-wrap:wrap}

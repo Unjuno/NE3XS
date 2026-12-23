@@ -38,7 +38,7 @@ with sync_playwright() as pw:
    session=c.new_cdp_session(p)
    session.send('WebAuthn.enable')
    session.send('WebAuthn.addVirtualAuthenticator',{'options':{'protocol':'ctap2','transport':'internal','hasResidentKey':True,'hasUserVerification':True,'isUserVerified':True,'automaticPresenceSimulation':True}})
-   p.goto(url);p.wait_for_selector('#firstLook')
+   p.goto(url);p.wait_for_selector('#composer textarea')
    return p
   def frame(p,label,*args):print(label,flush=True);p.wait_for_timeout(150)
   def register(p,mode):

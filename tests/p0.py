@@ -33,7 +33,7 @@ with sync_playwright() as pw:
    session=c.new_cdp_session(p)
    session.send('WebAuthn.enable')
    session.send('WebAuthn.addVirtualAuthenticator',{'options':{'protocol':'ctap2','transport':'internal','hasResidentKey':True,'hasUserVerification':True,'isUserVerified':True,'automaticPresenceSimulation':True}})
-   p.goto(url);p.wait_for_selector('#firstLook')
+   p.goto(url);p.wait_for_selector('#composer textarea')
    return p
   def frame(p,label,*args):print(label,flush=True);p.wait_for_timeout(150)
   def register(p,mode):
@@ -65,7 +65,7 @@ with sync_playwright() as pw:
    assert a.eval_on_selector("#fields","el=>el.scrollWidth<=el.clientWidth+1")
    a.click("#x");a.wait_for_selector("dialog",state="hidden")
   if os.getenv('UX_CAPTURE'):a.wait_for_timeout(500);a.screenshot(path=f'/tmp/home{W}.png')
-  frame(a,'01   初めての NE3XS  ·  質問と回答の例',3)
+  frame(a,'01   初めての NE3XS  ·  質問の入力',3)
   assert a.locator('#model button').count()==2
   for i in range(3):
    a.click('#games');a.click(f'[data-game="{i}"]');a.wait_for_selector('#roundTiles');a.click('#apply')
@@ -82,14 +82,12 @@ with sync_playwright() as pw:
   line.fill("")
   print("PASS header language and draft",W)
   y=line.bounding_box()['y']
-  a.click("#firstLook summary")
   assert abs(line.bounding_box()['y']-y)<1
-  a.click('#anotherSample');frame(a,'01   例を切り替える',2)
-  a.click('#trySample');q=a.input_value('#composer textarea')
+  a.fill('#composer textarea','月にひとつ持っていくなら？');q=a.input_value('#composer textarea')
   assert q=='月にひとつ持っていくなら？'
   assert abs(line.bounding_box()['y']-y)<1 and line.evaluate('el=>document.activeElement===el')
   print('PASS composer anchor',W)
-  frame(a,'02   例を使って質問  ·  送信前に編集できます',2)
+  frame(a,'02   文章で質問  ·  送信前に編集できます',2)
   a.click('#send');a.wait_for_selector('#age');frame(a,'02   初回登録  ·  パスキーを使う',2)
   a.click('dialog [data-a=terms]');a.wait_for_selector('.legal')
   a.click('dialog [data-a=privacy]');a.click('#x')
@@ -138,12 +136,12 @@ with sync_playwright() as pw:
   print('PASS selection and stable history',W)
   a.eval_on_selector('.replyText','el=>{el.textContent=el.textContent.repeat(150)}')
   a.mouse.move(W*.65,430);a.mouse.wheel(0,380);a.wait_for_timeout(280)
-  assert a.eval_on_selector('#scroll','el=>el.scrollTop>0') and a.inner_text('.pager span').startswith('1')
+  assert a.eval_on_selector('#scroll','el=>el.scrollTop>0')
   print('PASS long answer scroll')
   a.eval_on_selector('#scroll','el=>el.scrollTop=el.scrollHeight')
   a.mouse.wheel(0,120);a.wait_for_timeout(250)
-  assert a.inner_text('.pager span').startswith('2')
-  a.mouse.wheel(0,-120);a.wait_for_timeout(320);assert a.inner_text('.pager span').startswith('1')
+  assert not a.locator('.pager').count()
+  a.mouse.wheel(0,-120);a.wait_for_timeout(320)
   a.click(".response [data-a=tip]");a.wait_for_selector(".response .actions small",timeout=10000)
   assert "贈りました" in a.inner_text(".response .actions")
   assert not a.evaluate("location.hash");a.reload();a.wait_for_selector("#hist button",state="attached")

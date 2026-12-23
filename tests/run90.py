@@ -44,7 +44,7 @@ with sync_playwright() as pw:
    session=c.new_cdp_session(p)
    session.send('WebAuthn.enable')
    session.send('WebAuthn.addVirtualAuthenticator',{'options':{'protocol':'ctap2','transport':'internal','hasResidentKey':True,'hasUserVerification':True,'isUserVerified':True,'automaticPresenceSimulation':True}})
-   p.goto(url);p.wait_for_selector('#firstLook')
+   p.goto(url);p.wait_for_selector('#composer textarea')
    return p
   def frame(p,label,*args):print(label,flush=True);p.wait_for_timeout(150)
   def register(p,mode):
@@ -98,13 +98,15 @@ with sync_playwright() as pw:
    p.evaluate("history.back()")
    p.wait_for_selector("dialog",state="hidden",timeout=2000)
    assert p.url==url
-   p.click('#games');assert p.evaluate("document.activeElement.id")=="sheetTitle"
+   p.click('#games');assert p.locator('[data-game]').count()==3 and not p.locator('#suggest').count()
+   assert p.evaluate("document.activeElement.id")=="sheetTitle"
    p.click('#x');p.wait_for_timeout(250)
-   p.click('#firstLook summary');p.screenshot(path='/tmp/sample'+run+'.png')
+   assert not p.locator('#firstLook').count()
    p.click('#language')
    p.screenshot(path='/tmp/en'+run+'.png')
    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-   p.click('#moods button');assert p.input_value('#composer textarea')
+   assert not p.locator('#moods').count()
+   p.fill('#composer textarea','My question');assert p.is_enabled('#send')
    p.fill('#composer textarea','')
    p.click('#language')
    register(p,'ask')
@@ -113,7 +115,7 @@ with sync_playwright() as pw:
    p.wait_for_selector('body:not(.guest)')
    assert p.input_value('#composer textarea')=='テスト下書き',p.input_value('#composer textarea')
    p.screenshot(path='/tmp/reload'+run+'.png')
-   print("PASS age, modal back, games focus, EN, chip, question restore")
+   print("PASS age, modal back, games focus, EN, free text, question restore")
    assert not errors,errors
    for browser in browsers:browser.close()
    proc.stdin.close();proc.wait(timeout=6)
