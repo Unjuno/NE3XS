@@ -136,6 +136,7 @@ const schema = {
     goal: z.enum(["speed","more","metered"]).optional(),
     days: int(1, 7),
     bounty: int(0, 500),
+    maxSpend: int(0, 1000000).optional(),
   },
   reply: { bundle: id.optional(), p: id, body: str.max(6000), ask: int(0, 200) },
   opinion: { p: id },
@@ -571,14 +572,29 @@ async function handle(req, env, usage) {
     // routing could add anything before repeating the market and candidate scans.
     const afterReply=syncRequest && env.stream?.answered && !watching &&
       !composing && !url.searchParams.has("work") && !env.hub;
+    // A fresh, unanswered assignment already occupies this inbox.
+    // Avoid running another global expansion pass on the delivery read.
+    // Leave the pulse due for the next read. Keep unserved questions,
+    // composing and queue recovery on the full path.
+    const receiving=syncRequest && !afterReply && !watching && !composing &&
+      !url.searchParams.has("work") && !env.hub && !env.stream?.refill;
+    const fastInbox=receiving ? `,case when a.mode='answer' and a.seen>unixepoch()-10
+      and exists(select 1 from assignments i join prompts h on h.id=i.p
+        where i.u=a.id and i.skip=0 and i.at>=unixepoch()-1 and h.kind='adaptive'
+        and h.closed=0 and h.expires>unixepoch()
+        and not exists(select 1 from responses where p=i.p))
+      and not exists(select 1 from waiting_first where until_ts>unixepoch())
+      and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
+        and (h.kind!='adaptive' or (h.created<unixepoch()-1 and not exists(select 1 from responses where p=h.id))))
+      then 1 end routed` : "";
     const routed=afterReply ? `,case when a.mode='answer' and a.seen>unixepoch()-10
       and coalesce((select v from config where k='gc'),0)>unixepoch()
       and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
         and h.kind!='follow' and (h.kind!='adaptive' or not exists(select 1 from responses where p=h.id)
           or (h.u<>a.id and not exists(select 1 from assignments where p=h.id and u=a.id))))
-      then 1 end routed` : "";
+      then 1 end routed` : fastInbox;
     const fields=["id","created","mode","seen","lang","tags","cap","stream_rev","sync_changes","secret"];
-    if(afterReply)fields.push("routed");
+    if(afterReply || receiving)fields.push("routed");
     if(sample)fields.push("monthHits");
     if(initialLive)fields.push("emptyKeys","quietPool");
     if(!post)fields.push("legacyQueue");
@@ -1867,7 +1883,8 @@ async function handle(req, env, usage) {
       const queries=[
         skip ? null : Array.of(
           "select prompts.rowid _pos,(closed=0 and expires>unixepoch() and prompts.u<>? and case when prompts.kind='adaptive' then 1 else not exists(select 1 from responses already where already.p=prompts.id and already.u=?) end) _rank,(select iif(recipient is null,1,2) from opinion_queue where p=prompts.id) opinion,(select deadline from opinion_queue where p=prompts.id and recipient=?) extraUntil,case when prompts.kind='adaptive' and prompts.u<>? and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id) then (select json_array(min(at)) from responses where p=prompts.id) end _wave,id,body,(select kinds from post_media where post=prompts.id and expires>unixepoch()) media,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,case when prompts.kind='adaptive' and inbox.at>=prompts.created+15 then inbox.at-prompts.created else 0 end rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,case when inbox.skip=0 then 1 else exists(select 1 from assignments where p=prompts.id and skip=0) end delivered,(select parent from branches where child=prompts.id and author=?) parent,prompts.u=? mine,(select micro from priority_offers o where o.p=prompts.id and o.recipient=? and not exists(select 1 from responses r where r.p=o.p and r.u=o.recipient)) reward," +
-            escrow +
+            // Only pre-policy escrow is a manually releasable bounty.
+            `case when ${escrow}>0 and not exists(select 1 from limits where k='award:'||prompts.id) then ${escrow} else 0 end` +
             " bounty from prompts left join assignments inbox on inbox.p=prompts.id and inbox.u=? where " + promptFilter + " and " +
             "(prompts.u=? or (inbox.skip=0 and "+blocked+"))" +
             " and expires>? order by (_rank and not covered) desc,created desc,prompts.rowid desc limit 40",
@@ -2192,6 +2209,15 @@ async function handle(req, env, usage) {
       cost-=base;
     }
 
+    // Reserve only explicitly authorized additional rewards. An unused
+    // priority fee never increases the number of sponsored recipients.
+    const baseSpend=fee+cost+(b.priority?1:0);
+    const extra=(b.maxSpend??baseSpend)-baseSpend;
+    if(extra<0)fail("PRICE_CHANGED",409);
+    if(extra){
+      if(env.FF_EMP_MUTATIONS_PAUSED==="true")fail("EMP_MUTATIONS_PAUSED",503);
+      if(!aged && !(await one("select 1 where "+earnedSQL,u)))fail("TRANSFER_LOCKED",403);
+    }
     const size =
       preflightSize ??
       (await sql("select 1 as ready").all()).meta?.size_after ??
@@ -2232,9 +2258,20 @@ async function handle(req, env, usage) {
       ),
     );
 
-    if (fee) tx.push(move(u,"sink",fee*M,"question",p));
-    if (cost) tx.push(move(u, "sink", cost * M, "utility", p));
+    // A single insert records independent ledger legs in the same batch
+    // as the prompt. The balance trigger validates each debit in order.
+    const debits=[];
+    if(fee)debits.push(["sink",fee,"question"]);
+    if(cost)debits.push(["sink",cost,"utility"]);
+    if(extra)debits.push(["esc:"+p,extra,"reserve"]);
+    if(debits.length)tx.push(sql(
+      "insert into movements values "+debits.map(()=>"(?,?,?,?,?,?,null,?,?)").join(","),
+      ...debits.flatMap(([dst,amount,kind])=>[movementId(),u,dst,amount*M,kind,p,now,u])
+    ));
 
+    // The policy applies only to new questions. The marker lives at
+    // least as long as the question is eligible for a view reward.
+    tx.push(sql("insert into limits values(?,3,?)","award:"+p,result.expires));
     tx.push(event(u, p));
   }
   if(views){
@@ -2386,7 +2423,7 @@ async function handle(req, env, usage) {
           if (me.created > now - 7 * day)
             tx.push(
               guard(
-                "coalesce((select sum(amount) from movements where issuer=? and dst=? and kind in ('tip','release') and at>?),0)+?<=50000000",
+                "coalesce((select sum(amount) from movements where issuer=? and dst=? and kind in ('tip','release','extra_reward') and at>?),0)+?<=50000000",
                 u,
                 v,
                 now - day,
@@ -2394,6 +2431,8 @@ async function handle(req, env, usage) {
               ),
               clear,
             );
+          if (path === "release")
+            tx.push(guard("not exists(select 1 from limits where k=?)","award:"+p.id),clear);
           if (path === "release")
             tx.push(
               guard(

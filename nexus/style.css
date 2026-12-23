@@ -2542,3 +2542,9 @@ body[data-mode] header #model button{min-height:44px;gap:5px;padding-inline:3px}
   body[data-mode] #model [data-id=answer][aria-pressed=true] svg{color:#126868}
 }
 @media(prefers-reduced-motion:reduce){body[data-mode] #model button{transition:none}}
+
+#composer #price:empty{display:none}
+#composer button#price{border:0;min-height:32px;height:auto;opacity:1}
+#composer button#price:enabled{text-decoration:underline;text-underline-offset:3px}
+#fields .spendLimit{display:grid;gap:8px;font-size:14px;font-weight:650}
+#fields .spendLimit input{width:100%;min-height:48px;border-radius:14px;padding:10px 14px;font-size:20px;font-variant-numeric:tabular-nums}

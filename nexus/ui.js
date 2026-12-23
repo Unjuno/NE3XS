@@ -91,6 +91,7 @@ function ledgerName(kind) {
     {
       contribution: t("ブースト初答報酬","Boost first reply"),
       question:t("質問","Question"),
+      extra_reward:t("追加回答報酬","Extra answer reward"),
       view_reward:t("回答報酬","Answer reward"),
       shortage: t("回答者不足時の報酬","Shortage reward"),
       mine: t("旧評価報酬", "Past rating reward"),
@@ -100,8 +101,8 @@ function ledgerName(kind) {
       priority_slot:t("優先配信枠","Priority delivery"),
       extra_slot:t("追加配信枠","Extra delivery"),
       utility: t("配信・拡張", "Delivery and extras"),
-      reserve: t("懸賞の確保", "Bounty reserved"),
-      refund: t("懸賞の返還", "Bounty refund"),
+      reserve: t("報酬の確保", "Reward budget reserved"),
+      refund: t("未使用分の返還", "Unused budget returned"),
       release: t("懸賞の受取", "Bounty received"),
       tip: t("チップ", "Tip"),
     }[kind] || t("取引", "Transaction")
@@ -1570,8 +1571,8 @@ const policyText = {
     [
       "EMPと退会",
       "EMP and closure",
-      "EMPはサービス内の無償ポイントで、購入・換金・外部売買はできません。初期残高は0 EMPです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。ブーストは混雑時の優先配信です。順番が繰り上がったときだけ1 EMPかかります。優先配信を受けた人には、回答の送信確定時に表示額を還元します。質問者が回答を閲覧すると回答者に1回だけ1 EMPを付与します。質問者は届いた回答ごとに1回、1 EMPを回答者に贈れます。退会で残高と利用権を失い、復元できません。",
-      "EMP is a free in-service point. No purchase, cash redemption or external sale. You start with 0 EMP. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. Boost costs 1 EMP only when your question moves ahead in a busy queue. The priority recipient earns the displayed bonus when their reply is saved. Each answer earns 1 EMP once viewed by the asker. You can tip 1 EMP once per answer to your question. Closing your account permanently ends access to the balance.",
+      "EMPはサービス内の無償ポイントで、購入・換金・外部売買はできません。初期残高は0 EMPです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。ブーストは混雑時の優先配信です。順番が繰り上がったときだけ1 EMPかかります。優先配信を受けた人には、回答の送信確定時に表示額を還元します。回答数は無制限です。読んだ順に3人まで各1 EMPを付与。料金表示から上限を設定すると、4人目以降は追加予算から各1 EMPを支払います。未使用分は終了時または期限後の精算で返還します。質問者は届いた回答ごとに1回、1 EMPを回答者に贈れます。退会で残高と利用権を失い、復元できません。",
+      "EMP is a free in-service point. No purchase, cash redemption or external sale. You start with 0 EMP. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. Boost costs 1 EMP only when your question moves ahead in a busy queue. The priority recipient earns the displayed bonus when their reply is saved. Replies are unlimited. The first three distinct respondents read earn 1 EMP each. Tap the price to fund more at 1 EMP each. Unused funds return on close or cleanup after expiry. You can tip 1 EMP once per answer to your question. Closing your account permanently ends access to the balance.",
     ],
     [
       "変更・中断",
@@ -2086,7 +2087,7 @@ async function sync(force = false, starter) {
       const [h,second]=v.history;
       const single=h?.delta===gain && (!second || second.at<h.at);
       const label=single && h.kind==="tip" ? t("チップ","Tip")
-        : single && h.kind==="view_reward" ? t("回答が読まれました","Your answer was read")
+        : single && ["view_reward","extra_reward"].includes(h.kind) ? t("回答が読まれました","Your answer was read")
         : single && ["shortage","contribution","view_reward","priority_bonus"].includes(h.kind)
         ? t("回答報酬","Answer reward") : t("残高","Balance");
       creditNotice(label,gain);
@@ -2183,18 +2184,23 @@ const promptBy = (id) =>
 function baseFee(v){
   return data && (v.priority || v.days!==1) ? 3 : data?.fee??0;
 }
+let spendLimit=null;
 function estimate(v) {
   return (
     baseFee(v) + (data?.boostPrices??[0,1,1])[v.priority] + 2*(v.days-1)
   );
 }
 function price() {
-  const amount = estimate(cfg);
+  const base=estimate(cfg);
+  if(spendLimit && (spendLimit.scope!==scope || spendLimit.base!==base))spendLimit=null;
+  const amount=spendLimit?.max??base;
+  $("#price").disabled=busy || mode!=="ask" || !data;
+  $("#price").title=t("最大支払額を設定","Set spending limit");
   $("#price").textContent =
     mode !== "ask"
       ? ""
       : amount
-        ? (cfg.priority?t("最大","Up to "):"")+amount+" EMP"
+        ? (cfg.priority||spendLimit?t("最大","Up to "):"")+amount+" EMP"
         : data?.dailyFree ? t("無料枠","Free turn") : t("初回無料", "First free");
   const boost=$("#boost");
   boost.hidden = mode !== "ask" || !data;
@@ -2207,7 +2213,7 @@ function price() {
   row.hidden = !missing;
   if(missing){
     $("#shortfall").textContent = missing;
-    $("#earnRule").textContent = t("回答が読まれると1 EMP","Earn 1 EMP when your reply is read");
+    $("#earnRule").textContent = t("読まれた先着3人に各1 EMP","1 EMP each for the first three read");
     const earn = row.querySelector("button");
     earn.textContent = t("答えて稼ぐ","Answer to earn");
     earn.disabled = busy || preparing || !!modeFlight;
@@ -3084,7 +3090,7 @@ function guide() {
     t("NE3XSの使い方", "How it works"),
     '<div class="steps">'+[
       [t("聞く","Ask"),t("名前は表示されません。EMPは質問やチップに使うポイントです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。","Ask anonymously. EMP are points for questions and tips. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions.")],
-      [t("答えが届く","Receive replies"),t("届いた回答は順番に読めます。回答が来ないこともあります。自分が「答える」で書いた回答が質問者に読まれると、1 EMPを受け取れます。","Read replies in order. Replies are not guaranteed. Choose Answer to earn 1 EMP when the asker reads your reply.")],
+      [t("答えが届く","Receive replies"),t("届いた回答は順番に読めます。回答が来ないこともあります。報酬は読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。","Read replies in order. Replies are not guaranteed. The first three people read earn 1 EMP each. Extra rewards depend on the asker’s budget.")],
       [t("チップ","Tip"),t("チップは回答ごとに1回、1 EMPを贈れます。","You can tip 1 EMP once per reply.")]
     ].map(([title,body],i)=>"<section><strong>"+(i+1)+"　"+title+"</strong><p>"+body+"</p></section>").join("")+"</div>"+
       terms(),
@@ -3146,7 +3152,34 @@ const langs = [
   ["pt", "Português"],
 ];
 const languageName = (code) => langs.find(([k]) => code === k)?.[1] || code;
+$("#price").onclick=()=>{
+  if(busy || !data || mode!=="ask")return;
+  const base=estimate(cfg), limit=Math.max(base,Math.min(1000000,Math.floor(data.balance/1e6)));
+  const enabled=data.transferUnlocked && limit>base, account=scope;
+  sheet(t("最大支払額","Spending limit"),
+    "<p>"+t("回答は何件でも届きます。読んだ順に3人まで各1 EMP。4人目からは追加予算で各1 EMPを支払います。","Replies are unlimited. The first three people whose replies you read earn 1 EMP each. Each additional reward costs you 1 EMP.")+"</p>"+
+    "<p>"+t("基本料金・オプション込み ","Including fees and options ")+base+" EMP</p>"+
+    (enabled?'<label class="spendLimit">'+t("合計上限（EMP）","Maximum total (EMP)")+
+     '<input required type="number" name="limit" inputmode="numeric" step="1" min="'+base+'" max="'+limit+'" value="'+(spendLimit?.max??base)+'"></label><p id="awardCount" aria-live="polite"></p>':
+     "<p>"+(data.transferUnlocked?t("追加予算を設定するには残高が必要です。","More balance is needed for extra rewards."):t("追加予算は原則、登録24時間後から設定できます。","Extra rewards normally unlock after 24 hours."))+"</p>")+
+    "<p>"+t("追加分は投稿時に確保し、終了時または期限後の精算で未使用分を返します。チップは別料金です。","Extra funds are reserved on posting. Unused funds return on close or during cleanup after expiry. Tips are separate.")+"</p>",
+    enabled?t("設定する","Apply"):t("閉じる","Close"),({limit:value})=>{
+      if(account!==scope || base!==estimate(cfg) || mode!=="ask")return;
+      const max=Number(value);
+      spendLimit=enabled&&Number.isSafeInteger(max)&&max>base&&max<=limit?{scope,base,max}:null;
+      price();updateSend();
+    });
+  if(enabled){
+    const input=$('#fields [name=limit]');
+    input.oninput=()=>{
+      $("#apply").disabled=!input.validity.valid;
+      $("#awardCount").textContent=input.validity.valid?t("報酬は最大"+(3+Number(input.value)-base)+"人まで","Up to "+(3+Number(input.value)-base)+" rewarded respondents"):t(base+"〜"+limit+"の整数で指定してください","Enter a whole number from "+base+" to "+limit);
+    };
+    input.oninput();
+  }
+};
 function clearDelivery() {
+  spendLimit=null;
   delete cfg.goal;
   Object.assign(cfg, { priority: 0, days: 1, bounty: 0, tag: "" });
 }
@@ -3195,8 +3228,8 @@ function amount(action, id) {
         .join("") +
       "</div><p>" +
       t(
-        "通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。回答が質問者に読まれると1 EMPを受け取れます。",
-        "Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. Earn 1 EMP when the asker reads your answer.",
+        "通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。報酬は読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。",
+        "Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. The first three respondents read earn 1 EMP each. Extra rewards depend on the budget.",
       ) +
       "</p>",
     confirmText(),
@@ -3750,13 +3783,14 @@ $("#composer").onsubmit = async (ev) => {
   if (busy || $("#send").disabled) return;
   let body = postBody(draft.value,bundle);
   const approvedFee = baseFee(cfg);
+  const approvedBase=estimate(cfg);
   const approvedBoost=(data.boostPrices??[0,1,1])[cfg.priority];
   let send = async () => {
     busy = true;
     $("#send").disabled = true;
     draft.readOnly = true;
     $("#composer").setAttribute("aria-busy", "true");
-    $("#price").setAttribute("role", "status");
+    $("#price").disabled=true;
     $("#price").textContent = t("送信中…", "Sending…");
     try {
       const owner=scope;
@@ -3797,6 +3831,7 @@ $("#composer").onsubmit = async (ev) => {
         let result = await submitDraft("prompt", {
           ...cfg, ...stored,
           fee: approvedFee,
+          ...(cost>approvedBase?{maxSpend:cost}:{}),
           ...(cfg.goal==="speed"?{boostFee:approvedBoost}:{}),
           body,
           context: [],
@@ -3857,7 +3892,7 @@ $("#composer").onsubmit = async (ev) => {
   let cost = price();
   if (mode === "ask" && shortage(cost))
     return sheet(shortage(cost),
-      "<p>"+t("回答が質問者に読まれると、1件につき1 EMPを受け取れます。","Earn 1 EMP when the asker reads your answer.")+"</p><p>"+
+      "<p>"+t("読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。","The first three respondents read earn 1 EMP each. Extra rewards depend on the budget.")+"</p><p>"+
       t("下書きはそのまま残ります。","Your draft will be saved.")+"</p>",
       t("答える","Answer"), () => changeMode("answer"));
   if (mode === "ask" && cost)
@@ -3870,8 +3905,9 @@ $("#composer").onsubmit = async (ev) => {
         " · " +
         cfg.days +
         t("日</p><p>", "d</p><p>") +
+        (cost>approvedBase?t("追加報酬の確保 "+(cost-approvedBase)+" EMP。未使用分は終了後に返還。","Reserving "+(cost-approvedBase)+" EMP for extra rewards. Unused funds are returned.")+"</p><p>":"")+
         (cfg.priority?t("送信後の残高は最低 ", "Minimum remaining balance: "):t("送信後の残高 ", "Remaining balance: "))+compactEmp(data.balance-cost*1e6)+"</p>",
-      t("送信", "Send") + " · " + (cfg.priority?t("最大","Up to "):"")+cost+" EMP",
+      t("送信", "Send") + " · " + (cfg.priority||spendLimit?t("最大","Up to "):"")+cost+" EMP",
       send,
     );
   try {

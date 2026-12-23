@@ -1,0 +1,2444 @@
+{
+  "cand1033": [
+    {
+      "variant": "cand103",
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        1303,
+        1303,
+        1303,
+        1303,
+        1304,
+        1373,
+        1623,
+        1635
+      ],
+      "nums": [
+        13,
+        9,
+        12,
+        14,
+        11,
+        13,
+        16,
+        8
+      ],
+      "first": {
+        "read": 7505,
+        "write": 674,
+        "sql": 268
+      },
+      "routing": {
+        "read": 74144,
+        "write": 3772,
+        "sql": 1494
+      },
+      "m": {
+        "read": 81624,
+        "write": 4776,
+        "sql": 1562
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 96,
+        "paid": 96,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 96,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand103",
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        1260,
+        1260,
+        1260,
+        1260,
+        1260,
+        1260,
+        1260,
+        1365
+      ],
+      "nums": [
+        12,
+        11,
+        19,
+        16,
+        12,
+        7,
+        9,
+        10
+      ],
+      "first": {
+        "read": 5579,
+        "write": 655,
+        "sql": 261
+      },
+      "routing": {
+        "read": 71932,
+        "write": 3727,
+        "sql": 1487
+      },
+      "m": {
+        "read": 79573,
+        "write": 4741,
+        "sql": 1565
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 96,
+        "paid": 96,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 96,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand103",
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        962,
+        963,
+        963,
+        973,
+        973,
+        973,
+        973,
+        1057
+      ],
+      "nums": [
+        15,
+        12,
+        14,
+        13,
+        12,
+        6,
+        11,
+        13
+      ],
+      "first": {
+        "read": 5502,
+        "write": 637,
+        "sql": 261
+      },
+      "routing": {
+        "read": 71890,
+        "write": 3714,
+        "sql": 1489
+      },
+      "m": {
+        "read": 79352,
+        "write": 4718,
+        "sql": 1557
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 96,
+        "paid": 96,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 96,
+        "held": 0
+      },
+      "refund": 0
+    }
+  ],
+  "cand104c3": [
+    {
+      "variant": "cand104c",
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        816,
+        821,
+        826,
+        826,
+        826,
+        826,
+        826,
+        826
+      ],
+      "nums": [
+        18,
+        11,
+        15,
+        7,
+        11,
+        14,
+        7,
+        13
+      ],
+      "first": {
+        "read": 3063,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 71063,
+        "write": 3695,
+        "sql": 1445
+      },
+      "m": {
+        "read": 77141,
+        "write": 3983,
+        "sql": 1517
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        803,
+        806,
+        806,
+        806,
+        808,
+        818,
+        818,
+        819
+      ],
+      "nums": [
+        16,
+        11,
+        12,
+        9,
+        12,
+        10,
+        13,
+        13
+      ],
+      "first": {
+        "read": 3049,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 70728,
+        "write": 3690,
+        "sql": 1445
+      },
+      "m": {
+        "read": 76792,
+        "write": 3971,
+        "sql": 1510
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        764,
+        767,
+        767,
+        769,
+        774,
+        774,
+        775,
+        775
+      ],
+      "nums": [
+        13,
+        15,
+        13,
+        11,
+        10,
+        10,
+        11,
+        13
+      ],
+      "first": {
+        "read": 3061,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 70607,
+        "write": 3690,
+        "sql": 1445
+      },
+      "m": {
+        "read": 76638,
+        "write": 3974,
+        "sql": 1513
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    }
+  ],
+  "cand104c5": [
+    {
+      "variant": "cand104c",
+      "maxSpend": 5,
+      "count": 8,
+      "times": [
+        807,
+        889,
+        891,
+        898,
+        898,
+        898,
+        898,
+        899
+      ],
+      "nums": [
+        12,
+        12,
+        11,
+        9,
+        11,
+        9,
+        15,
+        17
+      ],
+      "first": {
+        "read": 3220,
+        "write": 694,
+        "sql": 184
+      },
+      "routing": {
+        "read": 71229,
+        "write": 3784,
+        "sql": 1445
+      },
+      "m": {
+        "read": 78878,
+        "write": 4254,
+        "sql": 1507
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 40,
+        "paid": 40,
+        "fees": 24,
+        "extra": 16,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 5,
+      "count": 8,
+      "times": [
+        718,
+        725,
+        787,
+        790,
+        792,
+        794,
+        794,
+        794
+      ],
+      "nums": [
+        11,
+        7,
+        20,
+        11,
+        14,
+        12,
+        9,
+        12
+      ],
+      "first": {
+        "read": 3210,
+        "write": 694,
+        "sql": 184
+      },
+      "routing": {
+        "read": 71421,
+        "write": 3767,
+        "sql": 1445
+      },
+      "m": {
+        "read": 78879,
+        "write": 4221,
+        "sql": 1507
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 40,
+        "paid": 40,
+        "fees": 24,
+        "extra": 16,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 5,
+      "count": 8,
+      "times": [
+        663,
+        695,
+        698,
+        698,
+        703,
+        703,
+        704,
+        704
+      ],
+      "nums": [
+        11,
+        12,
+        14,
+        15,
+        15,
+        6,
+        11,
+        12
+      ],
+      "first": {
+        "read": 3198,
+        "write": 694,
+        "sql": 184
+      },
+      "routing": {
+        "read": 71196,
+        "write": 3778,
+        "sql": 1445
+      },
+      "m": {
+        "read": 78601,
+        "write": 4235,
+        "sql": 1510
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 40,
+        "paid": 40,
+        "fees": 24,
+        "extra": 16,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    }
+  ],
+  "cand103": [
+    {
+      "times": [
+        0.3735105640007532,
+        6.133279813999252
+      ],
+      "counts": [
+        2,
+        1
+      ],
+      "read": 1007,
+      "write": 231,
+      "sql": 110
+    },
+    {
+      "times": [
+        0.3982915610031341,
+        5.839864880996174
+      ],
+      "counts": [
+        2,
+        1
+      ],
+      "read": 1023,
+      "write": 232,
+      "sql": 114
+    }
+  ],
+  "cand104c": [
+    {
+      "times": [
+        0.42942523500096286,
+        6.02249731199845
+      ],
+      "counts": [
+        2,
+        1
+      ],
+      "read": 1086,
+      "write": 237,
+      "sql": 112
+    },
+    {
+      "times": [
+        0.3844488799950341,
+        5.848781181004597
+      ],
+      "counts": [
+        2,
+        1
+      ],
+      "read": 1086,
+      "write": 235,
+      "sql": 112
+    }
+  ],
+  "paid4": [
+    {
+      "variant": "cand103",
+      "maxSpend": 3,
+      "count": 1,
+      "times": [
+        265
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 270,
+        "write": 99,
+        "sql": 57
+      },
+      "routing": {
+        "read": 504,
+        "write": 154,
+        "sql": 83
+      },
+      "m": {
+        "read": 628,
+        "write": 188,
+        "sql": 90
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 3,
+      "count": 1,
+      "times": [
+        147
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 210,
+        "write": 96,
+        "sql": 23
+      },
+      "routing": {
+        "read": 495,
+        "write": 154,
+        "sql": 80
+      },
+      "m": {
+        "read": 677,
+        "write": 188,
+        "sql": 87
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 5,
+      "count": 1,
+      "times": [
+        168
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 219,
+        "write": 106,
+        "sql": 23
+      },
+      "routing": {
+        "read": 518,
+        "write": 164,
+        "sql": 80
+      },
+      "m": {
+        "read": 711,
+        "write": 198,
+        "sql": 87
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 2
+      },
+      "refund": 2
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 5,
+      "count": 1,
+      "times": [
+        154
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 228,
+        "write": 106,
+        "sql": 23
+      },
+      "routing": {
+        "read": 517,
+        "write": 164,
+        "sql": 80
+      },
+      "m": {
+        "read": 710,
+        "write": 198,
+        "sql": 87
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 2
+      },
+      "refund": 2
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 3,
+      "count": 1,
+      "times": [
+        172
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 210,
+        "write": 96,
+        "sql": 23
+      },
+      "routing": {
+        "read": 494,
+        "write": 154,
+        "sql": 80
+      },
+      "m": {
+        "read": 676,
+        "write": 188,
+        "sql": 87
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand103",
+      "maxSpend": 3,
+      "count": 1,
+      "times": [
+        259
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 270,
+        "write": 99,
+        "sql": 57
+      },
+      "routing": {
+        "read": 506,
+        "write": 154,
+        "sql": 83
+      },
+      "m": {
+        "read": 630,
+        "write": 188,
+        "sql": 90
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 3,
+      "count": 1,
+      "times": [
+        167
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 210,
+        "write": 96,
+        "sql": 23
+      },
+      "routing": {
+        "read": 494,
+        "write": 154,
+        "sql": 80
+      },
+      "m": {
+        "read": 676,
+        "write": 188,
+        "sql": 87
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand103",
+      "maxSpend": 3,
+      "count": 1,
+      "times": [
+        277
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 270,
+        "write": 99,
+        "sql": 57
+      },
+      "routing": {
+        "read": 502,
+        "write": 154,
+        "sql": 83
+      },
+      "m": {
+        "read": 626,
+        "write": 188,
+        "sql": 90
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "maxSpend": 5,
+      "count": 1,
+      "times": [
+        234
+      ],
+      "nums": [
+        3
+      ],
+      "first": {
+        "read": 219,
+        "write": 106,
+        "sql": 23
+      },
+      "routing": {
+        "read": 519,
+        "write": 164,
+        "sql": 80
+      },
+      "m": {
+        "read": 712,
+        "write": 198,
+        "sql": 87
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 3,
+        "paid": 3,
+        "fees": 3,
+        "extra": 0,
+        "refund": 0,
+        "minted": 3,
+        "held": 2
+      },
+      "refund": 2
+    }
+  ],
+  "preOptimization": {
+    "cand1033": [
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          957,
+          958,
+          971,
+          971,
+          971,
+          971,
+          971,
+          1068
+        ],
+        "nums": [
+          10,
+          14,
+          15,
+          11,
+          15,
+          11,
+          12,
+          8
+        ],
+        "first": {
+          "read": 5584,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 71622,
+          "write": 3711,
+          "sql": 1487
+        },
+        "m": {
+          "read": 79111,
+          "write": 4728,
+          "sql": 1552
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 96,
+          "paid": 96,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 96,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1360,
+          1360,
+          1360,
+          1360,
+          1360,
+          1360,
+          1360,
+          1502
+        ],
+        "nums": [
+          12,
+          11,
+          13,
+          15,
+          10,
+          10,
+          10,
+          15
+        ],
+        "first": {
+          "read": 5580,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 72544,
+          "write": 3754,
+          "sql": 1489
+        },
+        "m": {
+          "read": 80169,
+          "write": 4771,
+          "sql": 1570
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 96,
+          "paid": 96,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 96,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1104,
+          1106,
+          1106,
+          1106,
+          1122,
+          1123,
+          1123,
+          1242
+        ],
+        "nums": [
+          7,
+          6,
+          16,
+          17,
+          16,
+          12,
+          11,
+          11
+        ],
+        "first": {
+          "read": 5566,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 72802,
+          "write": 3739,
+          "sql": 1489
+        },
+        "m": {
+          "read": 80327,
+          "write": 4740,
+          "sql": 1554
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 96,
+          "paid": 96,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 96,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          849,
+          849,
+          849,
+          849,
+          849,
+          850,
+          856,
+          943
+        ],
+        "nums": [
+          11,
+          13,
+          12,
+          14,
+          15,
+          8,
+          11,
+          12
+        ],
+        "first": {
+          "read": 5506,
+          "write": 637,
+          "sql": 261
+        },
+        "routing": {
+          "read": 72414,
+          "write": 3714,
+          "sql": 1490
+        },
+        "m": {
+          "read": 79871,
+          "write": 4715,
+          "sql": 1555
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 96,
+          "paid": 96,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 96,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          804,
+          804,
+          804,
+          804,
+          804,
+          806,
+          811,
+          901
+        ],
+        "nums": [
+          11,
+          11,
+          9,
+          6,
+          19,
+          11,
+          15,
+          14
+        ],
+        "first": {
+          "read": 5562,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 72974,
+          "write": 3751,
+          "sql": 1489
+        },
+        "m": {
+          "read": 80489,
+          "write": 4752,
+          "sql": 1554
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 96,
+          "paid": 96,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 96,
+          "held": 0
+        },
+        "refund": 0
+      }
+    ],
+    "cand1043": [
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1175,
+          1175,
+          1175,
+          1175,
+          1176,
+          1176,
+          1493,
+          1495
+        ],
+        "nums": [
+          11,
+          10,
+          20,
+          13,
+          11,
+          11,
+          8,
+          12
+        ],
+        "first": {
+          "read": 7493,
+          "write": 690,
+          "sql": 291
+        },
+        "routing": {
+          "read": 74344,
+          "write": 3773,
+          "sql": 1517
+        },
+        "m": {
+          "read": 80364,
+          "write": 4051,
+          "sql": 1579
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 24,
+          "paid": 24,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1254,
+          1257,
+          1272,
+          1272,
+          1272,
+          1272,
+          1277,
+          1433
+        ],
+        "nums": [
+          16,
+          11,
+          8,
+          11,
+          15,
+          10,
+          16,
+          9
+        ],
+        "first": {
+          "read": 5583,
+          "write": 671,
+          "sql": 269
+        },
+        "routing": {
+          "read": 73247,
+          "write": 3773,
+          "sql": 1498
+        },
+        "m": {
+          "read": 79536,
+          "write": 4070,
+          "sql": 1579
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 24,
+          "paid": 24,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          939,
+          940,
+          942,
+          942,
+          950,
+          950,
+          950,
+          1036
+        ],
+        "nums": [
+          9,
+          8,
+          14,
+          11,
+          10,
+          19,
+          12,
+          13
+        ],
+        "first": {
+          "read": 5508,
+          "write": 653,
+          "sql": 269
+        },
+        "routing": {
+          "read": 72122,
+          "write": 3714,
+          "sql": 1497
+        },
+        "m": {
+          "read": 78459,
+          "write": 3995,
+          "sql": 1562
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 24,
+          "paid": 24,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1089,
+          1089,
+          1089,
+          1089,
+          1089,
+          1089,
+          1089,
+          1203
+        ],
+        "nums": [
+          16,
+          20,
+          9,
+          10,
+          6,
+          12,
+          13,
+          10
+        ],
+        "first": {
+          "read": 5519,
+          "write": 653,
+          "sql": 269
+        },
+        "routing": {
+          "read": 72784,
+          "write": 3725,
+          "sql": 1498
+        },
+        "m": {
+          "read": 78742,
+          "write": 4006,
+          "sql": 1563
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 24,
+          "paid": 24,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          914,
+          914,
+          914,
+          924,
+          924,
+          924,
+          924,
+          1035
+        ],
+        "nums": [
+          15,
+          11,
+          10,
+          14,
+          10,
+          8,
+          14,
+          14
+        ],
+        "first": {
+          "read": 5558,
+          "write": 671,
+          "sql": 269
+        },
+        "routing": {
+          "read": 72646,
+          "write": 3757,
+          "sql": 1497
+        },
+        "m": {
+          "read": 78832,
+          "write": 4041,
+          "sql": 1565
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 24,
+          "paid": 24,
+          "fees": 24,
+          "extra": 0,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      }
+    ],
+    "cand1045": [
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1012,
+          1012,
+          1012,
+          1013,
+          1046,
+          1046,
+          1219,
+          1230
+        ],
+        "nums": [
+          17,
+          9,
+          11,
+          19,
+          8,
+          7,
+          9,
+          16
+        ],
+        "first": {
+          "read": 7641,
+          "write": 770,
+          "sql": 299
+        },
+        "routing": {
+          "read": 74973,
+          "write": 3867,
+          "sql": 1525
+        },
+        "m": {
+          "read": 82425,
+          "write": 4324,
+          "sql": 1590
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 40,
+          "paid": 40,
+          "fees": 24,
+          "extra": 16,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1225,
+          1226,
+          1228,
+          1228,
+          1241,
+          1241,
+          1241,
+          1336
+        ],
+        "nums": [
+          10,
+          9,
+          16,
+          12,
+          13,
+          12,
+          15,
+          9
+        ],
+        "first": {
+          "read": 5695,
+          "write": 751,
+          "sql": 277
+        },
+        "routing": {
+          "read": 73406,
+          "write": 3848,
+          "sql": 1506
+        },
+        "m": {
+          "read": 80937,
+          "write": 4305,
+          "sql": 1571
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 40,
+          "paid": 40,
+          "fees": 24,
+          "extra": 16,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1200,
+          1201,
+          1202,
+          1214,
+          1215,
+          1215,
+          1215,
+          1312
+        ],
+        "nums": [
+          10,
+          13,
+          10,
+          11,
+          14,
+          8,
+          11,
+          19
+        ],
+        "first": {
+          "read": 5678,
+          "write": 751,
+          "sql": 277
+        },
+        "routing": {
+          "read": 73164,
+          "write": 3856,
+          "sql": 1505
+        },
+        "m": {
+          "read": 80859,
+          "write": 4329,
+          "sql": 1570
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 40,
+          "paid": 40,
+          "fees": 24,
+          "extra": 16,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1292,
+          1294,
+          1306,
+          1306,
+          1306,
+          1306,
+          1306,
+          1403
+        ],
+        "nums": [
+          12,
+          13,
+          16,
+          9,
+          9,
+          13,
+          11,
+          13
+        ],
+        "first": {
+          "read": 5692,
+          "write": 751,
+          "sql": 277
+        },
+        "routing": {
+          "read": 72853,
+          "write": 3852,
+          "sql": 1505
+        },
+        "m": {
+          "read": 80273,
+          "write": 4312,
+          "sql": 1573
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 40,
+          "paid": 40,
+          "fees": 24,
+          "extra": 16,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          835,
+          835,
+          835,
+          836,
+          837,
+          842,
+          842,
+          926
+        ],
+        "nums": [
+          11,
+          16,
+          11,
+          9,
+          11,
+          13,
+          12,
+          13
+        ],
+        "first": {
+          "read": 5688,
+          "write": 751,
+          "sql": 277
+        },
+        "routing": {
+          "read": 72877,
+          "write": 3843,
+          "sql": 1505
+        },
+        "m": {
+          "read": 80330,
+          "write": 4316,
+          "sql": 1570
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 40,
+          "paid": 40,
+          "fees": 24,
+          "extra": 16,
+          "refund": 0,
+          "minted": 24,
+          "held": 0
+        },
+        "refund": 0
+      }
+    ],
+    "cand103": [
+      {
+        "times": [
+          0.42857124200236285,
+          6.0140733840016765
+        ],
+        "counts": [
+          2,
+          1
+        ],
+        "read": 1005,
+        "write": 231,
+        "sql": 110
+      },
+      {
+        "times": [
+          0.3657091880013468,
+          5.8408583760028705
+        ],
+        "counts": [
+          2,
+          1
+        ],
+        "read": 1009,
+        "write": 231,
+        "sql": 110
+      }
+    ],
+    "cand104": [
+      {
+        "times": [
+          0.41120070699980715,
+          5.873620744001528
+        ],
+        "counts": [
+          2,
+          1
+        ],
+        "read": 1068,
+        "write": 240,
+        "sql": 112
+      },
+      {
+        "times": [
+          0.368552940999507,
+          5.833664499994484
+        ],
+        "counts": [
+          2,
+          1
+        ],
+        "read": 1066,
+        "write": 243,
+        "sql": 112
+      }
+    ],
+    "paid4": [
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 1,
+        "times": [
+          246
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 270,
+          "write": 99,
+          "sql": 57
+        },
+        "routing": {
+          "read": 505,
+          "write": 154,
+          "sql": 83
+        },
+        "m": {
+          "read": 629,
+          "write": 188,
+          "sql": 90
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 1,
+        "times": [
+          283
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 261,
+          "write": 101,
+          "sql": 58
+        },
+        "routing": {
+          "read": 507,
+          "write": 156,
+          "sql": 84
+        },
+        "m": {
+          "read": 689,
+          "write": 190,
+          "sql": 91
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 1,
+        "times": [
+          269
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 277,
+          "write": 111,
+          "sql": 59
+        },
+        "routing": {
+          "read": 526,
+          "write": 166,
+          "sql": 85
+        },
+        "m": {
+          "read": 719,
+          "write": 200,
+          "sql": 92
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 2
+        },
+        "refund": 2
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 1,
+        "times": [
+          275
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 277,
+          "write": 111,
+          "sql": 59
+        },
+        "routing": {
+          "read": 526,
+          "write": 166,
+          "sql": 85
+        },
+        "m": {
+          "read": 719,
+          "write": 200,
+          "sql": 92
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 2
+        },
+        "refund": 2
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 1,
+        "times": [
+          288
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 261,
+          "write": 101,
+          "sql": 58
+        },
+        "routing": {
+          "read": 507,
+          "write": 156,
+          "sql": 84
+        },
+        "m": {
+          "read": 689,
+          "write": 190,
+          "sql": 91
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 1,
+        "times": [
+          294
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 270,
+          "write": 99,
+          "sql": 57
+        },
+        "routing": {
+          "read": 502,
+          "write": 154,
+          "sql": 83
+        },
+        "m": {
+          "read": 626,
+          "write": 188,
+          "sql": 90
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 1,
+        "times": [
+          273
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 261,
+          "write": 101,
+          "sql": 58
+        },
+        "routing": {
+          "read": 507,
+          "write": 156,
+          "sql": 84
+        },
+        "m": {
+          "read": 689,
+          "write": 190,
+          "sql": 91
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 1,
+        "times": [
+          331
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 270,
+          "write": 99,
+          "sql": 57
+        },
+        "routing": {
+          "read": 504,
+          "write": 154,
+          "sql": 83
+        },
+        "m": {
+          "read": 628,
+          "write": 188,
+          "sql": 90
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 0
+        },
+        "refund": 0
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 1,
+        "times": [
+          265
+        ],
+        "nums": [
+          3
+        ],
+        "first": {
+          "read": 277,
+          "write": 111,
+          "sql": 59
+        },
+        "routing": {
+          "read": 527,
+          "write": 166,
+          "sql": 85
+        },
+        "m": {
+          "read": 720,
+          "write": 200,
+          "sql": 92
+        },
+        "audit": {
+          "net": 0,
+          "mismatches": 0,
+          "rewarded": 3,
+          "paid": 3,
+          "fees": 3,
+          "extra": 0,
+          "refund": 0,
+          "minted": 3,
+          "held": 2
+        },
+        "refund": 2
+      }
+    ],
+    "affinity": [
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          923,
+          923,
+          923,
+          923,
+          923,
+          925,
+          925,
+          1026
+        ],
+        "first": {
+          "read": 5506,
+          "write": 637,
+          "sql": 261
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          946,
+          964,
+          964,
+          964,
+          964,
+          965,
+          965,
+          1055
+        ],
+        "first": {
+          "read": 5515,
+          "write": 653,
+          "sql": 269
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1061,
+          1061,
+          1061,
+          1066,
+          1075,
+          1075,
+          1075,
+          1161
+        ],
+        "first": {
+          "read": 5688,
+          "write": 751,
+          "sql": 277
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          951,
+          951,
+          951,
+          953,
+          954,
+          956,
+          964,
+          1068
+        ],
+        "first": {
+          "read": 5514,
+          "write": 653,
+          "sql": 269
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1064,
+          1064,
+          1064,
+          1064,
+          1064,
+          1064,
+          1064,
+          1154
+        ],
+        "first": {
+          "read": 5685,
+          "write": 751,
+          "sql": 277
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          820,
+          821,
+          821,
+          821,
+          821,
+          821,
+          821,
+          929
+        ],
+        "first": {
+          "read": 5598,
+          "write": 655,
+          "sql": 254
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1098,
+          1100,
+          1100,
+          1100,
+          1100,
+          1100,
+          1302,
+          1317
+        ],
+        "first": {
+          "read": 7570,
+          "write": 752,
+          "sql": 299
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          954,
+          955,
+          955,
+          955,
+          956,
+          956,
+          956,
+          1080
+        ],
+        "first": {
+          "read": 5574,
+          "write": 655,
+          "sql": 261
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1011,
+          1011,
+          1011,
+          1012,
+          1012,
+          1019,
+          1019,
+          1126
+        ],
+        "first": {
+          "read": 5564,
+          "write": 671,
+          "sql": 269
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          932,
+          961,
+          961,
+          961,
+          961,
+          962,
+          962,
+          1172
+        ],
+        "first": {
+          "read": 5612,
+          "write": 733,
+          "sql": 277
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          973,
+          973,
+          973,
+          983,
+          985,
+          985,
+          1218,
+          1218
+        ],
+        "first": {
+          "read": 7514,
+          "write": 690,
+          "sql": 291
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          970,
+          971,
+          971,
+          971,
+          971,
+          971,
+          971,
+          1083
+        ],
+        "first": {
+          "read": 5510,
+          "write": 637,
+          "sql": 261
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          912,
+          912,
+          915,
+          915,
+          915,
+          916,
+          916,
+          1029
+        ],
+        "first": {
+          "read": 5582,
+          "write": 655,
+          "sql": 261
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1164,
+          1164,
+          1164,
+          1164,
+          1174,
+          1175,
+          1175,
+          1303
+        ],
+        "first": {
+          "read": 5681,
+          "write": 751,
+          "sql": 277
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          918,
+          919,
+          933,
+          933,
+          934,
+          934,
+          934,
+          1045
+        ],
+        "first": {
+          "read": 5503,
+          "write": 653,
+          "sql": 262
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1048,
+          1048,
+          1048,
+          1048,
+          1048,
+          1048,
+          1048,
+          1181
+        ],
+        "first": {
+          "read": 5584,
+          "write": 671,
+          "sql": 269
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand103",
+        "maxSpend": 3,
+        "count": 8,
+        "times": [
+          1017,
+          1017,
+          1017,
+          1031,
+          1031,
+          1031,
+          1031,
+          1151
+        ],
+        "first": {
+          "read": 5558,
+          "write": 655,
+          "sql": 261
+        },
+        "errors": []
+      },
+      {
+        "variant": "cand104",
+        "maxSpend": 5,
+        "count": 8,
+        "times": [
+          1074,
+          1076,
+          1076,
+          1091,
+          1091,
+          1091,
+          1096,
+          1232
+        ],
+        "first": {
+          "read": 5683,
+          "write": 751,
+          "sql": 277
+        },
+        "errors": []
+      }
+    ]
+  }
+}
