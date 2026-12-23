@@ -109,6 +109,12 @@ function ledgerName(kind) {
 }
 // Local activity only. Never persist arrival times or presentation identities.
 let arrivals=new Map();
+// Mark only newly received replies, never restored history or a redraw.
+const freshAnswers=new Set();
+function markArrival(r){
+  if(!r.mine && r.p===active && mode==="ask" && !document.hidden && !dialog.open)
+    freshAnswers.add(r.id);
+}
 function recentReply(r,seconds){
   return performance.now()-(arrivals.get(r.id)??-Infinity)<=seconds*1000;
 }
@@ -442,7 +448,7 @@ function trackReader(){
   readFrame=requestAnimationFrame(()=>{
     readFrame=0;
     const bar=$("#feed .pager");
-    if(!bar||!deckRows.length||mode!=="ask"||document.hidden)return;
+    if(!bar||!deckRows.length||mode!=="ask"||document.hidden||dialog.open)return;
     const rect=reader.getBoundingClientRect();
     const top=bar.getBoundingClientRect().bottom;
     const list=$("#feed .answerStream");
@@ -463,7 +469,7 @@ function trackReader(){
       if(r.top>=rect.bottom)break;
       if(i===low || r.top<=top+56 || (end && reader.scrollTop>1))selected=el;
       if(live && data.prompts.some(p=>p.id===active&&p.mine))observeAnswer(el);
-      if(live && r.top<rect.bottom-64 && !readReplies.has(el.dataset.answer)){
+      if(live && !readReplies.has(el.dataset.answer) && visibleAnswer(el)){
         visibleReplies.add(el.dataset.answer);
         changed=true;
       }
@@ -496,14 +502,26 @@ function syncPosition(){
 let readReplies = new Set(), historyCache;
 function historyButtons(hist, a) {
   const unread = new Set();
-  let dirty = false;
+  let dirty = false, count = 0;
   for (const r of data?.replies || []) {
     if (r.mine || readReplies.has(r.id)) continue;
     if (!a && r.p === active && visibleReplies.has(r.id) && !document.hidden) {
       readReplies.add(r.id);
       dirty = true;
-    } else unread.add(r.p);
+    } else {
+      unread.add(r.p);
+      count++;
+    }
   }
+  const askTab = $('#model [data-id="ask"]');
+  if (count) {
+    const badge = document.createElement("span");
+    badge.className = "unreadCount";
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.setAttribute("aria-hidden","true");
+    askTab.append(badge);
+    askTab.ariaLabel = t("聞く、未読の回答"+count+"件","Ask, "+count+(count===1?" unread reply":" unread replies"));
+  } else askTab.removeAttribute("aria-label");
   if (dirty)
     try {
       localStorage.setItem(
@@ -521,7 +539,7 @@ function historyButtons(hist, a) {
     const old = matches && prior.rows[i];
     if (old && old.id === id && old.body === body && old.mark === mark) continue;
     rows ??= matches ? prior.rows.slice(0,hist.length) : [];
-    const dot = mark ? '<span class="green" aria-label="' + t("未読","Unread") + '">● </span>' : "";
+    const dot = mark ? '<span class="unreadDot" aria-label="' + t("未読","Unread") + '">● </span>' : "";
     rows[i] = {id,body,mark,html:btn("open",dot+e(body),id)};
     changed = true;
   }
@@ -922,6 +940,7 @@ function liveRead(path, body, token) {
             if(p && data.replies.length<300){
               if(data.replies.some(x=>x.id===r.id))return;
               threadNotice(p,r);
+              markArrival(r);
               arrivals.set(r.id,performance.now());
               const replies=[r,...data.replies];
               data={...data,replies,prompts:data.prompts.map(x=>
@@ -1428,7 +1447,7 @@ async function auth(kind) {
 // Remember the exact action, never infer consent to post from a non-empty draft.
 let intent = null;
 dialog.addEventListener("close", () => {
-  if (!dialog.open) { intent = null; policyOrigin = null; }
+  if (!dialog.open) { intent = null; policyOrigin = null; trackReader(); }
 });
 async function completeAuth(kind) {
   const pending = intent;
@@ -2101,7 +2120,10 @@ async function sync(force = false, starter) {
     const nextTimes=new Map();
     for(const r of v.replies){
       if(sameAccount && arrivals.has(r.id))nextTimes.set(r.id,arrivals.get(r.id));
-      else if(sameAccount && !oldIds.has(r.id))nextTimes.set(r.id,performance.now());
+      else if(sameAccount && !oldIds.has(r.id)){
+        markArrival(r);
+        nextTimes.set(r.id,performance.now());
+      }
     }
     arrivals=nextTimes;
     if (data?.local === v.local && !document.hidden && v.balance > data.balance) {
@@ -2225,8 +2247,16 @@ function price() {
   boost.setAttribute("aria-pressed", String(!!cfg.priority));
   boost.innerHTML=icon("boltA")+t("ブースト","Boost")+(cfg.priority?" ✓":"");
   boost.title=t("優先・追加配信の成立時のみ","Only on priority or extra delivery")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
-  if (mode==="ask" && shortage(amount))
-    $("#price").textContent = shortage(amount);
+  const missing = mode==="ask" && shortage(amount);
+  const row = $("#earnRow");
+  row.hidden = !missing;
+  if(missing){
+    $("#shortfall").textContent = missing;
+    $("#earnRule").textContent = t("回答が読まれると1 EMP","Earn 1 EMP when your reply is read");
+    const earn = row.querySelector("button");
+    earn.textContent = t("答えて稼ぐ","Answer to earn");
+    earn.disabled = busy || preparing || !!modeFlight;
+  }
   return amount;
 }
 function timeLeft(expires) {
@@ -2905,6 +2935,7 @@ function render() {
   if(list){
     // Keep unchanged answers mounted. Appending a reply leaves selections,
     // playback, focus and the current scroll position untouched.
+    let arrived=false;
     const keep=new Set(stream.map(row=>row.id));
     for(const el of Array.from(list.children))if(!keep.has(el.dataset.answer))el.remove();
     for(const [index,row] of stream.entries()){
@@ -2920,8 +2951,10 @@ function render() {
       else {
         existing?.remove();
         list.insertBefore(el,list.children[index]||null);
-        if(!existing && data?.prompts.some(q=>q.id===p.id) && !readReplies.has(row.id))
-          revealText(el.querySelector(".replyText"));
+        if(!existing && freshAnswers.delete(row.id) && !document.hidden && !dialog.open){
+          el.classList.add("justArrived");
+          arrived=true;
+        }
       }
     }
     releaseFiles();
@@ -2931,8 +2964,14 @@ function render() {
       for(const animation of dots.getAnimations({subtree:true}))animation.currentTime=0;
     }
     syncPosition();
+    if(arrived && !reducedMotion.matches){
+      $("#feed .pager strong")?.animate(
+        [{opacity:.45,transform:"translateY(4px)"},{opacity:1,transform:"translateY(0)"}],
+        {duration:300,easing:"ease-out"});
+    }
     trackReader();
   }
+  freshAnswers.clear();
   visibleReplies.clear();
   quickForm();
   if (keepCaret && !quick.hidden && document.activeElement === shortText) {
@@ -3196,59 +3235,7 @@ $("#balance").onclick = () =>
         () => changeMode("answer"),
       )
     : signin();
-// Animate received text only. The server sends completed human replies.
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const graphemes=Intl.Segmenter && new Intl.Segmenter(undefined,{granularity:"grapheme"});
-function revealText(node) {
-  const full = node.textContent;
-  if (!full || reducedMotion.matches || document.hidden || !Intl.Segmenter)
-    return;
-  const ends=Array.from(graphemes.segment(full),p=>p.index+p.segment.length);
-  const label = document.createElement("span"),
-    visual = document.createElement("span"),
-    rest = document.createElement("span");
-  label.className = "accessibleText";
-  label.textContent = full;
-  visual.setAttribute("aria-hidden", "true");
-  visual.className = "typingText";
-  rest.setAttribute("aria-hidden","true");
-  rest.style.visibility="hidden";
-  node.replaceChildren(label,visual,rest);
-  const shown=visual.appendChild(document.createTextNode(""));
-  const pending=rest.appendChild(document.createTextNode(full));
-  const interval=Math.min(60000/3080,1200/ends.length);
-  let start = performance.now(),
-    elapsed = 0,
-    done = false;
-  function finish() {
-    done = true;
-    node.onclick=null;
-    node.textContent = full;
-  }
-  node.onclick = finish;
-  function frame(now) {
-    if (done || !visual.isConnected) return;
-    if (
-      reducedMotion.matches ||
-      document.hidden ||
-      node.closest("dialog:not([open])")
-    )
-      return finish();
-    const count = Math.min(
-      ends.length,
-      1 + Math.max(0, Math.floor((now-start)/interval)),
-    );
-    if (count === ends.length) return finish();
-    if (count !== elapsed) {
-      const from=shown.length,to=ends[count-1];
-      shown.appendData(full.slice(from,to));
-      pending.deleteData(0,to-from);
-      elapsed = count;
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-}
 function guide() {
   sheet(
     t("NE3XSの使い方", "How it works"),

@@ -2507,3 +2507,53 @@ body[data-mode] #sheet .gameList button:focus-visible{background:transparent}
  body[data-mode] :is(.a1mark,header .miniBrand){filter:invert(1) hue-rotate(180deg) brightness(1.6);mix-blend-mode:screen}
  body[data-mode] #hero h1:before{background:radial-gradient(ellipse closest-side,#6241a64a,transparent)}
 }
+
+/* Keep the full reply readable throughout its one arrival cue. */
+@keyframes replyTint {
+  from {background-color:var(--arrival,#f1eafd)}
+  to {background-color:transparent}
+}
+@keyframes replyLift {
+  from {opacity:.35;transform:translateY(10px)}
+  to {opacity:1;transform:none}
+}
+#feed .answerStream .justArrived{animation:replyTint 2.4s ease-out}
+@media(prefers-reduced-motion:no-preference){
+  #feed .answerStream .justArrived{animation:replyLift .45s ease-out,replyTint 2.4s ease-out}
+}
+body[data-mode] #model button:has(.unreadCount){gap:6px}
+#model .unreadCount{
+  display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;
+  border-radius:999px;background:#d9c7ff;color:#392077;font:700 12px/1 system-ui;
+  font-variant-numeric:tabular-nums
+}
+#hist .unreadDot{color:#8054df}
+#earnRow:not([hidden]){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin:8px 6px 2px;padding:10px 2px 0;border-top:1px solid var(--line);
+  color:var(--ink);font-size:14px;text-align:left
+}
+#earnRow small{display:block;font-size:12px;line-height:1.5;color:var(--soft);margin-top:2px}
+body[data-mode] #workspace #earnRow button{
+  white-space:nowrap;flex:none;min-height:44px;padding:0 15px;border-radius:999px;
+  background:#f1e9ff;color:#5631c6;font-size:14px;font-weight:700
+}
+@media(max-width:440px){
+  body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])){flex-wrap:nowrap}
+  body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])) :is(#boost,#games) svg{display:none}
+  body[data-mode] #workspace #composer .toolbar #price:not(:empty){min-width:0;line-height:1.25}
+}
+@media(prefers-color-scheme:dark){
+  #feed .answerStream{--arrival:#3b2c55}
+  #hist .unreadDot{color:#caabff}
+  body[data-mode] #workspace #earnRow button{background:#372954;color:#dfccff}
+}
+/* Reserve space for the shortfall and keep transient status off the action. */
+@media(max-width:760px){
+  body[data-mode].home:not(.guest) main #workspace:has(#earnRow:not([hidden])){
+    padding-top:clamp(8px,calc(44svh - 352px),150px)
+  }
+}
+body.home:has(#earnRow:not([hidden])) > output{
+  top:calc(54px + env(safe-area-inset-top));bottom:auto;width:max-content;pointer-events:none
+}

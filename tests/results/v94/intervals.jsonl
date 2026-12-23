@@ -1,0 +1,6 @@
+{"metric": "first", "medianDifference": -0.006701, "low": -0.049377, "high": 0.05918}
+{"metric": "second", "medianDifference": -0.001868, "low": -0.030829, "high": 0.042056}
+{"metric": "bytes", "medianDifference": 0.0, "low": -59.0, "high": 0.0}
+{"metric": "reads", "medianDifference": -1.0, "low": -21.5, "high": 10.5}
+{"metric": "writes", "medianDifference": 0.0, "low": -4.0, "high": 4.0}
+{"metric": "sql", "medianDifference": 0.0, "low": -3.0, "high": 1.5}

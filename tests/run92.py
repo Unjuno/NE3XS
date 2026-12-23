@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
 import base64,os,subprocess,json,sys,io,time,pathlib
 pathlib.Path("scroll").mkdir(exist_ok=True)
-version,run=sys.argv[1:3];src="../bench93/nexus/" if version=='base' else "../release/nexus/" if version=="old" else "../bench92/nexus/" if version=="fast" else "nexus/";W=390;H=844
+version,run=sys.argv[1:3];src=("../bench94/nexus/" if os.getenv("V94") else "../bench93/nexus/") if version=='base' else "../release/nexus/" if version=="old" else "../bench92/nexus/" if version=="fast" else "nexus/";W=390;H=844
 url='https://local.ne3xs.test/'
 with sync_playwright() as pw:
  def launch():return pw.chromium.launch(executable_path=os.getenv('CHROME',os.path.abspath('tmp/new/chromium')),args=['--ignore-certificate-errors','--no-proxy-server','--no-sandbox','--single-process','--disable-gpu','--no-zygote','--disable-dev-shm-usage'])
@@ -55,7 +55,7 @@ with sync_playwright() as pw:
    p.screenshot(path=f'first/shots/{W}-{name}.png')
   def rpc(k):
    print(k,file=proc.stdin,flush=True);return json.loads(proc.stdout.readline())
-  out='../bench92/'+version+run
+  out=('../bench94/' if os.getenv('V94') else '../bench92/')+version+run
   def snap(p,key):
    p.screenshot(path=out+key+'.png')
   def post(p,text):
@@ -141,6 +141,10 @@ with sync_playwright() as pw:
    sys.exit(0)
   a,b,c,d=[page(i) for i in range(4)]
   for i,p in enumerate([a,b,c,d]):register(p,'ask' if i==0 else 'answer')
+  if os.getenv("UI94"):
+   a.set_viewport_size(dict(width=375,height=812))
+   a.emulate_media(color_scheme="dark" if os.getenv("DARK") else "light",reduced_motion="reduce" if os.getenv("REDUCE") else "no-preference")
+   assert not a.locator('#earnRow').is_visible()
   if os.getenv('FREE91'):
    assert rpc('returning')
    for tab in (a,b,c,d):tab.reload();tab.wait_for_selector('body:not(.guest)')
@@ -175,6 +179,50 @@ with sync_playwright() as pw:
   if version in ("new","base","fast"):
    assert not a.locator('#threadTray strong').count();assert a.locator('.moreWaiting .waiting').count()==1
    assert a.locator('.offerSwitch').get_attribute('aria-checked')=='false'
+  if os.getenv("UI94"):
+   badge="#model .unreadCount"
+   card=a.locator(".answerStream .justArrived").first
+   card.wait_for(timeout=3000)
+   motion=card.evaluate("el=>getComputedStyle(el).animationName")
+   assert 'replyTint' in motion and ('replyLift' in motion)==(not bool(os.getenv('REDUCE'))),motion
+   a.wait_for_function("!document.querySelector('#model .unreadCount')")
+   a.screenshot(path=out+"-arrival.png")
+   a.wait_for_timeout(950)
+   a.click('#feed [data-a=back]')
+   a.wait_for_selector('#earnRow button:visible')
+   assert '3 EMP' in a.inner_text("#shortfall"),a.inner_text('#shortfall')
+   for width in (375,320,1280,375):
+    a.set_viewport_size(dict(width=width,height=812))
+    for lang in ('ja','en'):
+     if a.get_attribute("html","lang")!=lang:a.click("#language")
+     a.wait_for_timeout(130)
+     a.screenshot(path=out+"-earn-"+lang+str(width)+".png")
+     assert a.evaluate("""()=>{const box=s=>document.querySelector(s).getBoundingClientRect(),send=box('#send'),boost=box('#boost'),earn=box('#earnRow button');return Math.abs(send.top+send.height/2-boost.top-boost.height/2)<5 && send.right<=innerWidth && earn.right<=innerWidth && earn.height>=44 && earn.bottom<=innerHeight-36 && document.elementFromPoint(earn.x+earn.width/2,earn.y+earn.height/2)?.closest('#earnRow button') && document.documentElement.scrollWidth<=innerWidth}"""),(width,lang)
+   if a.get_attribute("html","lang")!="ja":a.click("#language")
+   a.fill('#composer textarea','下書きを保持')
+   a.click('#earnRow button')
+   a.wait_for_selector('#model [data-id=answer][aria-pressed=true]')
+   a.wait_for_selector('#model[aria-busy]',state='detached')
+   assert not a.locator('#earnRow').is_visible()
+   c.click('#quick button[type=submit]')
+   a.wait_for_function("document.querySelector('#model .unreadCount')?.textContent==='1'")
+   d.fill('#quick textarea','third response')
+   d.click('#quick button[type=submit]')
+   a.wait_for_function("document.querySelector('#model .unreadCount')?.textContent==='2'")
+   assert a.locator('#threadTray>div').count()==1
+   a.screenshot(path=out+"-badge.png")
+   a.locator('#threadTray>div button').first.click()
+   a.locator('.answerStream article').nth(2).wait_for()
+   a.evaluate("document.querySelector('#scroll').scrollTop=9999")
+   a.wait_for_selector(badge,state="detached",timeout=4000)
+   assert not a.locator('#threadTray>div').count()
+   a.click('#feed [data-a=back]')
+   assert a.input_value('#composer textarea')=='下書きを保持'
+   assert not errors,errors
+   print("PASS arrival, reduced motion policy, earn, 320/375/1280 JA EN, two unread, grouped toast, read, draft")
+   for browser in browsers:browser.close()
+   proc.stdin.close();proc.wait(timeout=6)
+   sys.exit(0)
   if os.getenv("UI_REPLY") and version=="new":
    a.locator('#feed [data-a=back]').click()
    a.fill('#composer textarea','pending question')
