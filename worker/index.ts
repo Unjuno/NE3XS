@@ -9,6 +9,7 @@ import contextSource from "../nexus/context.mjs?raw";
 import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
 import js from "../nexus/ui.js?raw";
+import crystal from "../nexus/crystal.png?inline";
 import css from "../nexus/style.css?raw";
 import { favicon, share } from "../nexus/links.mjs";
 
@@ -35,6 +36,7 @@ function publicFile(path: string, head: boolean) {
       },
     );
   }
+  if (path === "/crystal.png") return file("image/png", crystal.split(",")[1], true);
   if (path === "/favicon.ico") return file("image/x-icon", favicon, true);
   if (path === "/share.jpg") return file("image/jpeg", share, true);
   if (path === "/robots.txt")

@@ -54,7 +54,7 @@ async function call(
 }
 const sync = (w) => call(w, "sync/events");
 q("update users set seen=unixepoch() where id=?").run(b.u);
-const root=(await call(a,'prompt',{body:'休日の朝、気分を変えるなら何をする？',lang:'ja',tag:'travel',kind:'adaptive',context:[],bounty:0,priority:0,n:3,days:1})).id;
+const root=(await call(a,'prompt',{fee:3,body:'休日の朝、気分を変えるなら何をする？',lang:'ja',tag:'travel',kind:'adaptive',context:[],bounty:0,priority:0,n:3,days:1})).id;
 assert.equal((await call(b,'reply',{p:root,body:'川沿いを散歩して、朝の光を浴びます。',ask:0})).status,200);
 q("update users set mode='answer',seen=0 where id in (?,?)").run(c.u,d.u);
 export { api, DB, q, persons, a, b, c, d, root, call, sync };

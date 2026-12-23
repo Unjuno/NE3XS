@@ -10,8 +10,9 @@ export function changes(base,me,scope,now,content=false){
       if(n!==++rev || !p)return null;
       if(content && marker===1)continue;
       ps.add(p);
-      // Fresh assignment: no existing personal reply and no money movement.
-      if(marker===3 || (content && marker===2))continue;
+      // Assignment and new prompt events never transfer money themselves.
+      // An accompanying movement has its own journal entry (including escrow).
+      if(marker===3 || marker===2)continue;
       if(r)rs.add(r);else threads.add(p);
     }
   }catch{return null}

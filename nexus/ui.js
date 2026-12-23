@@ -18,6 +18,10 @@ const recordLimit = (() => {
 })();
 async function observedRequest(path, init) {
   let response;
+  if(path.startsWith("sync/")){
+    const timeout=AbortSignal.timeout(8000);
+    init={...init,signal:init.signal?AbortSignal.any([init.signal,timeout]):timeout};
+  }
   try { response=await fetch("/api/"+path,init); }
   catch(error) { if(init?.signal?.aborted)throw error; recordLimit(navigator.onLine?"network-unknown":"offline-request"); throw error; }
   if (!response.ok && response.headers.get("X-Ne3xs-Origin")!=="worker")
@@ -134,6 +138,34 @@ let shortId = "",
   sendingQuick = false,
   quickAt = -Infinity;
 const shortDrafts = new Map();
+// Never restore one account's text into another. Text only, not media or credentials.
+function memoKey(owner=scope){return "ne3xs:text:"+(owner||"guest")}
+function memo(id,body){
+  if(!id)return;
+  try{
+    const key=memoKey(), rows=JSON.parse(sessionStorage.getItem(key)||"{}");
+    delete rows[id];
+    if(body)rows[id]={body,at:Date.now()};
+    sessionStorage.setItem(key,JSON.stringify(Object.fromEntries(Object.entries(rows).slice(-12))));
+  }catch{recordLimit("draft-storage")}
+}
+function restoreText(owner){
+  try{
+    const rows=JSON.parse(sessionStorage.getItem(memoKey(owner))||"{}");
+    for(const [id,row] of Object.entries(rows)){
+      if(typeof row.body!=="string" || Date.now()-row.at>86400000)continue;
+      if(id==="question"){
+        if(!draft.value && mode==="ask" && !active)draft.value=row.body;
+        else if(mode==="answer")parkedAsk={owner,text:row.body,config:{...cfg}};
+      }else if(owner && data?.prompts.some(p=>p.id===id && !p.mine && !p.closed && p.expires>serverSeconds()) &&
+         !data.replies.some(r=>r.mine && r.p===id))shortDrafts.set(id,{body:row.body,key:null});
+    }
+  }catch{recordLimit("draft-restore")}
+}
+function forgetText(){
+  try{sessionStorage.removeItem(memoKey())}catch{}
+  shortDrafts.clear();parkedAsk=null;draft.value="";
+}
 // Selected files stay local until the user sends. Reply drafts are keyed by prompt.
 const bundles = new Map(), openedFiles = new Map();
 let fileOwner="", preparing=false;
@@ -455,13 +487,11 @@ document.addEventListener("visibilitychange",trackReader);
 function syncPosition(){
   const heading=$("#feed .pager");
   if(!heading)return;
-  const n=deckRows.length, compact=n<2||reader.scrollHeight<=reader.clientHeight+2;
-  const total=heading.querySelector("strong"), counter=heading.querySelector("span");
-  const caption=compact?t("回答 "+n+"件",n===1?"1 reply":n+" replies"):t("回答","Replies");
+  const n=deckRows.length;
+  const total=heading.querySelector("strong");
+  const caption=t("回答 "+n+"件",n===1?"1 reply":n+" replies");
   if(total.textContent!==caption)total.textContent=caption;
-  const index=Math.max(0,deckRows.findIndex(r=>r.id===deck.get(active)));
-  const label=compact?"":(index+1)+" / "+n;
-  if(counter.textContent!==label)counter.textContent=label;
+
 }
 let readReplies = new Set(), historyCache;
 function historyButtons(hist, a) {
@@ -640,6 +670,8 @@ function threadNotice(p,r){
 }
 
 function notice(s) {
+  if(/failed to fetch|networkerror|load failed|network request failed|timeout|aborted|unexpected token/i.test(String(s)))
+    s=t("通信できませんでした。接続を確認して、もう一度お試しください。","Connection lost. Check your network and try again.");
   let o = $("output");
   (dialog.open ? $("#sheet") : document.body).append(o);
   o.hidden = false;
@@ -763,7 +795,12 @@ let streamSocket,
 const pendingReads = new Map();
 // Only a confirmed offline -> online transition can bypass the ordinary
 // disconnect cooldown. Never bypass a server pause or repeated failed opens.
-let networkEpoch = 0;
+let networkEpoch = 0, connectionFailures=0;
+$("#retrySync").onclick=()=>{
+  if(!navigator.onLine)return notice(t("オフラインです","You are offline"));
+  if(Date.now()<retryReadAt)return notice(t("少し待ってからお試しください","Please wait before retrying"));
+  void resumeConnection();
+};
 let recovering = false, lostNetwork = false, nextFastOpen = 0,
   serverPause = 0, failedOpens = 0, normalCadenceAt = 0, catchupAt = 0;
 function deferLive(reason) {
@@ -773,6 +810,7 @@ function deferLive(reason) {
   retryLive = now + Math.min(300000, 60000 * 2 ** (failedOpens - 1)) +
     Math.floor(Math.random() * 3000);
   if (reason === "pause" || reason === "invalid") serverPause = retryLive;
+  else if(navigator.onLine)retryLive=now+Math.min(30000,2500*2**(failedOpens-1))+Math.random()*500;
 }
 async function resumeConnection() {
   if (recovering || document.hidden || !navigator.onLine || (!data && !offline)) return;
@@ -1224,7 +1262,17 @@ document.addEventListener(
 dialog.addEventListener("close", () => {
   if (!dialog.open) restorePanel();
 });
+// One same-document entry per open dialog, including nested policy screens.
+const sheetKey="ne3xsSheet";
+if(history.state?.[sheetKey])history.replaceState(null,"");
+window.addEventListener("popstate",()=>{
+  if(dialog.open && !history.state?.[sheetKey])dialog.close();
+});
+dialog.addEventListener("close",()=>{
+  if(!dialog.open && history.state?.[sheetKey])history.back();
+});
 function sheet(title, body, submit, fn, presentation = null) {
+  if(!history.state?.[sheetKey])history.pushState({...history.state,[sheetKey]:true},"");
   if (surface) {
     dialog.close();
     restorePanel();
@@ -1264,7 +1312,7 @@ function leavePolicy() {
   policyOrigin = null;
   if (kind === "signin") {
     signin(intent);
-    $("#age").checked = checked;
+    $("#age").checked = checked; $("#apply").disabled=!checked;
   } else if (kind === "guide") guide();
   else settings();
   dialog.scrollTop = 0;
@@ -1289,7 +1337,7 @@ $("#sheet").onsubmit = async (ev) => {
     notice(err.message);
   } finally {
     submitting = false;
-    $("#apply").disabled = false;
+    $("#apply").disabled = !!$("#age") && !$("#age").checked;
   }
 };
 let usedKey = "", accountKeys = [], keyBusy = false;
@@ -1327,6 +1375,7 @@ async function auth(kind) {
     challenge: a.challenge,
   });
   if (kind === "erase" && finished.deleted) {
+    forgetText();
     const signals = forgetKeys(finished.revoked || [credential.id]);
     syncGeneration++;
     data = null;
@@ -1442,6 +1491,8 @@ function signin(next = null) {
       : t("パスキーを作成", "Create a passkey"),
     () => completeAuth("signup"),
   );
+  $("#apply").disabled=true;
+  $("#age").onchange=()=>{$("#apply").disabled=!$("#age").checked || submitting};
 }
 function terms() {
   return (
@@ -1473,8 +1524,8 @@ const policyText = {
     [
       "EMPと退会",
       "EMP and closure",
-      "EMPはサービス内の無償ポイントで、購入・換金・外部売買はできません。初期残高は0 EMPです。通常の質問は初回のみ無料で、2回目から1件3 EMPです。ブーストは混雑時に優先配信、それ以外は追加配信。枠を確保した場合のみ1 EMP消費します。優先配信を受けた人には、回答の送信確定時に表示額を還元します。質問者が回答を閲覧すると回答者に1回だけ1 EMPを付与します。質問者は届いた回答ごとに1回、1 EMPを回答者に贈れます。退会で残高と利用権を失い、復元できません。",
-      "EMP is a free in-service point. No purchase, cash redemption or external sale. You start with 0 EMP. Your first standard question is free. Each subsequent question costs 3 EMP. Boost requests priority during shortages or an extra delivery otherwise. Only a confirmed slot costs 1 EMP. The priority recipient earns the displayed bonus when their reply is saved. Each answer earns 1 EMP once viewed by the asker. You can tip 1 EMP once per answer to your question. Closing your account permanently ends access to the balance.",
+      "EMPはサービス内の無償ポイントで、購入・換金・外部売買はできません。初期残高は0 EMPです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。ブーストは混雑時に優先配信、それ以外は追加配信。枠を確保した場合のみ1 EMP消費します。優先配信を受けた人には、回答の送信確定時に表示額を還元します。質問者が回答を閲覧すると回答者に1回だけ1 EMPを付与します。質問者は届いた回答ごとに1回、1 EMPを回答者に贈れます。退会で残高と利用権を失い、復元できません。",
+      "EMP is a free in-service point. No purchase, cash redemption or external sale. You start with 0 EMP. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. Boost requests priority during shortages or an extra delivery otherwise. Only a confirmed slot costs 1 EMP. The priority recipient earns the displayed bonus when their reply is saved. Each answer earns 1 EMP once viewed by the asker. You can tip 1 EMP once per answer to your question. Closing your account permanently ends access to the balance.",
     ],
     [
       "変更・中断",
@@ -1619,6 +1670,25 @@ function sampleLines() {
   ];
   return examples[sampleIndex % examples.length];
 }
+function showMoods(){
+  const strip=$("#moods");
+  const items=en?[["Unwind","What made you smile today?"],["Curious","What have you changed your mind about lately?"],["Imagine","Where would you wake up tomorrow if you could choose?"]]:
+    [["ほっとしたい","今日、ちょっと嬉しかったことは？"],["知りたい","最近、考えが変わったことはある？"],["もしも","明日の朝、好きな場所で目覚められるならどこ？"]];
+  if(strip.lang===document.documentElement.lang)return;
+  strip.lang=document.documentElement.lang;
+  strip.replaceChildren();
+  for(const [label,question] of items){
+    const b=document.createElement("button");
+    b.type="button";b.textContent=label;b.title=question;
+    const example=document.createElement("span");
+    example.textContent=question;b.append(example);
+    b.onclick=()=>{
+      if(draft.value || busy || mode!=="ask" || active)return;
+      draft.value=question;draft.dispatchEvent(new Event("input"));draft.focus();
+    };
+    strip.append(b);
+  }
+}
 function showSample() {
   $("#trySample").disabled = !!draft.value;
   const lines = sampleLines();
@@ -1684,6 +1754,7 @@ function openGames(){
   sheet(t("遊ぶ","Play"),'<div class="gameList">'+games.map((g,i)=>
     '<button type="button" data-game="'+i+'"><span>'+g.mark+'</span><div><b>'+e(g.title)+'</b><small>'+e(g.hint)+'</small></div>›</button>'
   ).join("")+'<button type="button" id="suggest"><span>↻</span><div><b>'+t("おまかせ","Random question")+'</b><small>'+t("ランダムな質問を下書きに","Insert a random prompt")+'</small></div>›</button></div><p>'+t("お題を送ると、ほかの人が回答で参加します。通常の質問と同じ配信条件です。","Send a prompt to play through replies. Standard question costs apply.")+'</p>');
+  $("#sheetTitle").tabIndex=-1; $("#sheetTitle").focus({preventScroll:true});
   $("#suggest").onclick=()=>{
     if(draft.value.trim()||busy)return;
     const pool=en?["What would you teach someone in ten minutes?","Which sound takes you back home?","What would you do with one extra hour today?"]:["10分だけ先生になれるなら、何を教える？","どんな音を聞くと故郷を思い出す？","今日があと1時間長かったら、何をする？"];
@@ -1771,6 +1842,7 @@ function fitAsk(){
 }
 window.addEventListener("resize",fitAsk);
 draft.addEventListener("input", () => {
+  memo(composeKey(),draft.value);
   $("#trySample").disabled = !!draft.value;
   if (draft.value && $("#firstLook").open) $("#firstLook").open=false;
   fitAsk();
@@ -1904,7 +1976,7 @@ document.addEventListener("freeze",()=>{if(group){group.suspended=true;stopLive(
 document.addEventListener("resume",()=>{if(group){group.suspended=false;group.elect()}});
 let firstOffer = "";
 async function sync(force = false, starter) {
-  if (!force && (!data || document.hidden || busy || syncing)) return;
+  if (!force && ((!data && !offline) || document.hidden || busy || syncing)) return;
   if(!starter && Date.now()<retryReadAt)return;
   if(!starter && !force && group && !group.leader && !group.dirty && !shortId &&
      !(mode==="answer" && active && !data?.replies.some(r=>r.p===active && r.mine) && performance.now()-lastWork<30000)){
@@ -1948,6 +2020,8 @@ async function sync(force = false, starter) {
     if(retryReadAt && !starter){retryReadAt=0;recordLimit("read-restored");}
     if (offered && offered === firstOffer) firstOffer = "";
     if (offline) force = true;
+    connectionFailures=0;
+    $("#retrySync").hidden=true;
     offline = false;
     // Clock updates must not trigger a redraw while the user is reading.
     const serverStamp=v.serverTime;
@@ -1963,7 +2037,10 @@ async function sync(force = false, starter) {
       parkedAsk = null;
       archive = [];
       cursor = 0;
-      if (scope && scope !== v.local) reset();
+      if (scope && scope !== v.local){forgetText();reset();}
+      if(!scope && draft.value && mode==="ask"){
+        memo("question","");scope=v.local;memo("question",draft.value);
+      }
       featured = null;
       sideRoot = "";
       pausedReply = null;
@@ -2078,6 +2155,7 @@ async function sync(force = false, starter) {
   } catch (err) {
     if (generation !== syncGeneration) return;
     if (err.code === "LOGIN") {
+      $("#retrySync").hidden=true;offline=false;
       group?.channel.postMessage({type:"invalidate"});
       stopLive();
       revision = "";
@@ -2086,6 +2164,7 @@ async function sync(force = false, starter) {
       sideRoot = "";
       pausedReply = null;
       leaveGroup();retryReadAt=0;
+      if(scope)forgetText();
       scope = "";
       cursor = 0;
       data = null;
@@ -2093,11 +2172,14 @@ async function sync(force = false, starter) {
       render();
     } else {
       offline = true;
+      connectionFailures++;
+      $("#retrySync").hidden=false;
+      $("#retrySync").textContent=t("今すぐ再接続","Retry now");
       $("#note").textContent = t(
-        "接続を確認中。下書きはこの画面に残ります。",
+        "接続が不安定です。下書きを保持して再試行しています。",
         "Reconnecting. Your draft stays here.",
       );
-      if (force) notice(err.message);
+      if (force) notice(t("再接続しています。送信は自動で行いません。","Reconnecting. Nothing will be sent automatically."));
     }
   } finally {
     if (generation === syncGeneration) {
@@ -2108,9 +2190,12 @@ async function sync(force = false, starter) {
 }
 const promptBy = (id) =>
   data?.prompts.find((x) => x.id === id) || archive.find((x) => x.id === id);
+function baseFee(v){
+  return data && (v.priority || v.days!==1) ? 3 : data?.fee??0;
+}
 function estimate(v) {
   return (
-    (data?.fee ?? 0) + (data?.boostPrices??[0,1,1])[v.priority] + 2*(v.days-1)
+    baseFee(v) + (data?.boostPrices??[0,1,1])[v.priority] + 2*(v.days-1)
   );
 }
 function price() {
@@ -2120,14 +2205,14 @@ function price() {
       ? ""
       : amount
         ? (cfg.priority?t("最大","Up to "):"")+amount+" EMP"
-        : t("初回無料", "First free");
+        : data?.dailyFree ? t("無料枠","Free turn") : t("初回無料", "First free");
   const boost=$("#boost");
   boost.hidden = mode !== "ask" || !data;
   boost.disabled = busy;
   boost.setAttribute("aria-pressed", String(!!cfg.priority));
   boost.innerHTML=icon("boltA")+t("ブースト","Boost")+(cfg.priority?" ✓":"");
   boost.title=t("優先・追加配信の成立時のみ","Only on priority or extra delivery")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
-  if (cfg.priority && shortage(amount))
+  if (mode==="ask" && shortage(amount))
     $("#price").textContent = shortage(amount);
   return amount;
 }
@@ -2247,7 +2332,13 @@ function invitation(q, side = false, paused = false) {
     "</article>"
   );
 }
+function countText(field,indicator){
+  const left=field.maxLength-field.value.length;
+  indicator.hidden=field===shortText ? left>500 : !field.value.length;
+  indicator.textContent=left?t("残り"+left,""+left+" left"):t("入力上限です","Limit reached");
+}
 function resizeShort() {
+  countText(shortText,$("#quickRemaining"));
   trackWords(shortText,promptBy(shortId)?.body);
   if (!quick.hidden && !CSS.supports("field-sizing","content")) {
     const top=shortText.scrollTop;
@@ -2260,8 +2351,10 @@ function resizeShort() {
 }
 function quickForm() {
   if (shortScope !== scope || !data) {
+    const restore=!!data && shortScope!==scope;
     shortDrafts.clear();
     shortScope = scope;
+    if(restore)restoreText(scope);
     shortId = "";
     shortText.value = "";
   }
@@ -2294,6 +2387,7 @@ let composingQuick = false;
 shortText.addEventListener("compositionstart",()=>{composingQuick=true});
 shortText.addEventListener("compositionend",()=>{composingQuick=false});
 shortText.oninput = () => {
+  memo(shortId,shortText.value);
   quickAt = lastWork = performance.now();
   if (shortText.value || bundles.has(shortId))
     shortDrafts.set(shortId, {
@@ -2345,6 +2439,7 @@ quick.onsubmit = async (ev) => {
     if (owner !== scope || !data || !result.id) return;
     arrivals.set(result.id,performance.now());
     discardBundle(id);
+    memo(id,"");
     shortDrafts.delete(id);
     if (shortId === id) {
       shortText.value = "";
@@ -2462,6 +2557,8 @@ function render() {
     walletButton.replaceChildren(amountLabel.slice(0,-4),unit);
   }
   walletButton.ariaLabel=t("ウォレットを開く","Open wallet")+" · "+amountLabel;
+  $("#tagline").textContent=t("名前を出さずに聞く。誰かの答えが届く。","Ask anonymously. Hear from someone new.");
+  $("#menu").title=data?t("履歴と設定","History and settings"):t("設定","Settings");
   $("#games").innerHTML=icon("playCube")+t("遊ぶ","Play");
   $("#games").ariaLabel=$("#games").title=t("遊ぶ・お題を選ぶ","Play or choose a prompt");
   if (
@@ -2489,6 +2586,10 @@ function render() {
     ? t("履歴と設定", "History and settings")
     : t("設定", "Settings");
   $("#menu").innerHTML = icon(data ? "menuLines" : "settings");
+  const menu=$("#menu"), right=$("header .right");
+  if(!data && menu.parentElement!==right)right.append(menu);
+  if(data && menu.parentElement===right)$("header").prepend(menu);
+  if(right.firstElementChild.id==="language")right.append($("#language"),...(!data?[menu]:[]));
   $("#send").ariaLabel = a ? t("回答を送信","Send answer") : t("質問を送信","Send question");
   for (const item of all("#model [data-a=mode]")) {
     item.textContent =
@@ -2510,6 +2611,7 @@ function render() {
     : [...mine, ...archive.filter((x) => !ownIds.has(x.id))];
   $("main").classList.toggle("thread", thread);
   const home = !p;
+  if(data && shortScope!==scope){shortDrafts.clear();shortScope=scope;shortId="";shortText.value="";restoreText(scope);}
   document.body.dataset.mode=mode;
   document.body.classList.toggle("home",home);
   $("#hero").hidden = !home;
@@ -2519,6 +2621,7 @@ function render() {
     slot.before(selector);
     focused?.focus({preventScroll:true});
   }
+  showMoods();
   $("#firstLook").hidden = !!data;
   if (!data) showSample();
   $("#composer").toggleAttribute("data-ask",!a);
@@ -3045,9 +3148,9 @@ $("#balance").onclick = () =>
   data
     ? sheet(
         t("ウォレット", "Wallet"),
-        "<h2>" +
+        '<h2 class="funds">' +
           emp(data.balance) +
-          "</h2><p>" + (data.fee?t("次の質問は3 EMP","Next question: 3 EMP"):t("初回の質問は無料","First question free")) + "</p><p>" +
+          "</h2><p>" + (data.fee?shortage(3)||t("次の質問は3 EMP","Next question: 3 EMP"):data.dailyFree?t("通常質問を1回無料で送れます。次の無料枠は利用から24時間後、残高3 EMP未満の場合に使えます。","One free standard question available. After use, wait 24 hours and have less than 3 EMP to qualify again."):t("初回の質問は無料","First question free")) + "</p><p>" +
           t("確保中 ", "Reserved ") +
           emp(data.reserved) +
           "</p>" +
@@ -3064,6 +3167,8 @@ $("#balance").onclick = () =>
                 "</div>",
             )
             .join(""),
+        mode==="ask" && data.fee && shortage(3) ? t("答えてEMPをためる","Answer to earn EMP") : "",
+        () => changeMode("answer"),
       )
     : signin();
 // Animate received text only. The server sends completed human replies.
@@ -3122,17 +3227,11 @@ function revealText(node) {
 function guide() {
   sheet(
     t("NE3XSの使い方", "How it works"),
-    '<p class="guideText">' +
-      t(
-        "「聞く」から質問すると、名前を表示せずに自動で配信します。回答が届かない場合もあります。質問から5分間は、回答が届いた後も別の質問に答えられます。「他の質問に答える」で切り替えられます。",
-        "Ask matches your question without showing your name. Answers are not guaranteed. For five minutes after asking, you can keep answering after replies arrive. Toggle Answer other questions to opt out.",
-      ) +
-      "</p><p>" +
-      t(
-        "回答は届いた順に並びます。上下にスクロールして読めます。チップは回答ごとに1 EMPです。質問にEMPが必要なときは送信前に表示します。",
-        "Scroll through replies in the order they arrive. You can tip 1 EMP per answer. Any EMP cost for a question is shown before sending.",
-      ) +
-      "</p>" +
+    '<div class="steps">'+[
+      [t("聞く","Ask"),t("名前は表示されません。EMPは質問やチップに使うポイントです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。","Ask anonymously. EMP are points for questions and tips. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions.")],
+      [t("答えが届く","Receive replies"),t("届いた回答は順番に読めます。回答が来ないこともあります。自分が「答える」で書いた回答が質問者に読まれると、1 EMPを受け取れます。","Read replies in order. Replies are not guaranteed. Choose Answer to earn 1 EMP when the asker reads your reply.")],
+      [t("チップ","Tip"),t("気に入った回答には「1 EMPを贈る」から、1回だけチップを贈れます。","Choose Tip 1 EMP to thank someone once per reply.")]
+    ].map(([title,body],i)=>"<section><strong>"+(i+1)+"　"+title+"</strong><p>"+body+"</p></section>").join("")+"</div>"+
       terms(),
     t("閉じる", "Close"),
     () => {},
@@ -3241,8 +3340,8 @@ function amount(action, id) {
         .join("") +
       "</div><p>" +
       t(
-        "最初の質問は無料。次からは1件3 EMP。回答が質問者に読まれると1 EMPを受け取れます。",
-        "Your first question is free, then 3 EMP each. Earn 1 EMP when the asker reads your answer.",
+        "通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。回答が質問者に読まれると1 EMPを受け取れます。",
+        "Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. Earn 1 EMP when the asker reads your answer.",
       ) +
       "</p>",
     confirmText(),
@@ -3394,6 +3493,7 @@ async function action(a, id, q) {
     !confirm(t("下書きを破棄しますか？", "Discard draft?"))
   )
     return;
+  if(a==="mode" && !(mode==="ask" && id==="answer") && draft.value) memo(composeKey(),"");
   if (!data && a === "mode" && id === "ask") {
     reset();
     render();
@@ -3418,6 +3518,7 @@ async function action(a, id, q) {
       !confirm(t("下書きを破棄しますか？", "Discard draft?"))
     )
       return;
+    if(draft.value)memo(composeKey(),"");
     reset();
     active = id;
     if(!id && mode==="ask" && parkedAsk?.owner===scope){
@@ -3533,7 +3634,7 @@ async function action(a, id, q) {
     return;
   }
   if (a === "logout") {
-    await api(a, {});
+    await api(a, {});forgetText();
     group?.channel.postMessage({type:"invalidate"});
     syncGeneration++;
     syncing = false;
@@ -3664,7 +3765,7 @@ async function action(a, id, q) {
       return;
     await api(a, { p: target });
     discardBundle(target);
-    shortDrafts.delete(target);
+    shortDrafts.delete(target);memo(target,"");
     if (mode === "ask" && a === "skip") firstOffer = active;
     if (pausedReply?.id === target) pausedReply = null;
     if (sideRoot) backToQuestion(false);
@@ -3727,6 +3828,8 @@ $("#feed").addEventListener(
 );
 let cooldownTimer;
 function updateSend() {
+  countText(draft,$("#remaining"));
+  $("#moods").hidden=!!draft.value || !!active || mode!=="ask";
   $("#games").hidden=mode!=="ask" || !!draft.value.trim();
   trackWords(draft,mode==="answer"?promptBy(active)?.body:null);
   clearTimeout(cooldownTimer);
@@ -3788,7 +3891,7 @@ $("#composer").onsubmit = async (ev) => {
   if (!data) return signin({ mode: "ask", body: draft.value, bundle });
   if (busy || $("#send").disabled) return;
   let body = postBody(draft.value,bundle);
-  const approvedFee = data.fee || 0;
+  const approvedFee = baseFee(cfg);
   const approvedBoost=(data.boostPrices??[0,1,1])[cfg.priority];
   let send = async () => {
     busy = true;
@@ -3840,7 +3943,7 @@ $("#composer").onsubmit = async (ev) => {
           body,
           context: [],
         });
-        if(data)data.fee=3;
+        if(data){data.fee=3;delete data.dailyFree;}
         active = result.id;
         firstOffer = active;
         if (
@@ -3870,6 +3973,7 @@ $("#composer").onsubmit = async (ev) => {
         clearDelivery();
       }
       discardBundle(key);
+      memo(key,"");
       draft.value = "";
       const returning = !!sideRoot;
       if (returning) {
@@ -3918,6 +4022,7 @@ $("#composer").onsubmit = async (ev) => {
     notice(err.message);
   }
 };
+if(document.body.hasAttribute("data-guest"))restoreText("");
 render();
 (document.body.hasAttribute("data-guest")
   ? Promise.resolve()
@@ -4084,9 +4189,7 @@ async function loop() {
   if (!quiet) quietSince = 0;
   else if (!quietSince) quietSince = Date.now();
   const delay = retryReadAt>Date.now() ? Math.max(50,retryReadAt-Date.now()) : offline
-    ? navigator.onLine && data && waiting
-      ? 3000
-      : 30000
+    ? navigator.onLine ? Math.min(12000,1500*2**Math.min(3,Math.max(0,connectionFailures-1))) : 30000
     : quiet
       ? Date.now() - quietSince >= 60000
         ? 120000

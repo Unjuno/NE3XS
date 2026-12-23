@@ -57,14 +57,14 @@
       <div id="scroll">
         <div id="workspace">
           <div id="hero">
-            <h1><span class="a1mark" aria-hidden="true"></span>NE3XS</h1>
+            <h1><span class="a1mark" aria-hidden="true"></span>NE3XS</h1><p id="tagline"></p>
           </div>
           <section id="feed"></section>
           <form id="composer">
             <small id="lease" role="status" aria-live="polite" hidden></small>
             <textarea rows="2" maxlength="6000"></textarea>
             <div class="clips"></div>
-            <div class="toolbar">
+            <small id="remaining" hidden></small><div class="toolbar">
               <label class="pick"><span data-i="clip" aria-hidden="true"></span><input type="file" multiple accept="image/*,audio/*" /></label>
               <button id="games" type="button" aria-haspopup="dialog">遊ぶ</button>
               <button type="button" id="boost" aria-pressed="false"></button
@@ -86,6 +86,7 @@
               <button type="button" id="anotherSample"></button>
             </div>
           </details>
+          <div id="moods" hidden></div>
           <form id="quick" hidden>
             <div class="clips"></div><label class="pick"><span data-i="clip" aria-hidden="true"></span><input type="file" multiple accept="image/*,audio/*" /></label>
             <textarea
@@ -93,11 +94,11 @@
               maxlength="6000"
               aria-describedby="quickQuestion"
             ></textarea>
-            <button type="submit" data-i="send" disabled></button>
+            <small id="quickRemaining" hidden></small><button type="submit" data-i="send" disabled></button>
           </form>
         </div>
       </div>
-      <small id="note"></small>
+      <button id="retrySync" type="button" hidden></button><small id="note"></small>
     </main>
     <dialog aria-labelledby="sheetTitle">
       <form id="sheet">
