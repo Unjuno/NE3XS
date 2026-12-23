@@ -519,7 +519,7 @@ async function handle(req, env, usage) {
     const marketFields =
       syncRequest
         ? `,
-      coalesce((select v from config where k='premium'),0) premium,(select v from config where k='market_epoch') marketEpoch`
+      coalesce((select v from config where k='premium'),0) premium,case when a.mode='answer' then (select v from config where k='market_epoch') end marketEpoch`
         : "";
     const watched =
       syncRequest && (env.stream || req.headers.has("X-NE3XS-Revision"))
@@ -840,8 +840,8 @@ async function handle(req, env, usage) {
         ),
         sql(
           `insert into movements select lower(hex(randomblob(16))),'esc:'||id,u,
-          (select sum(delta_micro_emp) from ledger_entries where account='esc:'||prompts.id),'refund',id,null,?,null from prompts
-          where u=? and (select sum(delta_micro_emp) from ledger_entries where account='esc:'||prompts.id)>0`,
+          (select micro from emp_balance where account='esc:'||prompts.id),'refund',id,null,?,null from prompts
+          where u=? and (select micro from emp_balance where account='esc:'||prompts.id)>0`,
           now,
           u,
         ),
@@ -922,8 +922,7 @@ async function handle(req, env, usage) {
     "(prompts.u=? or (exists(select 1 from assignments where p=prompts.id and u=? and skip=0) and " +
     blocked +
     "))";
-  const escrow = `(coalesce((select sum(amount) from movements where dst='esc:'||prompts.id),0)
-              -coalesce((select sum(amount) from movements where src='esc:'||prompts.id),0))`;
+  const escrow = `coalesce((select micro from emp_balance where account='esc:'||prompts.id),0)`;
   const refund = (where, ...args) =>
     sql(
       "insert into movements select lower(hex(randomblob(16))),'esc:'||id,u," +
@@ -1730,10 +1729,16 @@ async function handle(req, env, usage) {
     const cached=empChanges && !empChanges.threads.size ? prev : null;
     const readState=async (delta,cached)=>{
       const visible="prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0)";
-      const promptFilter=delta?"prompts.id in (select value from json_each(?))":visible;
-      const promptArgs=delta?[JSON.stringify([...delta.ps])]:[u,u];
-      const replyFilter=delta?"r.rowid in (select rowid from responses where p in (select value from json_each(?)) union all select rowid from responses where id in (select value from json_each(?)))":visible;
-      const replyArgs=delta?[JSON.stringify([...delta.threads]),JSON.stringify([...delta.rs])]:[u,u];
+      // The revision journal is bounded to 12 entries. Bind IDs directly:
+      // no JSON virtual table or second lookup by rowid for a single reply.
+      const marks=set=>Array(set.size).fill("?").join(",");
+      const promptFilter=delta?"prompts.id in ("+marks(delta.ps)+")":visible;
+      const promptArgs=delta?[...delta.ps]:[u,u];
+      const replyFilter=delta ? "(" + [
+        delta.threads.size && "r.p in ("+marks(delta.threads)+")",
+        delta.rs.size && "r.id in ("+marks(delta.rs)+")"
+      ].filter(Boolean).join(" or ")+")" : visible;
+      const replyArgs=delta?[...delta.threads,...delta.rs]:[u,u];
       const skip=delta && !delta.ps.size;
       const skipReplies=delta && !delta.rs.size && !delta.threads.size;
       const queries=[
@@ -1755,11 +1760,9 @@ async function handle(req, env, usage) {
           u,u,u,u,u,u,u,u,
         ),
         cached ? null : Array.of(
-          `select coalesce((select sum(amount) from movements where dst=?),0)
-                  -coalesce((select sum(amount) from movements where src=?),0) balance,
+          `select coalesce((select micro from emp_balance where account=?),0) balance,
             coalesce((select sum(${escrow}) from prompts where u=?),0) reserved,
             case when ? then 1 else ${earnedSQL} end unlocked`,
-          u,
           u,
           u,
           +aged,

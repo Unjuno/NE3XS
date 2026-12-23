@@ -59,9 +59,11 @@ q("update market set fee=0,sampled=unixepoch()").run();
 const balance=()=>q("select available_micro_emp v from wallets where user_id=?").get(a.u).v/M;
 async function post(goal="metered"){
  const key=id(),body={...prompt,goal,priority:2,fee:0};
- const r=await call(a,"prompt",body,key);
- assert.equal(r.status,200,JSON.stringify(r));
- assert.deepEqual(await call(a,"prompt",body,key),r);
+ // New metered purchases are retired. Seed a pre-existing contract.
+ assert.equal((await call(a,"prompt",body,key)).error,"INVALID_INPUT");
+ const r={id:id()};
+ q("insert into prompts values(?,?,?,'[]','ja','','adaptive',3,2,unixepoch(),unixepoch()+86400,0)").run(r.id,a.u,body.body);
+ q("insert into metered_extra values(?)").run(r.id);
  for(const [i,w] of persons.slice(1).entries())
    q("insert or ignore into assignments values(?,?,?,unixepoch(),0)").run(r.id,w.u,"A00"+i);
  return r.id;
@@ -84,7 +86,7 @@ assert.equal(count(p),1);
 assert.equal(balance(),9);
 assert.equal((await reply(c,p,key)).status,200);
 q("update responses set at=at-10 where p=?").run(p);
-assert.equal((await reply(c,p)).status,200);
+assert.equal((await reply(c,p)).status,409);
 assert.equal(count(p),1);
 // Repeat the same API race on independent connections backed by a temporary SQLite file.
 const {backup,DatabaseSync}=await import("node:sqlite");
@@ -102,7 +104,7 @@ try {
  }));
  await Promise.all(jobs);
  const copy=new DatabaseSync(file);
- assert.equal(copy.prepare("select count(*) n from responses where p=?").get(p).n,11);
+ assert.equal(copy.prepare("select count(*) n from responses where p=?").get(p).n,10);
  assert.equal(copy.prepare("select count(*) n from movements where p=? and kind='utility' and r is not null").get(p).n,5);
  assert.equal(copy.prepare("select available_micro_emp v from wallets where user_id=?").get(a.u).v,5*M);
  assert.equal(copy.prepare("select sum(amount) n from movements where p=? and kind='extra_share'").get(p).n,4*M);
@@ -113,7 +115,7 @@ const wave=await Promise.all(persons.slice(3).map(w=>reply(w,p)));
 assert(wave.every(r=>r.status===200),JSON.stringify(wave));
 assert.equal(count(p),5);
 assert.equal(balance(),5);
-console.log("PASS same-key race",pair.map(r=>r.status),"repeat voice, 8 simultaneous replies, 5 charges");
+console.log("PASS same-key race",pair.map(r=>r.status),"repeat rejected, 8 simultaneous replies, 5 charges");
 const p2=await post();
 q("insert into movements values(?,?,'sink',3000000,'utility',null,null,unixepoch(),null)").run(id(),a.u);
 const wave2=await Promise.all(persons.slice(1).map(w=>reply(w,p2)));

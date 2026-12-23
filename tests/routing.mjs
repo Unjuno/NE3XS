@@ -114,6 +114,7 @@ for (let i = 0; i < 60; i++)
 const root = (
   await call(a, "prompt", {
     body: "Travel",
+    fee: 3,
     lang: "ja",
     tag: "travel",
     kind: "adaptive",

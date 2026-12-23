@@ -1,0 +1,87 @@
+import {fixture} from './fixture85.mjs';
+import {createServer} from 'node:https';
+import {readFileSync} from 'node:fs';
+import {WebSocketServer} from 'ws';
+import {createInterface} from 'node:readline';
+import {AsyncLocalStorage} from 'node:async_hooks';
+const dir=({old:'../../release',new:'..',fast:'../../base87'})[process.argv[2]]+'/nexus/';
+const {api}=await import(dir+'api.mjs'),{socket}=await import(dir+'socket.mjs');
+const {db,mf}=await fixture(38),ctx=new AsyncLocalStorage(),orig=new WeakMap();
+let rows=[],phase='setup',connections=0;
+console.info=console.error;
+function rec(obj){rows.push({stage:phase,path:ctx.getStore(),...obj})}
+function log(r,q){rec({returned:r.results?.length,q:q.replace(/\s+/g,' ').trim(),read:r.meta.rows_read,write:r.meta.rows_written});return r}
+function wrap(s,q){
+ const w={bind:(...a)=>wrap(s.bind(...a),q),all:async()=>log(await s.all(),q),run:async()=>log(await s.run(),q),first:async k=>{const r=(await w.all()).results[0];return k===undefined?r??null:r?.[k]??null}};
+ orig.set(w,[s,q]);return w;
+}
+const DB={prepare:q=>wrap(db.prepare(q),q),batch:async a=>{const b=a.map(x=>orig.get(x));return(await db.batch(b.map(x=>x[0]))).map((r,i)=>log(r,b[i][1]))}};
+if(true){
+ for(const sql of readFileSync('drizzle/0039_market.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
+}
+for(const sql of readFileSync('drizzle/0040_receipts.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
+if(process.argv[2]==='new')for(const sql of readFileSync('drizzle/0041_incremental.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
+const peers=new Map();
+const watchers=new Map();function notify(u){for(const f of watchers.get(u)??[])queueMicrotask(f)}
+const notices={assigned:notify,notify,subscribe(u,f){if(!watchers.has(u))watchers.set(u,new Set());const s=watchers.get(u);s.add(f);queueMicrotask(f);return ()=>s.delete(f)}};
+const server=createServer({key:readFileSync('../bench88/key'),cert:readFileSync('../bench88/crt')});
+server.on('request',(req,res)=>{res.setHeader('content-type','text/html');res.end(readFileSync(new URL(dir+'index.html',import.meta.url)))})
+const wss=new WebSocketServer({noServer:true});
+const Response0 = globalThis.Response;
+globalThis.Response = class extends Response0 {
+  constructor(body, opts) {
+    if (opts?.status === 101) return opts;
+    super(body, opts);
+  }
+};
+globalThis.WebSocketPair = class {
+  constructor() {
+    this.client = {};
+    this.server = {
+      accept() {},
+      addEventListener: (event, fn) => {
+        this.client[event] = fn;
+      },
+      send: (data) => {
+        const ws = this.client.ws;
+        if (ws?.readyState === 1) {
+          ws.send(data);
+          const m=JSON.parse(data)[2];rec({down:Buffer.byteLength(data),frame:true,patch:m?.p?.some(Array.isArray)||false,full:!!m?.full});
+        }
+      },
+      close: (...a) => this.client.ws?.close(...a),
+    };
+  }
+};
+server.on('upgrade',(req,s,h)=>ctx.run('upgrade',async()=>{
+ const r=await socket(new Request('https://'+req.headers.host+req.url,{headers:{...req.headers,'cf-connecting-ip':req.headers['x-test-ip']||'192.0.2.1'}}),{DB,notices});
+ if(!r.webSocket){console.error('upgrade',r.status);return s.destroy()}
+ wss.handleUpgrade(req,s,h,ws=>{
+  connections++;peers.set(req.headers["x-test-ip"],ws);const c=r.webSocket;c.ws=ws;
+  ws.on('message',buf=>{const data=buf.toString(),p=JSON.parse(data)[1];ctx.run('ws/'+(typeof p==='string'&&!p.startsWith('sync/')&&!/^[wa]\d/.test(p)?p:'sync'),()=>{rec({up:buf.length,frame:true});c.message({data})})});
+  ws.on('close',()=>c.close?.({}));
+ })
+}));
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+const send=x=>console.log(JSON.stringify(x));send(server.address().port);
+for await(const line of createInterface({input:process.stdin})){
+ if(line==='cutA'){peers.get('192.0.2.1').terminate();send(true);continue}
+ if(line==='cut'){const w=peers.get('203.0.113.1');if(!w)throw Error('missing socket');w.terminate();send(true);continue}
+ if(line==='start'){phase='queue';send(true);continue}
+ if(line==='audit'){
+  const rows=await db.prepare(`select (select count(*) from users) accounts,(select count(*) from responses) answers,
+    (select sum(delta_micro_emp) from ledger_entries) net,(select sum(available_micro_emp) from wallets) wallets,
+    (select min(available_micro_emp) from wallets) low,(select count(*) from movements where kind='view_reward') rewards,
+    (select count(distinct r) from movements where kind='view_reward') unique_rewards,
+    (select count(*) from responses r where not exists(select 1 from movements m where m.kind='view_reward' and m.r=r.id and m.dst=r.u and m.amount=1000000)) missing`).first();
+  send(rows);continue;
+ }
+ if(line==='stats'){send({rows,connections});continue}
+ const {url,method,headers,binary}=JSON.parse(line);
+ await ctx.run(new URL(url).pathname,async()=>{
+ const r=await api(new Request(url,{method,headers,body:method==='POST'?Buffer.from(binary,'base64'):undefined}),{DB,notices});
+ const b=Buffer.from(await r.arrayBuffer());rec({up:Buffer.from(binary,'base64').length,down:b.length});
+ send({status:r.status,headers:Object.fromEntries(r.headers),body:b.toString('base64'),stats:{}});
+ })
+}
+for(const w of wss.clients)w.terminate();server.close();await mf.dispose();process.exit(0)

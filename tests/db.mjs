@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-export function database(file,version=38) {
+export function database(file,version=41) {
   const raw = new DatabaseSync(file ?? ":memory:", {timeout:15000});
   if (!file) {
   raw.exec(readFileSync("drizzle/0001_nexus.sql", "utf8"));
@@ -39,6 +39,9 @@ export function database(file,version=38) {
   if(version>=37)raw.exec(readFileSync("drizzle/0037_priority_bonus.sql","utf8"));
   if(version>=38)raw.exec(readFileSync("drizzle/0038_first_question.sql","utf8"));
   if(version>=33)raw.exec(readFileSync("drizzle/0033_post_media.sql","utf8"));
+  if(version>=39)raw.exec(readFileSync("drizzle/0039_market.sql","utf8"));
+  if(version>=40)raw.exec(readFileSync("drizzle/0040_receipts.sql","utf8"));
+  if(version>=41)raw.exec(readFileSync("drizzle/0041_incremental.sql","utf8"));
   }
   return {
     raw,

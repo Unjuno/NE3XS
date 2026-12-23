@@ -1,6 +1,6 @@
 # NE3XS
 
-> Production source snapshot — Sites v83 (`517e5dc1c024df1f3117dc1bccb48e7dbafc8bb2`). See [Sites setup](SITES-README.md). The Sites project ID and diagnostic cookie verifier are omitted. Cookie-based diagnostics are disabled in this copy. The runtime migrations are in `drizzle/`. The original `migrations/` and design documents are retained for reference.
+> [v88 isolated candidate](docs/V88.md) · Schema 41 · Not deployed. Based on Sites v83 (`517e5dc1c024df1f3117dc1bccb48e7dbafc8bb2`). See [Sites setup](SITES-README.md). The Sites project ID and diagnostic cookie verifier are omitted. Cookie-based diagnostics are disabled in this copy. The runtime migrations are in `drizzle/`. The original `migrations/` and design documents are retained for reference.
 
 **A heterogeneous intelligence network connecting human and AI inference through adaptive routing and an EMP-based resource economy.**
 

@@ -560,6 +560,68 @@ function creditNotice(label,delta) {
   o.hidden=false;
   creditTimer=setTimeout(()=>{o.hidden=true},2800);
 }
+// A toast is a preview only. It never acknowledges a read or changes focus.
+const threadTray = document.createElement("section");
+threadTray.id="threadTray";
+threadTray.setAttribute("aria-live","polite");
+document.body.append(threadTray);
+const cards=new Map();
+let trayOwner;
+function clearCards(){
+  for(const card of cards.values())clearTimeout(card.timer);
+  cards.clear();
+  threadTray.replaceChildren();
+}
+function threadNotice(p,r){
+  if(!p || !data || (!r && (p.closed || p.expires<=serverSeconds())))return;
+  if(trayOwner!==scope){clearCards();trayOwner=scope}
+  let card=cards.get(p.id);
+  if(!card){
+    card=document.createElement("div");
+    const open=document.createElement("button"), close=document.createElement("button");
+    open.type=close.type="button";
+    close.textContent="×";
+    close.ariaLabel=t("閉じる","Dismiss");
+    card.append(open,close);
+    cards.set(p.id,card);
+    card.dismiss=()=>{clearTimeout(card.timer);card.remove();cards.delete(p.id)};
+    close.onclick=card.dismiss;
+    open.onclick=async()=>{
+      if(scope!==trayOwner || busy || sendingQuick || preparing || modeFlight || composingQuick)return;
+      const item=data?.prompts.find(x=>x.id===p.id);
+      if(!item || (!item.mine && (item.closed || item.expires<=serverSeconds() || data.replies.some(x=>x.mine&&x.p===p.id))))return card.dismiss();
+      card.dismiss();
+      if(item.mine){
+        // Reading a preview must not discard or submit a draft in another chat.
+        if(mode!=="ask" || (active!==p.id && (draft.value || shortText.value || bundles.size))){
+          sheet(t("届いた回答","New answers"),"<strong>"+e(item.body)+"</strong>"+data.replies.filter(x=>x.p===p.id&&!x.mine).map(x=>"<p>"+e(x.body||t("添付","Attachment"))+"</p>").join(""));
+          return;
+        }
+        await action("open",p.id);
+        const rows=$("#feed .answerStream");
+        rows?.lastElementChild?.scrollIntoView({block:"nearest"});
+      }else{
+        if(mode==="answer" && active && active!==p.id && !bundles.has(composeKey()) && draft.value)
+          shortDrafts.set(active,{body:draft.value,key:null});
+        if(mode==="answer" && active!==p.id){
+          if(bundles.has(composeKey()))return notice(t("添付を送信してから切り替えてください","Send your attachment before switching"));
+          draft.value="";
+        }
+        if(mode==="ask"&&!active)return;
+        await action("open",p.id);
+      }
+    };
+  }
+  const title=document.createElement("strong"),preview=document.createElement("span");
+  title.textContent=r?t("新しい回答 · ","New reply · ")+p.body:t("届いた質問","New question");
+  preview.textContent=(r?r.body:p.body)||t("添付","Attachment");
+  card.firstChild.replaceChildren(title,preview);
+  threadTray.prepend(card);
+  threadTray.scrollTop=0;
+  clearTimeout(card.timer);
+  card.timer=setTimeout(card.dismiss,7800);
+}
+
 function notice(s) {
   let o = $("output");
   (dialog.open ? $("#sheet") : document.body).append(o);
@@ -798,6 +860,7 @@ function liveRead(path, body, token) {
             const p=data?.prompts.find(x=>x.id===r.p && x.mine && !x.closed);
             if(p && data.replies.length<300){
               if(data.replies.some(x=>x.id===r.id))return;
+              threadNotice(p,r);
               arrivals.set(r.id,performance.now());
               const replies=[r,...data.replies];
               data={...data,replies,prompts:data.prompts.map(x=>
@@ -1901,37 +1964,16 @@ async function sync(force = false, starter) {
       if (generation !== syncGeneration) return;
     }
     cursor = v.events.at(-1)?.id || cursor;
-    if (
-      data &&
-      !force &&
-      data.local === v.local &&
-      v.replies.some(
-        (r) =>
-          !r.mine &&
-          r.p !== active &&
-          !data.replies.some((old) => old.id === r.id),
-      )
-    )
-      notice(
-        sideRoot
-          ? t("自分の質問に回答が届きました", "Your question has a reply")
-          : t("別の質問に回答が届きました", "Another question has a reply"),
-      );
-    else if (data?.local === v.local && !document.hidden) {
-      if (
-        v.prompts.some(
-          (p) =>
-            p.returningToMe &&
-            !p.mine &&
-            !data.prompts.some((x) => x.id === p.id),
-        )
-      )
-        notice(
-          t(
-            "あなたの回答から会話が続いています",
-            "Someone followed up on your answer",
-          ),
-        );
+    if(data && data.local===v.local){
+      for(const r of [...v.replies].reverse()){
+        if(!r.mine && !data.replies.some(old=>old.id===r.id))
+          threadNotice(v.prompts.find(p=>p.mine && p.id===r.p),r);
+      }
+      if(mode==="answer" || (active && offersOn()))
+        for(const p of [...v.prompts].reverse()){
+          if(!p.mine && !data.prompts.some(old=>old.id===p.id) &&
+             !v.replies.some(r=>r.mine && r.p===p.id))threadNotice(p);
+        }
     }
     // An unchanged HTTP revision or socket tick has already returned above.
     const changed =
@@ -2332,6 +2374,12 @@ function backToQuestion(keep) {
 }
 let lastFeed, lastHistory, lastSelected;
 function render() {
+  if(!data || scope!==trayOwner)clearCards();
+  else for(const [id,card] of cards){
+    const item=data.prompts.find(x=>x.id===id);
+    if(!item || (!item.mine && (item.closed || item.expires<=serverSeconds() ||
+       data.replies.some(x=>x.mine&&x.p===id) || (mode==="ask" && (!active || !offersOn())))))card.dismiss();
+  }
   fileScope();
   let a = mode === "answer",
     p = promptBy(active),
@@ -2584,7 +2632,7 @@ function render() {
           '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
           offersOn() +
           '"><span></span>' +
-          t("待つ間に答える", "Answer while waiting") +
+          t("他の質問に答える", "Answer other questions") +
           "</button>";
       const card =
         offersOn() &&
@@ -2641,6 +2689,8 @@ function render() {
     }
     if(!a && rs.length)out=prefix+'<section class="answerStream" aria-label="'+t("回答一覧","Replies")+'"></section>';
   }
+  if(!a && p?.mine && deckRows.length && !p.closed && p.expires>clock && p.kind==="adaptive" && data.prompts.some(x=>x.id===p.id))
+    out+='<div class="delivery moreWaiting" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>'+t("次の回答を待っています","Waiting for more answers")+'</div>';
   // Keep an in-progress reply attached only to its original, still-open question.
   // The quick form lives outside #feed so a delivery cannot break composition.
   const writingElsewhere = !a && p && !pausedReply && shortId &&
@@ -2648,7 +2698,7 @@ function render() {
     offersOn() && writing;
   if (!a && p?.mine && deckRows.length && !pausedReply && !p.closed && p.expires>clock && p.kind!=="follow" && (writingElsewhere || p.created>clock-300)) {
     out += '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
-      offersOn() + '"><span></span>' + t("続けて答える","Keep answering") + "</button>";
+      offersOn() + '"><span></span>' + t("他の質問に答える","Answer other questions") + "</button>";
     const original = queue.find(x => x.id === shortId);
     const card = writingElsewhere ? original : selectOffer(shortId);
     if (offersOn() && card) {
@@ -2728,6 +2778,11 @@ function render() {
       }
     }
     releaseFiles();
+    const dots=$("#feed .moreWaiting .waiting");
+    if(dots && dots.dataset.last!==stream.at(-1)?.id){
+      dots.dataset.last=stream.at(-1)?.id;
+      for(const animation of dots.getAnimations({subtree:true}))animation.currentTime=0;
+    }
     syncPosition();
     trackReader();
   }
@@ -2802,7 +2857,7 @@ function settings() {
         : "") +
       (data
         ? select(
-            t("回答待ちのとき", "While waiting"),
+            t("他の質問に答える（このブラウザに保存）", "Answer other questions (saved in this browser)"),
             "offers",
             [
               ["on", t("届いた質問を1件表示", "Show one question")],
@@ -3050,8 +3105,8 @@ function guide() {
     t("NE3XSの使い方", "How it works"),
     '<p class="guideText">' +
       t(
-        "「聞く」から質問すると、名前を表示せずに自動で配信します。回答が届かない場合もあります。質問から5分間は、回答が届いた後も別の質問に答えられます。「続けて答える」で切り替えられます。",
-        "Ask matches your question without showing your name. Answers are not guaranteed. For five minutes after asking, you can keep answering after replies arrive. Toggle Keep answering to opt out.",
+        "「聞く」から質問すると、名前を表示せずに自動で配信します。回答が届かない場合もあります。質問から5分間は、回答が届いた後も別の質問に答えられます。「他の質問に答える」で切り替えられます。",
+        "Ask matches your question without showing your name. Answers are not guaranteed. For five minutes after asking, you can keep answering after replies arrive. Toggle Answer other questions to opt out.",
       ) +
       "</p><p>" +
       t(
@@ -3251,6 +3306,7 @@ async function action(a, id, q) {
   if(a==="guide")return guide();
   if (a === "offers") {
     localStorage.setItem("whileWaiting:" + scope, offersOn() ? "off" : "on");
+    notice(offersOn()?t("他の質問を表示します。このブラウザに保存しました","Other questions on · saved in this browser"):t("自分の質問だけ表示します。このブラウザに保存しました","My questions only · saved in this browser"));
     render();
     $("[data-a=offers]")?.focus({ preventScroll: true });
     return;
@@ -3886,14 +3942,19 @@ async function loop() {
     setTimeout(loop,500);
     return;
   }
-  // Skip only periodic reads after a confirmed private subscription.
-  // Dirty signals, writes, typing leases and recovery bypass this guard.
-  if(streamSocket?.readyState===1 && Date.now()-streamSocket.queueNotice<15000 &&
-     Date.now()-streamSocket.checked<5000 && !offline && !data?.pressure &&
-     !recovering && !data?.prompts.some(p=>p.opinion) &&
-     !(shortId && shortText.value.trim()) && !(active && mode==="answer")){
-    setTimeout(loop,200);
-    return;
+  // Push wakes sync immediately. Recheck timed offers at their deadline,
+  // even if no other notification arrives. Preserve short typing leases.
+  if(streamSocket?.readyState===1 && Date.now()-streamSocket.queueNotice<45000 &&
+     !offline && !data?.pressure && !recovering && !data?.prompts.some(p=>p.opinion)){
+    const age=Date.now()-streamSocket.checked;
+    const typing=(shortId && shortText.value.trim()) || (active && mode==="answer");
+    const now=serverSeconds();
+    const due=data?.prompts.some(p=>!p.mine && p.extraUntil && p.extraUntil<=now &&
+      p.extraUntil>now-age/1000 && !data.replies.some(r=>r.p===p.id && r.mine));
+    if(!due && age<(typing?4000:10000)){
+      setTimeout(loop,250);
+      return;
+    }
   }
   // Do not repeat a successful recovery sync on the next loop tick.
   const canWait=streamSocket?.readyState===0 && streamSocket.recovery?.active===active &&

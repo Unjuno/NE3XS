@@ -2388,3 +2388,16 @@ body[data-mode] header #balance[hidden]{display:none}
   padding:7px 14px;font:600 13px/1.5 system-ui,sans-serif;
   font-variant-numeric:tabular-nums;white-space:pre;
 }
+
+#threadTray {
+  position:fixed; inset:auto 14px auto auto; top:calc(env(safe-area-inset-top) + 60px);
+  z-index:48; display:grid; gap:6px; width:min(320px,calc(100vw - 28px));
+  max-height:27dvh; overflow:auto; border-radius:14px;
+}
+#threadTray>div {display:flex; align-items:center; border-radius:14px; background:Canvas; color:CanvasText; border:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+#threadTray button {background:none; color:inherit; border:0; padding:10px 12px; text-align:left; min-width:0; cursor:pointer}
+#threadTray button:first-child {display:grid; flex:1; gap:3px}
+#threadTray button:last-child {font-size:19px; min-width:42px}
+#threadTray :is(strong,span) {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:13px}
+#threadTray strong {font-size:11px; opacity:.72}
+.moreWaiting {font-size:13px; opacity:.8}

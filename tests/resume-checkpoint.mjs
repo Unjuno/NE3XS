@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
-import {remember,resume} from '../nexus/handoff.mjs';
-const tag='a'.repeat(64), p={stamp:'v1',cursor:3,until:15,waitFor:null};
-remember('A',tag,p,10);
-const hit=resume('A',tag,11,3,'v1');
-assert.deepEqual(hit,p);
-hit.cursor=4;
-assert.deepEqual(resume('A',tag,12,3,'v1'),p);
-for(const args of [['B',tag,11,3,'v1'],['A',tag,15,3,'v1'],['A',tag,11,2,'v1'],['A',tag,11,3,'v2'],['A','broken',11,3,'v1']])assert.equal(resume(...args),undefined);
-for(let i=0;i<512;i++)remember(String(i),tag,p,10);
-assert.equal(resume('A',tag,11,3,'v1'),undefined);
+import {issue,resume} from '../nexus/handoff.mjs';
+const p={stamp:'v1',cursor:3,until:15,waitFor:null};
+const tag=await issue('A','a'.repeat(64),p,10);
+assert.deepEqual(await resume('A',tag,11,3,'v1'),p);
+for(const args of [['B',tag,11,3,'v1'],['A',tag,15,3,'v1'],['A',tag,11,2,'v1'],['A',tag,11,3,'v2'],['A','broken',11,3,'v1']])assert.equal(await resume(...args),undefined);
 const {api,DB,q,a,b}=await import('./handoff-fixture.mjs');
 async function read(who,ack,tag){
   const headers={cookie:'__Host-ne3xs='+who.token,'X-NE3XS-Client':'1',Origin:'https://example.org'};
