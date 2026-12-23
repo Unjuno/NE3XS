@@ -4,7 +4,7 @@ export function plan(rows){
  for(const {edges} of rows) for(const c of edges)
    available.set(c.id,Math.min(available.get(c.id)??Infinity,Math.max(0,c.cap-c.busy)));
  const order=rows.map((_,i)=>i).sort((a,b)=>rows[b].priority-rows[a].priority);
- for(let round=0;round<4;round++){
+ for(let round=0;round<3;round++){
    const used=new Map(),choice=new Map();
    function augment(i,visited){
      for(const c of rows[i].edges){
@@ -21,7 +21,7 @@ export function plan(rows){
      }
      return false;
    }
-   for(const i of order)if((round===3 ? rows[i].extra && picks[i].length===rows[i].fan : rows[i].fan>round && picks[i].length===round))augment(i,new Set());
+   for(const i of order)if((rows[i].fan>round && picks[i].length===round))augment(i,new Set());
    for(const [i,id] of choice){picks[i].push(id);available.set(id,available.get(id)-1)}
  }
  return picks;

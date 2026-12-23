@@ -47,6 +47,7 @@ export function measureBinding(db, transport, observe) {
   }
   return {
     DB: {
+      routingScope: db.routingScope ?? db,
       prepare: (query) => wrap(db.prepare(query)),
       async batch(statements) {
         counts.calls++;

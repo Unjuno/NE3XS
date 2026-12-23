@@ -57,7 +57,7 @@ const paths = {
   panel: "M4 4H20V20H4ZM10 4V20",
   plus: "M12 4V20M4 12H20",
   clip: "M20 11 11 20a6 6 0 0 1-8.5-8.5L12 2a4 4 0 0 1 5.66 5.66L8.3 17a2 2 0 1 1-2.83-2.83l8.8-8.8",
-  ask: "M4 4H20V17H10L4 21Z",
+  ask: "M7 3.5h10a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-6l-5.5 4v-4.3A4 4 0 0 1 3 13.5v-6a4 4 0 0 1 4-4ZM8 10.5h.2m3.7 0h.2m3.7 0h.2",
   answer: "M4 20L9 19L21 7L17 3L5 15ZM14 6L18 10",
   moon: "M20 15A9 9 0 1 1 9 3A9 9 0 0 0 20 15Z",
   send: "M12 21V3M4 11l8-8 8 8",
@@ -1549,8 +1549,8 @@ const policyText = {
     [
       "EMPと退会",
       "EMP and closure",
-      "EMPはサービス内の無償ポイントで、購入・換金・外部売買はできません。初期残高は0 EMPです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。ブーストは混雑時に優先配信、それ以外は追加配信。枠を確保した場合のみ1 EMP消費します。優先配信を受けた人には、回答の送信確定時に表示額を還元します。質問者が回答を閲覧すると回答者に1回だけ1 EMPを付与します。質問者は届いた回答ごとに1回、1 EMPを回答者に贈れます。退会で残高と利用権を失い、復元できません。",
-      "EMP is a free in-service point. No purchase, cash redemption or external sale. You start with 0 EMP. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. Boost requests priority during shortages or an extra delivery otherwise. Only a confirmed slot costs 1 EMP. The priority recipient earns the displayed bonus when their reply is saved. Each answer earns 1 EMP once viewed by the asker. You can tip 1 EMP once per answer to your question. Closing your account permanently ends access to the balance.",
+      "EMPはサービス内の無償ポイントで、購入・換金・外部売買はできません。初期残高は0 EMPです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。ブーストは混雑時の優先配信です。順番が繰り上がったときだけ1 EMPかかります。優先配信を受けた人には、回答の送信確定時に表示額を還元します。質問者が回答を閲覧すると回答者に1回だけ1 EMPを付与します。質問者は届いた回答ごとに1回、1 EMPを回答者に贈れます。退会で残高と利用権を失い、復元できません。",
+      "EMP is a free in-service point. No purchase, cash redemption or external sale. You start with 0 EMP. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions. Boost costs 1 EMP only when your question moves ahead in a busy queue. The priority recipient earns the displayed bonus when their reply is saved. Each answer earns 1 EMP once viewed by the asker. You can tip 1 EMP once per answer to your question. Closing your account permanently ends access to the balance.",
     ],
     [
       "変更・中断",
@@ -2180,7 +2180,7 @@ function price() {
   boost.disabled = busy;
   boost.setAttribute("aria-pressed", String(!!cfg.priority));
   boost.innerHTML=icon("boltA")+t("ブースト","Boost")+(cfg.priority?" ✓":"");
-  boost.title=t("優先・追加配信の成立時のみ","Only on priority or extra delivery")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
+  boost.title=t("優先配信の成立時のみ","Only when moved ahead")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
   const missing = mode==="ask" && shortage(amount);
   const row = $("#earnRow");
   row.hidden = !missing;
@@ -2546,7 +2546,6 @@ function render() {
     walletButton.replaceChildren(amountLabel.slice(0,-4),unit);
   }
   walletButton.ariaLabel=t("ウォレットを開く","Open wallet")+" · "+amountLabel;
-  $("#tagline").textContent=t("名前を出さずに聞く。誰かの答えが届く。","Ask anonymously. Hear from someone new.");
   $("#menu").title=data?t("履歴と設定","History and settings"):t("設定","Settings");
   $("#games").innerHTML=icon("playCube")+t("遊ぶ","Play");
   $("#games").ariaLabel=$("#games").title=t("遊ぶ・お題を選ぶ","Play or choose a prompt");
@@ -2582,8 +2581,9 @@ function render() {
   if(right.firstElementChild.id==="language")right.append($("#language"),...(!data?[menu]:[]));
   $("#send").ariaLabel = a ? t("回答を送信","Send answer") : t("質問を送信","Send question");
   for (const item of all("#model [data-a=mode]")) {
-    item.textContent =
-      item.dataset.id === "ask" ? t("聞く", "Ask") : t("答える", "Answer");
+    const ask=item.dataset.id==="ask";
+    item.innerHTML=icon(ask?"ask":"answer")+(ask?t("聞く","Ask"):t("答える","Answer"));
+    item.firstElementChild.setAttribute("aria-hidden","true");
     item.classList.toggle("active", item.dataset.id === mode);
     item.setAttribute("aria-pressed", String(item.dataset.id === mode));
   }
@@ -3843,7 +3843,7 @@ $("#composer").onsubmit = async (ev) => {
     return sheet(
       t("送信内容の確認", "Review question"),
       "<p>" +
-        (cfg.priority?t("混雑時は優先配信、それ以外はもう1人に配信。成立時のみ1 EMP（回答保証なし）","Priority during shortages or one extra delivery. 1 EMP only if secured. No guaranteed reply."):t("通常配信", "Standard delivery")) +
+        (cfg.priority?t("混雑時に順番が繰り上がったときだけ＋1 EMP。回答は保証されません。","Only pay 1 EMP extra if your question moves ahead. Replies are not guaranteed."):t("通常配信", "Standard delivery")) +
         " · " +
         e(languageName(cfg.lang)) +
         " · " +

@@ -1,4 +1,4 @@
-import {claimExtra,claimPriority} from "./extra-slot.mjs";
+import {claimPriority} from "./extra-slot.mjs";
 import {stage,readMedia,sweepMedia} from "./post-media.mjs";
 import {changes as changedRows,merge as mergeRows,snapshot as rowSnapshot,prior,retain} from "./row-delta.mjs";
 import {issue,resume} from "./handoff.mjs";
@@ -273,7 +273,7 @@ export function forecast(history, tag, brief, parts = tokenize) {
   };
 }
 export function answerGoal(free,waiting){
-  if(waiting>=16 || free<=waiting)return 1;
+  if(waiting>=96 || free<=waiting)return 1;
   const spare=(free-waiting)/Math.max(1,waiting);
   return spare>=12?5:spare>=6?4:spare>=3?3:2;
 }
@@ -1240,10 +1240,9 @@ async function handle(req, env, usage) {
           Number(b.id === p.preferred) - Number(a.id === p.preferred) ||
           b.rank - a.rank,
       );
-      let spare;
       if(direct && firstPass && !p.preferred){
         const edges=rankedCandidates.slice(0,16);
-        const picked=await enqueue(db,{edges,priority:0,extra:p.extra&&!pressure,fan:pressure?1:capacity.fan,
+        const picked=await enqueue(db.routingScope??db,{edges,priority:0,extra:p.extra&&!pressure,fan:pressure?1:capacity.fan,
           question:p.id,lang:p.lang,
           promote:async(id,pending)=>{
             if(!p.extra||pressure||env.FF_EMP_MUTATIONS_PAUSED==="true"||(liveIds&&!liveIds.has(id)))return false;
@@ -1252,7 +1251,6 @@ async function handle(req, env, usage) {
             try{env.hub?.notify(id);(env.notices??env.feed)?.assigned?.(id)}catch{}
             return true;
           }});
-        if(picked.length>capacity.fan)spare=picked.pop();
         if(!picked.length)continue;
         const order=picked.map(id=>edges.find(c=>c.id===id));
         rankedCandidates.splice(0,rankedCandidates.length,...order);
@@ -1298,7 +1296,7 @@ async function handle(req, env, usage) {
           and not exists(select 1 from assignments where p=? and (skip=0 or u=users.id))
           and exists(select 1 from prompts where id=? and ${open}
             and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
-          order by c.key limit (case when exists(select 1 from waiting_first where pending<>? and until_ts>unixepoch()) then 1 else ? end) returning p,u`,
+          order by ${busy},c.key limit (case when exists(select 1 from waiting_first where pending<>? and until_ts>unixepoch()) then 1 else ? end) returning p,u`,
             p.id,
             now,
             JSON.stringify(ranked),
@@ -1314,17 +1312,6 @@ async function handle(req, env, usage) {
             direct && !pressure && !from ? capacity.fan : 1,
           ).all();
           if (assigned.results.length) {
-            // A failed extra never takes down the committed free deliveries.
-            if(spare && assigned.results.length===capacity.fan &&
-               (!liveIds || liveIds.has(spare)) && env.FF_EMP_MUTATIONS_PAUSED!=="true"){
-              try{
-                const more=await sql(claimExtra,await aliasForUser(spare),movementId(),spare,p.id,p.u,
-                  liveIds?1:0,capacity.fan).all();
-                assigned.results.push(...more.results);
-              }catch(error){
-                if(!String(error).includes("INSUFFICIENT_EMP"))console.warn("Extra slot settlement failed");
-              }
-            }
             for (const row of assigned.results) {env.hub?.notify(row.u);(env.notices ?? env.feed)?.assigned?.(row.u)}
             break;
           }
@@ -1777,8 +1764,8 @@ async function handle(req, env, usage) {
         const query=pending || all(`with demand as materialized (
           select count(*) n from (select 1 from prompts where ${open}
           and kind='adaptive' and instr(','||?||',',','||lang||',')>0
-          and not exists(select 1 from responses where p=prompts.id) limit 16))
-          select n,case when n<16 and exists(select 1 from prompts where kind='adaptive'
+          and not exists(select 1 from responses where p=prompts.id) limit 96))
+          select n,case when n<96 and exists(select 1 from prompts where kind='adaptive'
             and closed=0 and expires>unixepoch() and context='[]' and exists(select 1 from responses where p=prompts.id))
           then (select count(*) from (select 1 from users where active=1 and mode='answer'
             and ${present()} and ${me.lang.includes(',')?"exists(select 1 from json_each(?) l where instr(','||users.lang||',',','||l.value||',')>0)":"instr(','||users.lang||',',','||?||',')>0"}
@@ -1807,14 +1794,20 @@ async function handle(req, env, usage) {
     let seconds=windows[target];
     const extraUntil=target>1 ? `case when prompts.kind='adaptive'
       and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id)
-      and not exists(select 1 from responses where p=prompts.id group by u limit 1 offset ${target-1})
       then (select min(at)+${seconds} from responses where p=prompts.id) end` : "null";
     // Only an idle viewer can pull a second-wave invitation. Recheck on write.
     if(heartbeat && target>1 && extraSlots>0){
-      // A filled adaptive assignment must not reserve a slot for another wave.
-      // Preserve access to it for the author's draft and explicit re-routing.
-      const stillPending = `(z.kind!='adaptive' or exists(select 1 from opinion_queue oq where oq.p=a.p and oq.recipient=a.u)
-        or not exists(select 1 from responses fullq where fullq.p=a.p group by fullq.u limit 1 offset ${target-1}))`;
+      // Single-language candidates share a supply check; still recheck on INSERT.
+      const single=!me.lang.includes(',');
+      const supply=`(select count(*) from (select 1 from users where active=1 and mode='answer'
+          and ${present()} and cap>0 and instr(','||users.lang||',',','||${single?'?':'prompts.lang'}||',')>0
+          and ${busy}=0 and not exists(select 1 from assignments a join prompts z on z.id=a.p
+            where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch()
+            and a.at>=unixepoch()-45 and not exists(select 1 from responses r where r.p=a.p and r.u=a.u))
+          limit 96)) >
+          (select count(*) from (select 1 from prompts d where d.closed=0 and d.expires>unixepoch()
+            and d.lang=${single?'?':'prompts.lang'} and d.kind='adaptive' and not exists(select 1 from responses r where r.p=d.id) limit 96))`;
+      const supplyArgs=single?[presenceArg(),me.lang,me.lang]:[presenceArg()];
       const guardExtra=`from prompts join users v on v.id=?
         where not exists(select 1 from opinion_queue where p=prompts.id) and v.active=1 and v.mode='answer' and v.cap>0 and prompts.u<>v.id
         and prompts.closed=0 and prompts.expires>unixepoch()
@@ -1824,25 +1817,18 @@ async function handle(req, env, usage) {
         and not exists(select 1 from assignments a join prompts z on z.id=a.p where a.u=v.id
           and a.skip=0 and z.closed=0 and z.expires>unixepoch()
           and not exists(select 1 from responses r where r.p=a.p and r.u=v.id)
-          and ${stillPending}
           and not exists(select 1 from responses r where r.p=a.p and r.at<unixepoch()-${seconds}))
         and not exists(select 1 from waiting_first wf join prompts pending on pending.id=wf.pending
           where wf.until_ts>unixepoch() and pending.lang=prompts.lang)
-        and (select count(*) from (select 1 from users where active=1 and mode='answer'
-          and ${present()} and cap>0 and instr(','||users.lang||',',','||prompts.lang||',')>0
-          and ${busy}=0 and not exists(select 1 from assignments a join prompts z on z.id=a.p
-            where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch()
-            and a.at>=unixepoch()-45 and not exists(select 1 from responses r where r.p=a.p and r.u=a.u) and ${stillPending})
-          limit 96)) >
-          (select count(*) from (select 1 from prompts d where d.closed=0 and d.expires>unixepoch()
-            and d.lang=prompts.lang and d.kind='adaptive' and not exists(select 1 from responses r where r.p=d.id) limit 96))
+        and ${supply}
         and (${extraUntil})>unixepoch()
-        and (select count(*) from assignments where p=prompts.id and skip=0)<${target+2}`;
+        and (select count(*) from assignments pending where pending.p=prompts.id and pending.skip=0
+          and pending.at>unixepoch()-45 and not exists(select 1 from responses r where r.p=pending.p and r.u=pending.u))<${target+2}`;
       const options=await all(`select prompts.id,prompts.tag,${takenAliases} ${guardExtra}
-        order by ${unified ? (env.FF_EMP_MUTATIONS_PAUSED==="true" ? moreDraw.replace("then 0 else prompts.priority","or exists(select 1 from metered_extra where p=prompts.id) then 0 else prompts.priority") : fundedDraw) : "(select count(distinct u) from responses where p=prompts.id),prompts.created desc"} limit 8`,u,presenceArg());
+        order by ${unified ? (env.FF_EMP_MUTATIONS_PAUSED==="true" ? moreDraw.replace("then 0 else prompts.priority","or exists(select 1 from metered_extra where p=prompts.id) then 0 else prompts.priority") : fundedDraw) : "(select count(distinct u) from responses where p=prompts.id),prompts.created desc"} limit 8`,u,...supplyArgs);
       const best=options.sort((a,b)=>overlap(b.tag,me.tags)-overlap(a.tag,me.tags))[0];
       if(best)await sql(`insert or ignore into assignments select prompts.id,v.id,?,?,0
-        ${guardExtra} and prompts.id=?`,await aliasFor(best)(u),now,u,presenceArg(),best.id).run();
+        ${guardExtra} and prompts.id=?`,await aliasFor(best)(u),now,u,...supplyArgs,best.id).run();
     }
     // Check the version again in the same read batch. Routing may have written
     // assignments since preflight; a mismatch discards the entire partial read.
@@ -1871,7 +1857,7 @@ async function handle(req, env, usage) {
       const skipReplies=delta && !delta.rs.size && !delta.threads.size;
       const queries=[
         skip ? null : Array.of(
-          "select prompts.rowid _pos,(closed=0 and expires>unixepoch() and prompts.u<>? and case when prompts.kind='adaptive' then 1 else not exists(select 1 from responses already where already.p=prompts.id and already.u=?) end) _rank,(select iif(recipient is null,1,2) from opinion_queue where p=prompts.id) opinion,(select deadline from opinion_queue where p=prompts.id and recipient=?) extraUntil,case when prompts.kind='adaptive' and prompts.u<>? and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id) then (select json_array(min(at),count(distinct u)) from responses where p=prompts.id) end _wave,id,body,(select kinds from post_media where post=prompts.id and expires>unixepoch()) media,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,case when prompts.kind='adaptive' and inbox.at>=prompts.created+15 then inbox.at-prompts.created else 0 end rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,case when inbox.skip=0 then 1 else exists(select 1 from assignments where p=prompts.id and skip=0) end delivered,(select parent from branches where child=prompts.id and author=?) parent,prompts.u=? mine,(select micro from priority_offers o where o.p=prompts.id and o.recipient=? and not exists(select 1 from responses r where r.p=o.p and r.u=o.recipient)) reward," +
+          "select prompts.rowid _pos,(closed=0 and expires>unixepoch() and prompts.u<>? and case when prompts.kind='adaptive' then 1 else not exists(select 1 from responses already where already.p=prompts.id and already.u=?) end) _rank,(select iif(recipient is null,1,2) from opinion_queue where p=prompts.id) opinion,(select deadline from opinion_queue where p=prompts.id and recipient=?) extraUntil,case when prompts.kind='adaptive' and prompts.u<>? and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id) then (select json_array(min(at)) from responses where p=prompts.id) end _wave,id,body,(select kinds from post_media where post=prompts.id and expires>unixepoch()) media,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,case when prompts.kind='adaptive' and inbox.at>=prompts.created+15 then inbox.at-prompts.created else 0 end rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,case when inbox.skip=0 then 1 else exists(select 1 from assignments where p=prompts.id and skip=0) end delivered,(select parent from branches where child=prompts.id and author=?) parent,prompts.u=? mine,(select micro from priority_offers o where o.p=prompts.id and o.recipient=? and not exists(select 1 from responses r where r.p=o.p and r.u=o.recipient)) reward," +
             escrow +
             " bounty from prompts left join assignments inbox on inbox.p=prompts.id and inbox.u=? where " + promptFilter + " and " +
             "(prompts.u=? or (inbox.skip=0 and "+blocked+"))" +
@@ -1983,8 +1969,8 @@ async function handle(req, env, usage) {
     }
     const prompts=rows.prompts.map(({_pos,_rank,_wave,...p})=>{
       if(_wave && !p.extraUntil && target>1 && !rows.replies.some(r=>r.mine && r.p===p.id)){
-        const [first,count]=JSON.parse(_wave);
-        if(first!==null && count<target)p.extraUntil=first+seconds;
+        const [first]=JSON.parse(_wave);
+        if(first!==null)p.extraUntil=first+seconds;
       }
       return p;
     });

@@ -1,0 +1,524 @@
+{
+  "base102": {
+    "browser": [
+      {
+        "first": 5.876,
+        "second": 6.157,
+        "counts": [
+          2,
+          1
+        ],
+        "sql": 196,
+        "read": 1586,
+        "write": 289
+      },
+      {
+        "first": 5.644,
+        "second": 6.583,
+        "counts": [
+          2,
+          1
+        ],
+        "sql": 193,
+        "read": 1559,
+        "write": 294
+      }
+    ],
+    "scale": [
+      {
+        "variant": "site",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          1018,
+          1034,
+          1034,
+          1034,
+          1035,
+          1035,
+          1159
+        ],
+        "nums": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          0,
+          5,
+          5
+        ],
+        "errors": [],
+        "first": {
+          "read": 5388,
+          "write": 641,
+          "sql": 244
+        },
+        "routing": {
+          "read": 358722,
+          "write": 2077,
+          "sql": 1158
+        },
+        "m": {
+          "read": 360843,
+          "write": 2555,
+          "sql": 1295
+        },
+        "audit": {
+          "net": 0,
+          "minted": 35,
+          "emp": 35
+        }
+      },
+      {
+        "variant": "site",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          1444,
+          1444,
+          1444,
+          1444,
+          1444,
+          1444,
+          1673,
+          1675
+        ],
+        "nums": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "errors": [],
+        "first": {
+          "read": 7445,
+          "write": 674,
+          "sql": 283
+        },
+        "routing": {
+          "read": 366566,
+          "write": 2199,
+          "sql": 1122
+        },
+        "m": {
+          "read": 369052,
+          "write": 2727,
+          "sql": 1274
+        },
+        "audit": {
+          "net": 0,
+          "minted": 40,
+          "emp": 40
+        }
+      },
+      {
+        "variant": "site",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          850,
+          850,
+          850,
+          850,
+          851,
+          859,
+          972
+        ],
+        "nums": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "errors": [],
+        "first": {
+          "read": 5366,
+          "write": 623,
+          "sql": 244
+        },
+        "routing": {
+          "read": 370353,
+          "write": 2189,
+          "sql": 1103
+        },
+        "m": {
+          "read": 372839,
+          "write": 2718,
+          "sql": 1255
+        },
+        "audit": {
+          "net": 0,
+          "minted": 40,
+          "emp": 40
+        }
+      },
+      {
+        "variant": "base102",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          1032,
+          1038,
+          1052,
+          1052,
+          1053,
+          1053,
+          1053,
+          1172
+        ],
+        "nums": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "errors": [],
+        "first": {
+          "read": 5494,
+          "write": 637,
+          "sql": 261
+        },
+        "routing": {
+          "read": 347825,
+          "write": 2155,
+          "sql": 1101
+        },
+        "m": {
+          "read": 350311,
+          "write": 2683,
+          "sql": 1253
+        },
+        "audit": {
+          "rewarded": 40,
+          "fees": 24,
+          "net": 0,
+          "minted": 40,
+          "emp": 40
+        }
+      },
+      {
+        "variant": "base102",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          1073,
+          1073,
+          1073,
+          1074,
+          1082,
+          1082,
+          1082,
+          1181
+        ],
+        "nums": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "errors": [],
+        "first": {
+          "read": 5508,
+          "write": 637,
+          "sql": 261
+        },
+        "routing": {
+          "read": 337079,
+          "write": 2144,
+          "sql": 1100
+        },
+        "m": {
+          "read": 339565,
+          "write": 2672,
+          "sql": 1252
+        },
+        "audit": {
+          "rewarded": 40,
+          "fees": 24,
+          "net": 0,
+          "minted": 40,
+          "emp": 40
+        }
+      }
+    ]
+  },
+  "cand102": {
+    "browser": [
+      {
+        "first": 5.035,
+        "second": 6.692,
+        "counts": [
+          2,
+          1
+        ],
+        "sql": 186,
+        "read": 1502,
+        "write": 280
+      },
+      {
+        "first": 5.718,
+        "second": 6.638,
+        "counts": [
+          2,
+          1
+        ],
+        "sql": 189,
+        "read": 1498,
+        "write": 285
+      }
+    ],
+    "scale": [
+      {
+        "variant": "cand102",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          936,
+          936,
+          936,
+          936,
+          936,
+          936,
+          942,
+          1031
+        ],
+        "nums": [
+          15,
+          11,
+          15,
+          9,
+          16,
+          3,
+          9,
+          18
+        ],
+        "errors": [],
+        "first": {
+          "read": 5549,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 159174,
+          "write": 3741,
+          "sql": 1489
+        },
+        "m": {
+          "read": 167486,
+          "write": 5001,
+          "sql": 1813
+        },
+        "audit": {
+          "net": 0,
+          "minted": 96,
+          "emp": 96
+        }
+      },
+      {
+        "variant": "cand102",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          1285,
+          1286,
+          1286,
+          1286,
+          1286,
+          1286,
+          1286,
+          1415
+        ],
+        "nums": [
+          18,
+          14,
+          13,
+          12,
+          8,
+          12,
+          10,
+          9
+        ],
+        "errors": [],
+        "first": {
+          "read": 5591,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 157456,
+          "write": 3731,
+          "sql": 1488
+        },
+        "m": {
+          "read": 165889,
+          "write": 5003,
+          "sql": 1824
+        },
+        "audit": {
+          "net": 0,
+          "minted": 96,
+          "emp": 96
+        }
+      },
+      {
+        "variant": "cand102",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          1065,
+          1065,
+          1065,
+          1066,
+          1066,
+          1066,
+          1066,
+          1198
+        ],
+        "nums": [
+          10,
+          9,
+          7,
+          9,
+          19,
+          10,
+          13,
+          19
+        ],
+        "errors": [],
+        "first": {
+          "read": 5559,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 159684,
+          "write": 3754,
+          "sql": 1489
+        },
+        "m": {
+          "read": 168058,
+          "write": 5020,
+          "sql": 1819
+        },
+        "audit": {
+          "net": 0,
+          "minted": 96,
+          "emp": 96
+        }
+      },
+      {
+        "variant": "cand102",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          922,
+          922,
+          922,
+          922,
+          922,
+          923,
+          923,
+          1030
+        ],
+        "nums": [
+          15,
+          9,
+          12,
+          16,
+          13,
+          9,
+          12,
+          10
+        ],
+        "errors": [],
+        "first": {
+          "read": 5564,
+          "write": 655,
+          "sql": 261
+        },
+        "routing": {
+          "read": 158753,
+          "write": 3739,
+          "sql": 1489
+        },
+        "m": {
+          "read": 167071,
+          "write": 4999,
+          "sql": 1813
+        },
+        "audit": {
+          "rewarded": 96,
+          "fees": 24,
+          "net": 0,
+          "minted": 96,
+          "emp": 96
+        }
+      },
+      {
+        "variant": "cand102",
+        "count": 8,
+        "initial": 10,
+        "times": [
+          947,
+          957,
+          957,
+          957,
+          957,
+          957,
+          970,
+          1071
+        ],
+        "nums": [
+          13,
+          14,
+          10,
+          11,
+          9,
+          17,
+          11,
+          11
+        ],
+        "errors": [],
+        "first": {
+          "read": 5498,
+          "write": 637,
+          "sql": 261
+        },
+        "routing": {
+          "read": 157082,
+          "write": 3710,
+          "sql": 1489
+        },
+        "m": {
+          "read": 165518,
+          "write": 4982,
+          "sql": 1825
+        },
+        "audit": {
+          "rewarded": 96,
+          "fees": 24,
+          "net": 0,
+          "minted": 96,
+          "emp": 96
+        }
+      }
+    ]
+  }
+}

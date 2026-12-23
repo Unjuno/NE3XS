@@ -2167,7 +2167,6 @@ body[data-mode] header :is(#balance,#account,#language,#menu):hover{background:v
 body[data-mode] #model{display:flex;align-items:center;flex:none;background:#f0f0f1;border:none;padding:0;gap:0;margin:0 auto;width:min(100%,366px);border-radius:40px;box-shadow:none}
 body[data-mode] #model button{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;min-height:52px;padding:6px;border-radius:40px;box-shadow:none;background:none;color:#151515;font-weight:620;touch-action:manipulation}
 body[data-mode] #model button[aria-pressed=true]{background:#09090b;color:#fff;font-weight:700}
-body[data-mode] #model button[aria-pressed=true]:before{content:"";width:.72em;height:.72em;border-radius:50%;background:var(--accent)}
 body[data-mode] header #model{width:230px;margin:auto}
 body[data-mode] header #model button{font-size:15px;min-height:44px}
 body[data-mode].home main #workspace{max-width:692px;margin:auto;display:flex;flex-direction:column;padding:16px 18px 25px;gap:0}
@@ -2383,8 +2382,6 @@ body[data-mode] #retrySync {font-size:14px;line-height:1.4;border:1px solid #ded
 body[data-mode] #retrySync {margin:4px auto;align-self:center}
 
 /* Landing and composer */
-#tagline{margin:12px 0 0;font-size:14px;line-height:1.55;color:var(--soft);text-wrap:balance}
-body:not(.guest) #tagline{display:none}
 body[data-mode].guest header .miniBrand{display:block;width:38px;height:32px;margin:0;font-size:0;background:var(--art) center/contain no-repeat}
 body[data-mode].guest header .miniBrand svg{display:none}
 body[data-mode].guest header #menu{order:4}
@@ -2510,3 +2507,38 @@ body.home:has(#earnRow:not([hidden])) > output{
 #histLabel{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
 #histLabel button{margin-inline-start:auto;min-height:44px;color:#7650ca;font-size:13px}
 .response .actions{flex-wrap:wrap}
+
+/* The mode control shares the violet and cyan edges of the crystal. */
+body[data-mode] #model{
+  box-sizing:border-box;padding:4px;gap:4px;border:1px solid transparent;
+  background:linear-gradient(112deg,#f4f1ff,#f8faff 54%,#edfafa) padding-box,
+    linear-gradient(118deg,#cfc3f6,#e0dcf5 45%,#ace5e8) border-box;
+  box-shadow:0 5px 18px #4840830d,inset 0 1px 1px #fff;
+}
+body[data-mode] #model button{
+  min-width:0;gap:8px;min-height:46px;color:#53526a;letter-spacing:.025em;
+  transition:color .16s,background-color .16s,box-shadow .16s;
+}
+body[data-mode] #model button svg{flex:none;width:20px;height:20px}
+body[data-mode] #model button[aria-pressed=true]{
+  background:linear-gradient(125deg,#332d4b,#16151f 65%);color:white;
+  box-shadow:inset 0 1px 1px #ffffff47,0 2px 5px #29234230;
+}
+body[data-mode] #model [aria-pressed=true] svg{color:#d4c2ff}
+body[data-mode] #model [data-id=answer][aria-pressed=true] svg{color:#8dece7}
+body[data-mode] #model button:focus-visible{outline:2px solid #8862f5;outline-offset:1px}
+body[data-mode] header #model button{min-height:44px;gap:5px;padding-inline:3px}
+@media(hover:hover){body[data-mode] #model button[aria-pressed=false]:hover{background:#8e76db1a}}
+@media(max-width:520px){
+  body[data-mode] header #model button svg{display:none}
+  body[data-mode] #model button{font-size:16px}
+  body[data-mode] header #model button{font-size:14px}
+}
+@media(prefers-color-scheme:dark){
+  body[data-mode] #model{background:linear-gradient(110deg,#292638,#1c2b31) padding-box,linear-gradient(110deg,#655583,#35636a) border-box;box-shadow:none}
+  body[data-mode] #model button{color:#cbc8d9}
+  body[data-mode] #model button[aria-pressed=true]{background:#f5f3ff;color:#171521}
+  body[data-mode] #model [aria-pressed=true] svg{color:#6941b6}
+  body[data-mode] #model [data-id=answer][aria-pressed=true] svg{color:#126868}
+}
+@media(prefers-reduced-motion:reduce){body[data-mode] #model button{transition:none}}
