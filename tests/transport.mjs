@@ -35,7 +35,7 @@ const payload = JSON.stringify({
   bounty: 0,
   context: [],
   days: 1,
-  fee: 1,
+  fee: 3,
 });
 for (const path of [
   "logout",
@@ -65,9 +65,9 @@ assert.deepEqual(
 );
 assert.deepEqual(await results[0].json(), await results[1].json());
 assert.equal(q("select count(*) n from prompts").get().n, 1);
-assert.equal(q("select available_micro_emp n from wallets").get().n, 9000000);
+assert.equal(q("select available_micro_emp n from wallets").get().n, 7000000);
 assert.equal(
-  q("select length(id) n from movements where kind='utility'").get().n,
+  q("select length(id) n from movements where kind='question'").get().n,
   22,
 );
 assert.equal(q("select sum(delta_micro_emp) n from ledger_entries").get().n, 0);

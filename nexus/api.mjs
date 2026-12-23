@@ -7,6 +7,10 @@ import {sampleSync} from "./sync-metrics.mjs";
 import {local} from "./headroom.mjs";
 import {enqueue} from "./window-match.mjs";
 import {credit} from "./view-award.mjs";
+// Alias material is initialized once per database. Reuse only within
+// the same server-owned stream and session for at most 15 seconds.
+// Do not attach secrets to serializable checkpoints or cache authorization.
+const aliasesByStream=new WeakMap();
 const markets=new Map(), sampling=new Map();
 const QUESTION_EMP = 3;
 import { replica } from "./replica.mjs";
@@ -493,6 +497,10 @@ async function handle(req, env, usage) {
   const command =
     post && path!=="upload" && !auth && path !== "logout";
   const requestId = req.headers.get("Idempotency-Key");
+  const priorAlias=syncRequest && env.stream && aliasesByStream.get(env.stream);
+  const aliasHit=priorAlias && priorAlias.sid===sid && now>=priorAlias.at && now-priorAlias.at<15;
+  const needsAlias=path!=="mode" && path!=="viewed";
+  const readAlias=needsAlias && !aliasHit;
   let me, secret, net, previous, preflightSize, replyParent;
   if (path === "live/check" && !post) {
     if(usage){
@@ -516,6 +524,7 @@ async function handle(req, env, usage) {
       fail("LOGIN", 401);
     // One trip to D1. A stale connection pays the same auth and quota checks
     // as HTTP. None of the internal columns are serialized into a snapshot.
+    const sample=syncRequest && env.onSample ? new Date() : null;
     const marketFields =
       syncRequest
         ? `,
@@ -555,15 +564,27 @@ async function handle(req, env, usage) {
       and not exists(select 1 from movements where dst=a.id)
       and not exists(select 1 from user_events where u=a.id)
       then (select json_group_array(id) from keys where u=a.id) end emptyKeys,
-      case when a.seen>unixepoch()-10 and not exists(select 1 from prompts where closed=0 and expires>unixepoch())
+      case when not exists(select 1 from prompts where closed=0 and expires>unixepoch())
         and coalesce((select v from config where k='gc'),0)>unixepoch() then 1 end quietPool` : "";
+    // A just-committed reply already ran the first-slot refill. Check whether
+    // routing could add anything before repeating the market and candidate scans.
+    const afterReply=syncRequest && env.stream?.answered && !watching &&
+      !composing && !url.searchParams.has("work") && !env.hub;
+    const routed=afterReply ? `,case when a.mode='answer' and a.seen>unixepoch()-10
+      and coalesce((select v from config where k='gc'),0)>unixepoch()
+      and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
+        and h.kind!='follow' and (h.kind!='adaptive' or not exists(select 1 from responses where p=h.id)
+          or (h.u<>a.id and not exists(select 1 from assignments where p=h.id and u=a.id))))
+      then 1 end routed` : "";
     const fields=["id","created","mode","seen","lang","tags","cap","stream_rev","sync_changes","secret"];
+    if(afterReply)fields.push("routed");
+    if(sample)fields.push("monthHits");
     if(initialLive)fields.push("emptyKeys","quietPool");
     if(!post)fields.push("legacyQueue");
     if(syncRequest || path==="prompt")fields.push("asked");
     if(syncRequest)fields.push("premium","marketEpoch");
     if(watched)fields.push("erased");
-    if(watchLive)fields.push("writing");
+    if(watchLive)fields.push("writing","offerable");
     if(parent)fields.push("replyOwner");
     if(command)fields.push("cachedHash","cachedResult");
     if(path==="viewed")fields.push("viewTarget");
@@ -572,13 +593,18 @@ async function handle(req, env, usage) {
       sql(
         "insert into limits select a.id||?,1,?"+account+
         " on conflict(k) do update set n=n+1 where n<? returning n,"+
-        "(select json_object("+fields.map(f=>"'"+f+"',"+f).join(",")+") from (select a.*,(select v from secrets where k='alias') secret" +
+        "(select json_object("+fields.map(f=>"'"+f+"',"+f).join(",")+") from (select a.*,"+(readAlias?"(select v from secrets where k='alias')":"null")+" secret" +
           (!post ? ",case when a.mode='answer' then exists(select 1 from opinion_queue limit 1) end legacyQueue" : "") +
           ((syncRequest || path==="prompt") ? questionState : "") +
-          emptyFields + marketFields +
+          (sample ? ",(select hits from request_meter where month=?) monthHits" : "") +
+          routed + emptyFields + marketFields +
           watched +
           (watchLive
-            ? `,exists(select 1 from composing t join prompts h on h.id=t.p join assignments i on i.p=t.p and i.u=t.u where t.p=? and h.u=a.id and i.skip=0 and t.until_ts>unixepoch() and not exists(select 1 from blocks where (u=t.u and v=a.id) or (v=t.u and u=a.id))) writing`
+            ? `,exists(select 1 from composing t join prompts h on h.id=t.p join assignments i on i.p=t.p and i.u=t.u where t.p=? and h.u=a.id and i.skip=0 and t.until_ts>unixepoch() and not exists(select 1 from blocks where (u=t.u and v=a.id) or (v=t.u and u=a.id))) writing,
+                exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
+                and h.kind='adaptive' and h.u<>a.id
+                and not exists(select 1 from assignments where p=h.id and u=a.id)
+                and not exists(select 1 from responses where p=h.id)) offerable`
             : "") +
           parent +
           (path==="viewed" ? ",(select json_object('r',r.u,'p',p.u) from responses r join prompts p on p.id=r.p where r.id=?) viewTarget" : "") +
@@ -588,6 +614,7 @@ async function handle(req, env, usage) {
             : " from users a") +
           " where a.id=substr(limits.k,1,length(limits.k)-?))) actor_data",
         suffix,now+120,sid,now,post?60:90,
+        ...(sample?[sample.toISOString().slice(0,7)]:[]),
         ...(watchLive ? [watching] : []),
         ...(parent ? [b.p] : []),
         ...(path==="viewed"?[b.r]:[]),
@@ -631,8 +658,14 @@ async function handle(req, env, usage) {
       fail("QUEUE_SATURATED",429,"write");
     }
     me=JSON.parse(check[0].results[0].actor_data);
-    secret = me.secret;
+    secret = aliasHit ? priorAlias.key : me.secret;
+    if(syncRequest && env.stream && secret && !aliasHit)
+      aliasesByStream.set(env.stream,{sid,key:secret,at:now});
     preflightSize = check[0].meta?.size_after;
+    if(sample){
+      pressure=budget(me.monthHits??0,preflightSize??0,sample);
+      env.onSample(pressure,sample.getTime());
+    }
     // The indexed lookup is scoped to the authenticated account. The
     // unique write and conflict replay below still serialize concurrent retries.
     if (command && me.cachedHash != null)
@@ -662,7 +695,7 @@ async function handle(req, env, usage) {
     path === "options" && b.kind === "signup"
   )
     fail("BUDGET_PAUSE", 429);
-  if (!secret) {
+  if (needsAlias && !secret) {
     await sql(
       "insert or ignore into secrets values('alias',?)",
       uuid() + uuid(),
@@ -1478,7 +1511,8 @@ async function handle(req, env, usage) {
     // Respect forced resets and updates by other devices.
     const pulseAt = (liveIds || me.seen) && env.stream?.lastSeen === me.seen
       ? Math.max(me.seen, env.stream.lastPulse || 0) : me.seen;
-    const heartbeat = pulseAt <= now - (me.mode === "answer" || waiting || working ? 5 : 15);
+    // Do not move lastPulse on a skipped sweep. A normal tick remains due.
+    const heartbeat = !(me.routed && !me.legacyQueue && !pressure && !ack) && pulseAt <= now - (me.mode === "answer" || waiting || working ? 5 : 15);
     // Only idle ask-mode reads can transfer a checkpoint after auth and quota checks.
     const tagHint=req.headers.get("X-NE3XS-Revision");
     const simple=me.mode==="ask" && !working && waitFor===null && !url.searchParams.has("typing");
@@ -1515,18 +1549,26 @@ async function handle(req, env, usage) {
     ) {
       return json({ unchanged: true, serverTime: Date.now() });
     }
-    // The authenticated snapshot proves a recent lease, no queued work,
+    // The authenticated snapshot proves no queued work,
     // and no maintenance due. Only eligible for cursor zero, without work or typing.
-    if(heartbeat && me.quietPool && me.emptyKeys && env.stream?.emptyInbox===me.emptyKeys && !me.legacyQueue &&
-       !liveIds && checkpoint && !checkpoint.refill && checkpoint.stamp===stamp &&
-       checkpoint.cursor===0 && checkpoint.waitFor===null && !pressure){
-      checkpoint.lastSeen=me.seen;
-      checkpoint.lastPulse=now;
-      checkpoint.until=now+5;
-      return json({unchanged:true,serverTime:Date.now()});
-    }
     let noQuestions=false;
-    if (heartbeat) {
+    if(heartbeat && me.quietPool && me.emptyKeys && !me.legacyQueue &&
+       !liveIds && env.stream && !checkpoint.refill && !pressure){
+      // First loads still receive full state. Only reuse a matching checkpoint.
+      // Compare and swap the lease so a concurrent mode reset wins.
+      const fresh=me.seen>now-10;
+      if(fresh || await one("update users set seen=? where id=? and active=1 and seen=? and mode=? and stream_rev=? returning seen",now,u,me.seen,me.mode,me.stream_rev)){
+        noQuestions=true;
+        checkpoint.lastSeen=fresh?me.seen:now;
+        checkpoint.lastPulse=now;
+        if(checkpoint.stamp===stamp && checkpoint.cursor===0 &&
+           checkpoint.waitFor===null && checkpoint.emptyInbox===me.emptyKeys){
+          checkpoint.until=now+5;
+          return json({unchanged:true,serverTime:Date.now()});
+        }
+      }
+    }
+    if (heartbeat && !noQuestions) {
       // Events invalidate full authorized snapshots. Other devices reconstruct from source.
       // Preserve the day boundary for daily_active without persisting heartbeats.
       const refreshSeen = liveIds
@@ -1668,13 +1710,13 @@ async function handle(req, env, usage) {
     // A confirmed first post and a switch to another unanswered prompt do not
     // wait for the next presence tick. Both use the same guarded offer path.
     if (
-      waiting &&
+      waiting && me.offerable!==0 &&
       (heartbeat ||
         (env.stream && (env.stream.refill || env.stream.waitFor !== waitFor)) ||
         (!env.stream && req.headers.get("X-NE3XS-Offer") === "1"))
     )
       await offerWhileWaiting(waitFor);
-    if (checkpoint) checkpoint.refill = false;
+    if (checkpoint) {checkpoint.refill=false;checkpoint.answered=false;}
     // A single guarded INSERT claims a pending request via opinion_claim.
     if (me.legacyQueue && heartbeat && !pressure && me.mode==="answer") {
       await sql(`update assignments set skip=1 where (p,u) in (
@@ -1914,7 +1956,7 @@ async function handle(req, env, usage) {
       seconds=windows[target];
     }
     const prompts=rows.prompts.map(({_pos,_rank,_wave,...p})=>{
-      if(_wave && !p.extraUntil && target>1){
+      if(_wave && !p.extraUntil && target>1 && !rows.replies.some(r=>r.mine && r.p===p.id)){
         const [first,count]=JSON.parse(_wave);
         if(first!==null && count<target)p.extraUntil=first+seconds;
       }

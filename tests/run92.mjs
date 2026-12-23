@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {WebSocketServer} from 'ws';
 import {createInterface} from 'node:readline';
 import {AsyncLocalStorage} from 'node:async_hooks';
-const dir=({base:process.env.V94?'../../bench94':'../../bench93',old:'../../release',new:'..',fast:'../../bench92'})[process.argv[2]]+'/nexus/';
+const dir=({base:process.env.V95?'../../bench95':process.env.V94?'../../bench94':'../../bench93',old:'../../release',new:'..',fast:'../../bench92'})[process.argv[2]]+'/nexus/';
 const {api}=await import(dir+'api.mjs'),{socket}=await import(dir+'socket.mjs');
 const {db,mf}=await fixture(38),ctx=new AsyncLocalStorage(),orig=new WeakMap();
 let rows=[],phase='setup',connections=0;
@@ -20,8 +20,10 @@ const DB={prepare:q=>wrap(db.prepare(q),q),batch:async a=>{const b=a.map(x=>orig
 for(const sql of readFileSync('drizzle/0039_market.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 for(const sql of readFileSync('drizzle/0040_receipts.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 for(const sql of readFileSync('drizzle/0041_incremental.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
-if((process.argv[2]==='new' || (process.argv[2]==='base' && process.env.V94)) && !process.env.OLD_SCHEMA)
+if((process.argv[2]==='new' || (process.argv[2]==='base' && (process.env.V94 || process.env.V95))) && !process.env.OLD_SCHEMA)
  for(const sql of readFileSync('drizzle/0042_compact.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
+if(process.argv[2]==="new" && process.env.V95)
+ for(const sql of readFileSync('drizzle/0043_feed.sql','utf8').split('--> statement-breakpoint'))await db.prepare(sql.trim()).run();
 const peers=new Map();
 const watchers=new Map();function notify(u){for(const f of watchers.get(u)??[])queueMicrotask(f)}
 const notices={assigned:notify,notify,subscribe(u,f){if(!watchers.has(u))watchers.set(u,new Set());const s=watchers.get(u);s.add(f);queueMicrotask(f);return ()=>s.delete(f)}};

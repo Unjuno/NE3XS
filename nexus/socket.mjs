@@ -259,13 +259,24 @@ export async function socket(req, env) {
       counted = true;
       const trace = env.trace?.frame();
       const db = trace?.DB ?? env.DB;
-      if (Date.now() - checked >= 60000) await refreshPressure(db);
-      const runtime = trace ? { ...env, DB: db } : env;
+      let runtime = trace ? { ...env, DB: db } : env;
+      if(Date.now()-checked>=60000){
+        if(write){
+          await refreshPressure(db);
+          runtime=trace ? {...env,DB:db} : env;
+        }else{
+          // Sample the meter inside the validated read instead of a separate round trip.
+          runtime={...runtime,onSample:(level,at)=>{
+            if(at>=checked){env.pressure=level;checked=at}
+          }};
+        }
+      }
       if (incremental && base !== sentVersion) stream = {};
       const response = request
         ? await api(request, runtime)
         : await read(path, incremental ? stream : undefined, incremental && base===0 && revision ? {...runtime,handoff:revision} : runtime);
       if (write && response.ok && (path === "reply" || path === "skip")) {
+        stream.answered = path==="reply";
         stream.refill = true;
         stream.stamp = null;
       }

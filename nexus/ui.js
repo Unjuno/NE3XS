@@ -4102,11 +4102,19 @@ async function loop() {
   if(streamSocket?.readyState===1 && Date.now()-streamSocket.queueNotice<45000 &&
      !offline && !data?.pressure && !recovering && !data?.prompts.some(p=>p.opinion)){
     const age=Date.now()-streamSocket.checked;
-    const typing=(shortId && shortText.value.trim()) || (active && mode==="answer");
+    const unresolved=id=>id && !data.replies.some(r=>r.p===id && r.mine);
+    // A paused draft cannot produce a new composing lease. Input after
+    // the last pulse restores the fast cadence on the next local tick.
+    const typing=(shortId && shortText.value.trim() && quickAt>sentPulse && performance.now()-quickAt>=200) ||
+      (mode==="answer" && unresolved(active) && touched>sentPulse && performance.now()-touched>=200);
+    // Push remains immediate. After an accepted answer there is no draft
+    // lease to renew. Keep a reconciliation tick below the presence timeout.
+    const settled=mode==="answer" && !shortId && !typing && !sideRoot &&
+      data.replies.some(r=>r.mine) && !data.prompts.some(p=>!p.mine && !p.closed && unresolved(p.id));
     const now=serverSeconds();
     const due=data?.prompts.some(p=>!p.mine && p.extraUntil && p.extraUntil<=now &&
       p.extraUntil>now-age/1000 && !data.replies.some(r=>r.p===p.id && r.mine));
-    if(!due && age<(typing?4000:10000)){
+    if(!due && age<(typing?4000:settled?20000:10000)){
       setTimeout(loop,250);
       return;
     }

@@ -1,9 +1,10 @@
-"""Exploratory resampling only. Different runs of v93 and v94 are unpaired."""
-import csv,random,statistics,json
-rng=random.Random(94)
-data=list(csv.DictReader(open("tests/results/v94/trials.csv")))
+"""Exploratory resampling only. Different runs of successive versions are unpaired."""
+import csv,random,statistics,json,sys
+version=95 if "--v95" in sys.argv else 94
+rng=random.Random(version)
+data=list(csv.DictReader(open(f"tests/results/v{version}/trials.csv")))
 for name in ("first","second","bytes","reads","writes","sql"):
- a,b=([float(row[name]) for row in data if row["version"]==ver and row["cut"]=="0"] for ver in ("v93","v94"))
+ a,b=([float(row[name]) for row in data if row["version"]==ver and row["cut"]=="0"] for ver in (f"v{version-1}",f"v{version}"))
  assert len(a)==len(b)==10
  def estimate(values):return statistics.median(rng.choices(values,k=len(values)))
  diffs=sorted(estimate(b)-estimate(a) for _ in range(10000))

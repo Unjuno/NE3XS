@@ -92,7 +92,7 @@ for (let i = 0; i < 25; i++) {
 }
 console.log({ ticks: 25, trips, statements, fullReads });
 if (process.env.BASELINE) process.exit(0);
-assert.deepEqual([trips, statements, fullReads], [25, 50, 0]);
+assert.deepEqual([trips, statements, fullReads], [25, 25, 0]);
 const input = {
   body: "Weekend reading",
   lang: "ja",
@@ -100,13 +100,14 @@ const input = {
   context: [],
   kind: "adaptive",
   n: 3,
-  bounty: 2,
+  bounty: 0,
+  fee: 3,
   priority: 0,
   days: 1,
 };
 const { id: p } = await A.call("prompt", input);
 assert.equal((await B.read()).prompts[0].id, p);
-assert.equal((await A.read()).reserved, 2e6);
+assert.equal((await A.read()).reserved, 0);
 assert.equal((await C.read()).unchanged, true);
 trips = 0;
 const key = uuid(),
@@ -121,11 +122,12 @@ assert.equal(answer.replies[0].id, receipt.id);
 assert.equal((await B.read()).replies[0].id, receipt.id);
 for (const x of [A, B]) assert.equal((await x.read()).unchanged, true);
 const r = receipt.id;
-await A.call("rate", { r, q: 3 });
-assert.equal((await B.read()).replies[0].rating, 3);
-assert.equal((await A.read()).replies[0].rating, 3);
-await A.call("release", { r, amount: 2 });
-assert.equal((await A.read()).reserved, 0);
+await A.call("rate", { r, q: 3 },404);
+await A.call("viewed",{r});
+await A.call("tip",{r,amount:1});
+const paid=await A.read();
+assert.equal(paid.balance,6e6);
+assert.equal(paid.reserved, 0);
 assert.equal((await B.read()).balance, 12e6);
 assert.equal("incoming" in (await B.read()), false);
 await A.call("block", { p, r });
@@ -144,5 +146,5 @@ await A.read(429);
 assert.equal(q("select sum(delta_micro_emp) n from ledger_entries").get().n, 0);
 assert.equal(q("pragma integrity_check").get().integrity_check, "ok");
 console.log(
-  "PASS idle reads, immediate assignment, replies, replay, ratings, release, media, blocks, TTL, mode, revocation, quota",
+  "PASS idle reads, immediate assignment, replies, replay, retired ratings, view award, tip, blocks, TTL, mode, revocation, quota",
 );

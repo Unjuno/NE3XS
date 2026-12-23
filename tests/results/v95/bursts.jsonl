@@ -1,0 +1,6 @@
+{"version": "base", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 8689.42, "p95": 8722.13, "maximum": 8737.13, "p99": 8736.97, "sql": 1924, "reads": 10078, "writes": 2515}
+{"version": "base", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"version": "base", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 14859.71, "p95": 15012.4, "maximum": 15039.13, "p99": 15038.71, "sql": 4000, "reads": 13500, "writes": 4500}
+{"version": "new", "n": 1000, "phase": "cold", "total": 1000, "ok": 1000, "median": 7447.35, "p95": 7467.49, "maximum": 7506.47, "p99": 7506.33, "sql": 1827, "reads": 10964, "writes": 2425}
+{"version": "new", "n": 1000, "phase": "silent", "seconds": 60, "sql": 0, "reads": 0, "writes": 0}
+{"version": "new", "n": 1000, "phase": "warm", "total": 1000, "ok": 1000, "median": 10467.68, "p95": 10635.7, "maximum": 10651.06, "p99": 10647.88, "sql": 2000, "reads": 13500, "writes": 4500}
