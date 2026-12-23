@@ -1,14 +1,17 @@
 // Only server-owned snapshots are eligible. No authorization is derived from a cursor.
-export function changes(base,me,scope,now){
+export function changes(base,me,scope,now,content=false){
   if(!base || base.scope!==scope || now>=base.until || !me.sync_changes ||
      !Number.isSafeInteger(me.stream_rev) || me.stream_rev<base.rev)return null;
   const ps=new Set(),threads=new Set(),rs=new Set();
   let rev=base.rev;
   try{
-    for(const [n,p,r] of JSON.parse(me.sync_changes)){
+    for(const [n,p,r,marker] of JSON.parse(me.sync_changes)){
       if(n<=rev)continue;
       if(n!==++rev || !p)return null;
+      if(content && marker===1)continue;
       ps.add(p);
+      // Fresh assignment: no existing personal reply and no money movement.
+      if(marker===3 || (content && marker===2))continue;
       if(r)rs.add(r);else threads.add(p);
     }
   }catch{return null}
@@ -26,7 +29,7 @@ export function merge(base,delta,prompts,replies){
 }
 export function snapshot(rows,scope,rev,now){
   if(rows.prompts.length>=40 || rows.replies.length>=300 ||
-     rows.prompts.some(p=>p.opinion||p.extraUntil||p.dagRefs||p.expires<=now) ||
+     rows.prompts.some(p=>p.opinion||p.dagRefs||p.expires<=now) ||
      JSON.stringify(rows).length>65536)return null;
   return {...rows,scope,rev,until:Math.min(now+30,...rows.prompts.map(p=>p.expires))};
 }

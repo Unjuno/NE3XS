@@ -8,7 +8,7 @@ async function fingerprint(value) {
   );
   return String.fromCharCode(...new Uint8Array(buf));
 }
-export function encoder() {
+export function encoder(compact=false) {
   let previous,
     version = 0;
   return async function (snapshot, base) {
@@ -27,6 +27,7 @@ export function encoder() {
     const hashes = await Promise.all(rows.map(fingerprint));
     const next = {
       signature,
+      prompts: compact ? prompts : null,
       local: meta.local,
       meta: await fingerprint(meta),
       hashes: new Map(rows.map((r, i) => [r.id, hashes[i]])),
@@ -42,11 +43,16 @@ export function encoder() {
     for (const [i, items] of [prompts, replies].entries()) {
       const before = old.order[i],
         indices = new Map(before.map((id, j) => [id, j]));
-      const delta = items.map((r) =>
-        old.hashes.get(r.id) === next.hashes.get(r.id) && indices.has(r.id)
-          ? indices.get(r.id)
-          : r,
-      );
+      const delta = items.map(r=>{
+        const at=indices.get(r.id);
+        if(at===undefined)return r;
+        if(old.hashes.get(r.id)===next.hashes.get(r.id))return at;
+        if(i || !compact)return r;
+        const prev=old.prompts[at];
+        const set=Object.fromEntries(Object.entries(r).filter(([k,v])=>prev[k]!==v));
+        const unset=Object.keys(prev).filter(k=>!Object.hasOwn(r,k) || r[k]===undefined);
+        return [at,set,unset];
+      });
       if (items.length !== before.length || delta.some((v, j) => v !== j))
         patch[i ? "r" : "p"] = delta;
     }
@@ -184,6 +190,7 @@ export async function socket(req, env) {
       unwatch=env.hub.watch(user,id=>deliver(id));
     };
   }
+  const compact=url.searchParams.get('q')==='1';
   const channel=env.notices ?? env.feed;
   if(!env.hub && channel?.subscribe){
     let release,owner,queued=false;
@@ -200,14 +207,14 @@ export async function socket(req, env) {
       release=channel.subscribe(user,()=>{
         if(closed||queued)return;
         queued=true;
-        server.send('["dirty"]');
+        server.send(compact && env.notices ? '["dirty",1]' : '["dirty"]');
       });
       if(release){owner=user;if(!env.notices)server.send('["inbox"]')}
     };
   }
   const upgradeTrace = env.trace?.report();
   const end = Date.now() + 1200000;
-  const diff = encoder();
+  const diff = encoder(compact);
   let reading = false;
   let pending = 0;
   server.addEventListener("message", async ({ data }) => {

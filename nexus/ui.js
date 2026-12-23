@@ -620,6 +620,13 @@ function restoreFrame(frame) {
     const apply = (patch, rows) =>
       patch
         ? patch.map((x) => {
+            if(Array.isArray(x)){
+              const [at,set,unset]=x;
+              if(!Number.isInteger(at)||!rows[at]||!Array.isArray(unset))throw Error("Missing queue base");
+              const row={...rows[at],...set};
+              for(const key of unset)delete row[key];
+              return row;
+            }
             if (typeof x !== "number") return x;
             if (!rows[x]) throw Error("Missing row");
             return rows[x];
@@ -753,7 +760,7 @@ function liveRead(path, body, token) {
   if (!streamSocket) {
     try {
       const s = (streamSocket = new WebSocket(
-        "wss://" + location.host + "/api/live",
+        "wss://" + location.host + "/api/live?q=1",
       ));
       const openedAt = Date.now();
       s.addEventListener("open",()=>{
@@ -802,6 +809,7 @@ function liveRead(path, body, token) {
             }
           }
           if(key==="dirty"||key==="answer"){
+            if(key==="dirty" && status===1)s.queueNotice=Date.now();
             if(s.dirty)return;
             s.dirty=true;
             const flush=()=>{
@@ -2206,6 +2214,7 @@ function quickForm() {
   const id = $("#feed .inlineOffer")?.dataset.card || "";
   if (shortId !== id) {
     if (document.activeElement === shortText) shortText.blur();
+    composingQuick = false;
     shortId = id;
     quickAt = -Infinity;
     shortText.value = shortDrafts.get(id)?.body || "";
@@ -2220,6 +2229,9 @@ function quickForm() {
   quickSend.setAttribute("aria-label", t("回答を送信", "Send reply"));
   resizeShort();
 }
+let composingQuick = false;
+shortText.addEventListener("compositionstart",()=>{composingQuick=true});
+shortText.addEventListener("compositionend",()=>{composingQuick=false});
 shortText.oninput = () => {
   quickAt = lastWork = performance.now();
   if (shortText.value || bundles.has(shortId))
@@ -2341,16 +2353,30 @@ function render() {
           : clock - p.created < 120
             ? -1
             : 0;
+  // Remove fulfilled offers from selection only. Do not revoke the assignment:
+  // a composer in this tab (or on another device) may still submit.
+  const writing = shortScope === scope && shortId &&
+    (shortText.value || bundles.has(shortId) || preparing || sendingQuick || composingQuick);
+  const pinned = x => !!writing && x.id === shortId;
+  const eligible = x => !x.covered || x.opinion===2 || x.extraUntil>clock || x.reward ||
+    x.continuation || pinned(x);
   const queue = inbox
-    .filter(x=>!answered.has(x.id))
+    .filter(x=>!answered.has(x.id) && eligible(x))
     .sort(
       (a, b) =>
+        Number(pinned(b)) - Number(pinned(a)) ||
         Number(!!b.returningToMe || b.kind === "follow") -
           Number(!!a.returningToMe || a.kind === "follow") ||
         Number(!!a.covered) - Number(!!b.covered) ||
         rank(a) - rank(b) ||
         a.created - b.created,
     );
+  // Keep the visible card on equal priority, but not ahead of an unanswered one.
+  function selectOffer(id) {
+    const current = queue.find(x=>x.id===id);
+    return current && (pinned(current) || !current.covered || queue[0]?.covered)
+      ? current : queue[0];
+  }
   document.documentElement.lang = en ? "en" : "ja";
   const language = $("#language");
   language.querySelector("span").textContent = en ? "JA" : "EN";
@@ -2449,7 +2475,7 @@ function render() {
     // A new match may change the order of the queue, never the target of
     // an open or skip action already under the user's finger.
     const visibleId = $("#feed.inbox [data-card]")?.dataset.card;
-    const shown = queue.find(x => x.id === visibleId) || queue[0];
+    const shown = selectOffer(visibleId);
     out = shown
       ? invitation(shown)
       : '<div class="row"><h2>' +
@@ -2563,8 +2589,7 @@ function render() {
       const card =
         offersOn() &&
         !pausedReply &&
-        (queue.find((x) => featured?.id === x.id && featured.root === p.id) ||
-          queue[0]);
+        selectOffer(featured?.root===p.id ? featured.id : null);
       if (card) {
         featured = { id: card.id, root: p.id };
         out += invitation(card, true);
@@ -2620,12 +2645,12 @@ function render() {
   // The quick form lives outside #feed so a delivery cannot break composition.
   const writingElsewhere = !a && p && !pausedReply && shortId &&
     shortScope === scope && featured?.root === p.id && featured.id === shortId &&
-    offersOn() && (shortDrafts.has(shortId) || document.activeElement === shortText);
+    offersOn() && writing;
   if (!a && p?.mine && deckRows.length && !pausedReply && !p.closed && p.expires>clock && p.kind!=="follow" && (writingElsewhere || p.created>clock-300)) {
     out += '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
       offersOn() + '"><span></span>' + t("続けて答える","Keep answering") + "</button>";
     const original = queue.find(x => x.id === shortId);
-    const card = original || (!writingElsewhere && queue[0]);
+    const card = writingElsewhere ? original : selectOffer(shortId);
     if (offersOn() && card) {
       featured = {id:card.id,root:p.id};
       out += invitation(card,true);
@@ -3859,6 +3884,15 @@ async function loop() {
      !data?.prompts.some(p=>p.opinion || p.extraUntil) &&
      Date.now()-streamSocket.checked<(streamSocket.presence?300000:30000)){
     setTimeout(loop,500);
+    return;
+  }
+  // Skip only periodic reads after a confirmed private subscription.
+  // Dirty signals, writes, typing leases and recovery bypass this guard.
+  if(streamSocket?.readyState===1 && Date.now()-streamSocket.queueNotice<15000 &&
+     Date.now()-streamSocket.checked<5000 && !offline && !data?.pressure &&
+     !recovering && !data?.prompts.some(p=>p.opinion) &&
+     !(shortId && shortText.value.trim()) && !(active && mode==="answer")){
+    setTimeout(loop,200);
     return;
   }
   // Do not repeat a successful recovery sync on the next loop tick.
