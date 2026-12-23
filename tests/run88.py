@@ -85,8 +85,29 @@ with sync_playwright() as pw:
   a.wait_for_selector('.answerStream article');f1=T()-t1
   print('first',f1)
   if version=='new':
-   a.wait_for_selector('#threadTray strong');assert a.locator('.moreWaiting .waiting').count()==1
+   assert not a.locator('#threadTray strong').count();assert a.locator('.moreWaiting .waiting').count()==1
    assert a.locator('.offerSwitch').get_attribute('aria-checked')=='false'
+  if os.getenv("UI_REPLY") and version=="new":
+   a.locator('#feed [data-a=back]').click()
+   a.fill('#composer textarea','pending question')
+   c.click('#quick button[type=submit]')
+   toast=a.locator('#threadTray>div')
+   toast.wait_for(timeout=4000)
+   assert draft in toast.inner_text()
+   d.fill('#quick textarea','third response')
+   d.click('#quick button[type=submit]')
+   toast.filter(has_text='third response').wait_for(timeout=4000)
+   assert toast.count()==1 and 'ピアノ' not in toast.inner_text()
+   toast.locator('button').first.click()
+   a.wait_for_selector('.answerStream article')
+   assert a.locator('.answerStream article').count()==3 and not toast.count()
+   a.locator('#feed [data-a=back]').click()
+   assert a.input_value('#composer textarea')=='pending question'
+   assert not errors
+   print('PASS grouped background replies, one tap and draft restoration')
+   for browser in browsers:browser.close()
+   proc.stdin.close();proc.wait(timeout=6)
+   sys.exit(0)
   b.click('#model [data-id=ask]');b.wait_for_selector('#composer textarea:visible')
   if run=="retire":
    c.click('#quick button[type=submit]')
@@ -101,16 +122,15 @@ with sync_playwright() as pw:
   if os.getenv("UI_SWITCH") and version=="new":
    tray=c.locator('#threadTray>div')
    tray.filter(has_text=two).wait_for(timeout=5000)
-   assert tray.count()==2 and two in tray.first.inner_text()
+   assert tray.count()==1 and two in tray.first.inner_text()
    assert c.input_value('#quick textarea')==draft
    tray.first.locator('button').first.click()
    c.wait_for_selector('#composer textarea:visible',timeout=3000)
    assert two in c.inner_text('.bubble')
    c.fill('#composer textarea','second draft')
-   tray.filter(has_text=one).locator('button').first.click(timeout=3000)
-   assert one in c.inner_text('.bubble') and c.input_value('#composer textarea')==draft
+   assert not tray.count() and c.input_value('#composer textarea')=='second draft'
    assert not errors
-   print('PASS new question above old, switch and restore first draft')
+   print('PASS dismiss on input, open new question in one tap')
    for browser in browsers:browser.close()
    proc.stdin.close();proc.wait(timeout=6)
    sys.exit(0)
@@ -134,8 +154,8 @@ with sync_playwright() as pw:
   while T()-t2<13:
    if f2==None and b.locator('.answerStream article').count():f2=T()-t2
    if version=='new' and not toastChecked and a.locator('.answerStream article').count()==2:
-    assert a.locator('#threadTray>div').count()==1 and 'ピアノ' in a.inner_text('#threadTray')
-    toastChecked=True;print('PASS toast and waiting')
+    assert not a.locator('#threadTray>div').count()
+    toastChecked=True;print('PASS no toast on active thread and waiting')
    b.wait_for_timeout(100)
   if version=="new":assert toastChecked
   counts=[p.locator('.answerStream article').count() for p in (a,b)]

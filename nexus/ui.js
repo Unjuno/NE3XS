@@ -572,7 +572,18 @@ function clearCards(){
   cards.clear();
   threadTray.replaceChildren();
 }
+// Dismiss on intentional interaction, never steal a tap meant for the card.
+function dismissOnWork(event){
+  if(cards.size && !threadTray.contains(event.target))clearCards();
+}
+for(const type of ["pointerdown","input","click","wheel"])
+  document.addEventListener(type,dismissOnWork,{capture:true,passive:true});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape")clearCards();
+  else if(!["Shift","Control","Alt","Meta","Tab"].includes(event.key))dismissOnWork(event);
+},true);
 function threadNotice(p,r){
+  if(p && p.id===active)return;
   if(!p || !data || (!r && (p.closed || p.expires<=serverSeconds())))return;
   if(trayOwner!==scope){clearCards();trayOwner=scope}
   let card=cards.get(p.id);
@@ -592,16 +603,22 @@ function threadNotice(p,r){
       if(!item || (!item.mine && (item.closed || item.expires<=serverSeconds() || data.replies.some(x=>x.mine&&x.p===p.id))))return card.dismiss();
       card.dismiss();
       if(item.mine){
-        // Reading a preview must not discard or submit a draft in another chat.
-        if(mode!=="ask" || (active!==p.id && (draft.value || shortText.value || bundles.size))){
-          sheet(t("届いた回答","New answers"),"<strong>"+e(item.body)+"</strong>"+data.replies.filter(x=>x.p===p.id&&!x.mine).map(x=>"<p>"+e(x.body||t("添付","Attachment"))+"</p>").join(""));
-          return;
+        // Park, don't discard. A reply notification opens its thread in one tap.
+        const owner=scope;
+        if(mode==="answer"){
+          if(active && (draft.value || bundles.has(active)))shortDrafts.set(active,{body:draft.value,key:null});
+          if(sideRoot)backToQuestion(true);
+          else await changeMode("ask");
         }
-        await action("open",p.id);
+        if(!data || scope!==owner || mode!=="ask" || !promptBy(p.id))return;
+        if(!active)parkQuestion();
+        reset(true);
+        active=p.id;
+        render();
         const rows=$("#feed .answerStream");
         rows?.lastElementChild?.scrollIntoView({block:"nearest"});
       }else{
-        if(mode==="answer" && active && active!==p.id && !bundles.has(composeKey()) && draft.value)
+        if(mode==="answer" && active && active!==p.id && draft.value && !bundles.has(composeKey()))
           shortDrafts.set(active,{body:draft.value,key:null});
         if(mode==="answer" && active!==p.id){
           if(bundles.has(composeKey()))return notice(t("添付を送信してから切り替えてください","Send your attachment before switching"));
@@ -1964,15 +1981,19 @@ async function sync(force = false, starter) {
       if (generation !== syncGeneration) return;
     }
     cursor = v.events.at(-1)?.id || cursor;
-    if(data && data.local===v.local){
+    const sameAccount=data && data.local===v.local;
+    const oldIds=new Set(sameAccount?data.replies.map(r=>r.id):[]);
+    if(sameAccount && (data.replies!==v.replies || data.prompts!==v.prompts)){
+      const promptsById=new Map(v.prompts.map(p=>[p.id,p]));
+      const known=new Set(data.prompts.map(p=>p.id));
+      const answered=new Set(v.replies.filter(r=>r.mine).map(r=>r.p));
       for(const r of [...v.replies].reverse()){
-        if(!r.mine && !data.replies.some(old=>old.id===r.id))
-          threadNotice(v.prompts.find(p=>p.mine && p.id===r.p),r);
+        if(!r.mine && !oldIds.has(r.id) && promptsById.get(r.p)?.mine)
+          threadNotice(promptsById.get(r.p),r);
       }
       if(mode==="answer" || (active && offersOn()))
         for(const p of [...v.prompts].reverse()){
-          if(!p.mine && !data.prompts.some(old=>old.id===p.id) &&
-             !v.replies.some(r=>r.mine && r.p===p.id))threadNotice(p);
+          if(!p.mine && !known.has(p.id) && !answered.has(p.id))threadNotice(p);
         }
     }
     // An unchanged HTTP revision or socket tick has already returned above.
@@ -1987,8 +2008,6 @@ async function sync(force = false, starter) {
       v.pressure === 3 ? new Date().toISOString().slice(0, 7) : null;
     if (v.pressure === 3 && data?.pressure !== 3) notice(errors().BUDGET_PAUSE);
     const auditChanged = !data || data.local!==v.local || data.balance!==v.balance || data.reserved!==v.reserved;
-    const sameAccount=data && data.local===v.local;
-    const oldIds=new Set(sameAccount?data.replies.map(r=>r.id):[]);
     const nextTimes=new Map();
     for(const r of v.replies){
       if(sameAccount && arrivals.has(r.id))nextTimes.set(r.id,arrivals.get(r.id));
@@ -2377,7 +2396,7 @@ function render() {
   if(!data || scope!==trayOwner)clearCards();
   else for(const [id,card] of cards){
     const item=data.prompts.find(x=>x.id===id);
-    if(!item || (!item.mine && (item.closed || item.expires<=serverSeconds() ||
+    if(id===active || !item || (!item.mine && (item.closed || item.expires<=serverSeconds() ||
        data.replies.some(x=>x.mine&&x.p===id) || (mode==="ask" && (!active || !offersOn())))))card.dismiss();
   }
   fileScope();
@@ -3248,7 +3267,7 @@ function parkQuestion() {
 function showMode(target) {
   if (mode === "ask" && !active && target === "answer") parkQuestion();
   sideRoot = "";
-  reset(mode==="ask" && target==="answer");
+  reset((mode==="ask" && target==="answer") || (mode==="answer" && !!active && shortDrafts.has(active)));
   mode = target;
   if (target === "ask" && parkedAsk?.owner === scope) {
     draft.value = parkedAsk.text;
@@ -3401,6 +3420,12 @@ async function action(a, id, q) {
       return;
     reset();
     active = id;
+    if(!id && mode==="ask" && parkedAsk?.owner===scope){
+      draft.value=parkedAsk.text;
+      Object.assign(cfg,parkedAsk.config);
+      retryDraft=parkedAsk.retry;
+      parkedAsk=null;
+    }
     if (shortDrafts.has(id)) {
       draft.value = shortDrafts.get(id).body;
       shortDrafts.delete(id);
