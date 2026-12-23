@@ -20,7 +20,7 @@ const award=(batch)=>`insert into movements
   and m.kind in ('view_reward','extra_reward','contribution','shortage','mine','extra_share'))
  and (cap.n is null or not exists(select 1 from movements m where m.p=p.id
   and m.dst=r.u and m.kind in ('view_reward','extra_reward')))),
- ranked as materialized (
+ ${batch?` ranked as materialized (
  select *,row_number() over(partition by question order by pos) seq,
  case when slots is null then 12 else max(0,slots-(select count(*) from movements m
  where m.p=question and m.kind='view_reward')) end remaining,
@@ -30,10 +30,17 @@ const award=(batch)=>`insert into movements
  eligible as materialized (
  select *,sum(seq>remaining) over(partition by author order by pos) peer_units
  from ranked where seq<=remaining+funds)
+`:`eligible as materialized (
+ select *,1 seq,1 peer_units,
+ case when slots is null then 1 else max(0,slots-(select count(*) from movements m
+ where m.p=question and m.kind='view_reward')) end remaining
+ from candidates)`}
  select mid,case when seq<=remaining then 'mint' else 'esc:'||question end,
  author,1000000,case when seq<=remaining then 'view_reward' else 'extra_reward' end,
  question,reply,unixepoch(),owner from eligible
- where case when seq<=remaining or joined_at<=unixepoch()-604800 then 1
+ where case when seq<=remaining then 1
+ ${batch?"":`when coalesce((select micro from emp_balance where account='esc:'||question),0)<1000000 then 0`}
+ when joined_at<=unixepoch()-604800 then 1
  else coalesce((select sum(amount) from movements m where m.issuer=eligible.owner
    and m.dst=eligible.author and m.kind in ('tip','release','extra_reward') and m.at>unixepoch()-86400),0)
    +peer_units*1000000<=50000000 end

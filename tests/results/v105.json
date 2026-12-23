@@ -1,0 +1,1279 @@
+{
+  "browser": {
+    "cand104c-normal": [
+      {
+        "run": "004",
+        "seconds": [
+          0.49409933100105263,
+          5.793925132005825
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1088,
+        "write": 235,
+        "sql": 112,
+        "live": 4,
+        "connections": 4
+      },
+      {
+        "run": "005",
+        "seconds": [
+          0.34637796599417925,
+          5.853326949989423
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1086,
+        "write": 235,
+        "sql": 112,
+        "live": 4,
+        "connections": 4
+      },
+      {
+        "run": "006",
+        "seconds": [
+          0.4039171390031697,
+          5.814897551987087
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1090,
+        "write": 235,
+        "sql": 112,
+        "live": 4,
+        "connections": 4
+      },
+      {
+        "run": "007",
+        "seconds": [
+          0.38214914700074587,
+          5.8226586139935534
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1108,
+        "write": 243,
+        "sql": 112,
+        "live": 4,
+        "connections": 4
+      }
+    ],
+    "cand104c-standby": [
+      {
+        "run": "0003",
+        "seconds": [
+          0.3980460570019204,
+          5.864857107997523
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1090,
+        "write": 235,
+        "sql": 112,
+        "live": 104,
+        "connections": 104
+      },
+      {
+        "run": "0004",
+        "seconds": [
+          0.3941206799936481,
+          5.879725619000965
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1108,
+        "write": 235,
+        "sql": 112,
+        "live": 104,
+        "connections": 104
+      },
+      {
+        "run": "0005",
+        "seconds": [
+          0.34402087100897916,
+          5.81666538999707
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1090,
+        "write": 235,
+        "sql": 112,
+        "live": 104,
+        "connections": 104
+      }
+    ],
+    "cand104c-outage": [
+      {
+        "run": "11",
+        "seconds": [
+          0.43208387700724415,
+          6.035758720012382
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1106,
+        "write": 236,
+        "sql": 116,
+        "live": null,
+        "connections": 5
+      },
+      {
+        "run": "14",
+        "seconds": [
+          1.3112972660019295,
+          5.847620915999869
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 1102,
+        "write": 236,
+        "sql": 116,
+        "live": null,
+        "connections": 5
+      }
+    ],
+    "cand105-normal": [
+      {
+        "run": "004",
+        "seconds": [
+          0.37393440400774125,
+          5.935753369994927
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 782,
+        "write": 211,
+        "sql": 78,
+        "live": 4,
+        "connections": 4
+      },
+      {
+        "run": "005",
+        "seconds": [
+          0.3677379159926204,
+          5.825642196999979
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 789,
+        "write": 211,
+        "sql": 78,
+        "live": 4,
+        "connections": 4
+      },
+      {
+        "run": "006",
+        "seconds": [
+          0.35231265900074504,
+          5.798962497006869
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 793,
+        "write": 211,
+        "sql": 78,
+        "live": 4,
+        "connections": 4
+      },
+      {
+        "run": "007",
+        "seconds": [
+          0.37374447799811605,
+          5.827114732004702
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 780,
+        "write": 211,
+        "sql": 78,
+        "live": 4,
+        "connections": 4
+      }
+    ],
+    "cand105-standby": [
+      {
+        "run": "0006",
+        "seconds": [
+          0.3691295509925112,
+          5.876510435991804
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 782,
+        "write": 211,
+        "sql": 78,
+        "live": 104,
+        "connections": 104
+      },
+      {
+        "run": "0007",
+        "seconds": [
+          0.3503499640064547,
+          5.8480990509997355
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 785,
+        "write": 211,
+        "sql": 78,
+        "live": 104,
+        "connections": 104
+      },
+      {
+        "run": "0008",
+        "seconds": [
+          0.34897551200992893,
+          5.793328965999535
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 792,
+        "write": 211,
+        "sql": 78,
+        "live": 104,
+        "connections": 104
+      }
+    ],
+    "cand105-outage": [
+      {
+        "run": "0011",
+        "seconds": [
+          0.42086644399387296,
+          5.85947244700219
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 799,
+        "write": 212,
+        "sql": 82,
+        "live": 4,
+        "connections": 5
+      },
+      {
+        "run": "0014",
+        "seconds": [
+          1.429613671003608,
+          5.933643088006647
+        ],
+        "answers": [
+          2,
+          1
+        ],
+        "read": 806,
+        "write": 222,
+        "sql": 85,
+        "live": 4,
+        "connections": 5
+      }
+    ]
+  },
+  "api": [
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        255,
+        259
+      ],
+      "nums": [
+        54,
+        48
+      ],
+      "first": {
+        "read": 744,
+        "write": 152,
+        "sql": 48
+      },
+      "routing": {
+        "read": 83575,
+        "write": 3708,
+        "sql": 1477
+      },
+      "m": {
+        "read": 87975,
+        "write": 3798,
+        "sql": 1512
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 6,
+        "paid": 6,
+        "fees": 0,
+        "extra": 0,
+        "refund": 0,
+        "minted": 6,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        216,
+        219
+      ],
+      "nums": [
+        55,
+        47
+      ],
+      "first": {
+        "read": 740,
+        "write": 152,
+        "sql": 48
+      },
+      "routing": {
+        "read": 83483,
+        "write": 3701,
+        "sql": 1477
+      },
+      "m": {
+        "read": 87881,
+        "write": 3795,
+        "sql": 1516
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 6,
+        "paid": 6,
+        "fees": 0,
+        "extra": 0,
+        "refund": 0,
+        "minted": 6,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        320,
+        324
+      ],
+      "nums": [
+        54,
+        48
+      ],
+      "first": {
+        "read": 729,
+        "write": 152,
+        "sql": 48
+      },
+      "routing": {
+        "read": 83381,
+        "write": 3702,
+        "sql": 1477
+      },
+      "m": {
+        "read": 87786,
+        "write": 3796,
+        "sql": 1516
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 6,
+        "paid": 6,
+        "fees": 0,
+        "extra": 0,
+        "refund": 0,
+        "minted": 6,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        229,
+        230
+      ],
+      "nums": [
+        47,
+        55
+      ],
+      "first": {
+        "read": 744,
+        "write": 152,
+        "sql": 48
+      },
+      "routing": {
+        "read": 83878,
+        "write": 3725,
+        "sql": 1477
+      },
+      "m": {
+        "read": 88329,
+        "write": 3815,
+        "sql": 1512
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 6,
+        "paid": 6,
+        "fees": 0,
+        "extra": 0,
+        "refund": 0,
+        "minted": 6,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        315,
+        317
+      ],
+      "nums": [
+        47,
+        55
+      ],
+      "first": {
+        "read": 746,
+        "write": 152,
+        "sql": 48
+      },
+      "routing": {
+        "read": 83663,
+        "write": 3696,
+        "sql": 1477
+      },
+      "m": {
+        "read": 88105,
+        "write": 3786,
+        "sql": 1512
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 6,
+        "paid": 6,
+        "fees": 0,
+        "extra": 0,
+        "refund": 0,
+        "minted": 6,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        261,
+        267
+      ],
+      "nums": [
+        50,
+        52
+      ],
+      "first": {
+        "read": 736,
+        "write": 152,
+        "sql": 48
+      },
+      "routing": {
+        "read": 83470,
+        "write": 3695,
+        "sql": 1477
+      },
+      "m": {
+        "read": 87949,
+        "write": 3792,
+        "sql": 1515
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 6,
+        "paid": 6,
+        "fees": 0,
+        "extra": 0,
+        "refund": 0,
+        "minted": 6,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "free": false,
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        687,
+        755,
+        758,
+        765,
+        765,
+        765,
+        766,
+        766
+      ],
+      "nums": [
+        7,
+        14,
+        14,
+        11,
+        14,
+        9,
+        12,
+        15
+      ],
+      "first": {
+        "read": 3061,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 70871,
+        "write": 3694,
+        "sql": 1445
+      },
+      "m": {
+        "read": 77161,
+        "write": 3978,
+        "sql": 1513
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand105",
+      "free": false,
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        1018,
+        1022,
+        1022,
+        1033,
+        1033,
+        1033,
+        1033,
+        1033
+      ],
+      "nums": [
+        10,
+        19,
+        11,
+        8,
+        11,
+        13,
+        8,
+        16
+      ],
+      "first": {
+        "read": 3021,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 70821,
+        "write": 3704,
+        "sql": 1445
+      },
+      "m": {
+        "read": 77107,
+        "write": 4001,
+        "sql": 1526
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand105",
+      "free": false,
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        758,
+        760,
+        767,
+        774,
+        774,
+        774,
+        774,
+        775
+      ],
+      "nums": [
+        12,
+        12,
+        14,
+        11,
+        8,
+        9,
+        14,
+        16
+      ],
+      "first": {
+        "read": 3025,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 70580,
+        "write": 3696,
+        "sql": 1445
+      },
+      "m": {
+        "read": 76772,
+        "write": 3977,
+        "sql": 1510
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "free": false,
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        921,
+        923,
+        931,
+        931,
+        931,
+        931,
+        931,
+        931
+      ],
+      "nums": [
+        14,
+        6,
+        13,
+        15,
+        10,
+        11,
+        16,
+        11
+      ],
+      "first": {
+        "read": 3055,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 70985,
+        "write": 3691,
+        "sql": 1445
+      },
+      "m": {
+        "read": 77358,
+        "write": 3989,
+        "sql": 1527
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand104c",
+      "free": false,
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        824,
+        909,
+        910,
+        910,
+        910,
+        910,
+        910,
+        910
+      ],
+      "nums": [
+        11,
+        10,
+        11,
+        14,
+        17,
+        7,
+        16,
+        10
+      ],
+      "first": {
+        "read": 3068,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 71041,
+        "write": 3690,
+        "sql": 1445
+      },
+      "m": {
+        "read": 77264,
+        "write": 3971,
+        "sql": 1510
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand105",
+      "free": false,
+      "maxSpend": 3,
+      "count": 8,
+      "times": [
+        670,
+        733,
+        737,
+        742,
+        742,
+        744,
+        744,
+        744
+      ],
+      "nums": [
+        15,
+        10,
+        13,
+        13,
+        14,
+        13,
+        9,
+        9
+      ],
+      "first": {
+        "read": 3047,
+        "write": 614,
+        "sql": 184
+      },
+      "routing": {
+        "read": 71146,
+        "write": 3701,
+        "sql": 1446
+      },
+      "m": {
+        "read": 77114,
+        "write": 4004,
+        "sql": 1517
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 24,
+        "paid": 24,
+        "fees": 24,
+        "extra": 0,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    },
+    {
+      "variant": "cand105",
+      "free": false,
+      "maxSpend": 5,
+      "count": 8,
+      "times": [
+        717,
+        785,
+        797,
+        797,
+        797,
+        797,
+        798,
+        798
+      ],
+      "nums": [
+        10,
+        14,
+        12,
+        10,
+        13,
+        9,
+        16,
+        12
+      ],
+      "first": {
+        "read": 3174,
+        "write": 694,
+        "sql": 184
+      },
+      "routing": {
+        "read": 70818,
+        "write": 3772,
+        "sql": 1445
+      },
+      "m": {
+        "read": 78330,
+        "write": 4229,
+        "sql": 1510
+      },
+      "audit": {
+        "net": 0,
+        "mismatches": 0,
+        "rewarded": 40,
+        "paid": 40,
+        "fees": 24,
+        "extra": 16,
+        "refund": 0,
+        "minted": 24,
+        "held": 0
+      },
+      "refund": 0
+    }
+  ],
+  "firstOnly": [
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        239,
+        242
+      ],
+      "first": {
+        "read": 741,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        191,
+        194
+      ],
+      "first": {
+        "read": 740,
+        "write": 152,
+        "sql": 46
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        215,
+        217
+      ],
+      "first": {
+        "read": 738,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        248,
+        252
+      ],
+      "first": {
+        "read": 737,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        330,
+        359
+      ],
+      "first": {
+        "read": 744,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        239,
+        244
+      ],
+      "first": {
+        "read": 736,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        301,
+        306
+      ],
+      "first": {
+        "read": 749,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        279,
+        281
+      ],
+      "first": {
+        "read": 748,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        218,
+        222
+      ],
+      "first": {
+        "read": 740,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        203,
+        205
+      ],
+      "first": {
+        "read": 738,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        192,
+        206
+      ],
+      "first": {
+        "read": 731,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        209,
+        210
+      ],
+      "first": {
+        "read": 742,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        206,
+        206
+      ],
+      "first": {
+        "read": 739,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        210,
+        211
+      ],
+      "first": {
+        "read": 740,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand105",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        206,
+        208
+      ],
+      "first": {
+        "read": 742,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    },
+    {
+      "variant": "cand104c",
+      "free": true,
+      "maxSpend": 3,
+      "count": 2,
+      "times": [
+        223,
+        224
+      ],
+      "first": {
+        "read": 737,
+        "write": 152,
+        "sql": 48
+      },
+      "errors": []
+    }
+  ],
+  "beforeTypingDebounce": [
+    {
+      "run": "001",
+      "seconds": [
+        0.47698936899541877,
+        5.879863687994657
+      ],
+      "answers": [
+        2,
+        1
+      ],
+      "read": 809,
+      "write": 214,
+      "sql": 82,
+      "live": 4,
+      "connections": 4
+    },
+    {
+      "run": "002",
+      "seconds": [
+        0.4184902510023676,
+        5.869196301995544
+      ],
+      "answers": [
+        2,
+        1
+      ],
+      "read": 793,
+      "write": 211,
+      "sql": 78,
+      "live": 4,
+      "connections": 4
+    },
+    {
+      "run": "003",
+      "seconds": [
+        0.3793768510076916,
+        5.811764533005771
+      ],
+      "answers": [
+        2,
+        1
+      ],
+      "read": 807,
+      "write": 214,
+      "sql": 82,
+      "live": 4,
+      "connections": 4
+    },
+    {
+      "run": "0003",
+      "seconds": [
+        0.40005362300144043,
+        5.868775589013239
+      ],
+      "answers": [
+        2,
+        1
+      ],
+      "read": 792,
+      "write": 216,
+      "sql": 78,
+      "live": 104,
+      "connections": 104
+    },
+    {
+      "run": "0004",
+      "seconds": [
+        0.33642808100557886,
+        5.884191339995596
+      ],
+      "answers": [
+        2,
+        1
+      ],
+      "read": 793,
+      "write": 211,
+      "sql": 78,
+      "live": 104,
+      "connections": 104
+    },
+    {
+      "run": "0005",
+      "seconds": [
+        0.3243062700057635,
+        5.9801355300005525
+      ],
+      "answers": [
+        2,
+        1
+      ],
+      "read": 785,
+      "write": 211,
+      "sql": 78,
+      "live": 104,
+      "connections": 104
+    }
+  ]
+}

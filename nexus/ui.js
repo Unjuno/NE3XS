@@ -3298,7 +3298,13 @@ async function changeMode(target) {
         syncing = false;
         data = {...data, mode:confirmed};
         render();
-        void sync(true);
+        // Coalesce a local switch to Ask with an immediately submitted prompt.
+        if(confirmed==="ask" && streamSocket?.localHint && !offline){
+          const generation=syncGeneration;
+          setTimeout(()=>{
+            if(scope===flight.owner && generation===syncGeneration && data && !busy && !syncing)void sync(true);
+          },350);
+        }else void sync(true);
       }
     }
   }
@@ -3968,7 +3974,13 @@ async function loop() {
     const waiting=data.prompts.some(p=>p.mine&&!p.closed&&!p.covered&&p.expires>serverSeconds());
     const typing=mode==="answer"&&shortId&&shortText.value.trim()&&performance.now()-quickAt<30000;
     const due=data.prompts.some(p=>p.extraUntil&&p.extraUntil<=serverSeconds()&&p.extraUntil>serverSeconds()-age/1000);
-    if(!waiting&&!due&&age<(typing?4000:mode==="answer"?5000:8000)){
+    const answered=mode==="answer" && data.replies.some(r=>r.mine && recentReply(r,15));
+    // Give a quick submit a chance to consume the draft before sending a typing lease.
+    const freshDraft=typing && quickAt>sentPulse && performance.now()-quickAt>=200;
+    // Delivery hints interrupt this fallback. Don't refetch the whole inbox
+    // on every timer tick while the user is reading their own submission.
+    const next=waiting?2000:freshDraft?3000:answered || typing || (mode==="answer" && shortId)?8000:mode==="answer"?5000:8000;
+    if(!due&&age<next){
       setTimeout(loop,250);return;
     }
   }

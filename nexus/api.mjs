@@ -575,19 +575,18 @@ async function handle(req, env, usage) {
     // A fresh, unanswered assignment already occupies this inbox.
     // Avoid running another global expansion pass on the delivery read.
     // Leave the pulse due for the next read. Keep unserved questions,
-    // composing and queue recovery on the full path.
-    const receiving=syncRequest && !afterReply && !watching && !composing &&
-      !url.searchParams.has("work") && !env.hub && !env.stream?.refill;
-    const fastInbox=receiving ? `,case when a.mode='answer' and a.seen>unixepoch()-10
+    // older prompts and queue recovery on the full path.
+    const receiving=syncRequest && !afterReply && !watching && !env.hub && !env.stream?.refill;
+    const fastInbox=receiving ? `,case when a.mode='answer' and a.seen<=unixepoch()-5 and a.seen>unixepoch()-10
       and exists(select 1 from assignments i join prompts h on h.id=i.p
-        where i.u=a.id and i.skip=0 and i.at>=unixepoch()-1 and h.kind='adaptive'
+        where i.u=a.id and i.skip=0 and i.at>=unixepoch()-9 and h.kind='adaptive'
         and h.closed=0 and h.expires>unixepoch()
         and not exists(select 1 from responses where p=i.p))
       and not exists(select 1 from waiting_first where until_ts>unixepoch())
       and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
-        and (h.kind!='adaptive' or (h.created<unixepoch()-1 and not exists(select 1 from responses where p=h.id))))
+        and (h.kind!='adaptive' or (h.created<unixepoch()-9 and not exists(select 1 from responses where p=h.id))))
       then 1 end routed` : "";
-    const routed=afterReply ? `,case when a.mode='answer' and a.seen>unixepoch()-10
+    const routed=afterReply ? `,case when a.mode='answer' and a.seen<=unixepoch()-5 and a.seen>unixepoch()-10
       and coalesce((select v from config where k='gc'),0)>unixepoch()
       and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
         and h.kind!='follow' and (h.kind!='adaptive' or not exists(select 1 from responses where p=h.id)
@@ -631,7 +630,7 @@ async function handle(req, env, usage) {
             ? ",ik.h cachedHash,ik.result cachedResult" +
               " from users a left join idempotency_keys ik on ik.u=a.id and ik.k=?"
             : " from users a") +
-          " where a.id=substr(limits.k,1,length(limits.k)-?))) actor_data";
+          " where a.active=1 and a.id=substr(limits.k,1,length(limits.k)-?))) actor_data";
     const quotaArgs=[
         post?61-units:90,
         ...(sample?[sample.toISOString().slice(0,7)]:[]),
@@ -650,7 +649,7 @@ async function handle(req, env, usage) {
       "and s.expires>? and s.expires>unixepoch() and a.active=1"+quotaTail,
       [suffix,now+120,now,...quotaArgs],env.socketActor,[sid,env.socketActor]
     )] : await preflight([
-      sql("insert into limits select a.id||?,"+units+",?"+account+quotaTail,
+      sql("insert into limits select s.u||?,"+units+",? from sessions s where s.id=? and s.expires>?"+quotaTail,
         suffix,now+120,sid,now,...quotaArgs),
       ...(signalLive
         ? [
@@ -690,6 +689,7 @@ async function handle(req, env, usage) {
       fail("QUEUE_SATURATED",429,"write");
     }
     const row=check[0].results[0];
+    if(!grouped && !row.actor_data)fail("LOGIN",401);
     me=grouped ? Object.fromEntries(fields.map((field,i)=>[field,row.values[i]])) :
       JSON.parse(row.actor_data);
     if(env.socketActor && me.id!==env.socketActor)fail("LOGIN",401);
@@ -1537,7 +1537,14 @@ async function handle(req, env, usage) {
     const pulseAt = (liveIds || me.seen) && env.stream?.lastSeen === me.seen
       ? Math.max(me.seen, env.stream.lastPulse || 0) : me.seen;
     // Do not move lastPulse on a skipped sweep. A normal tick remains due.
-    const heartbeat = !(me.routed && !me.legacyQueue && !pressure && !ack) && pulseAt <= now - (me.mode === "answer" || waiting || working ? 5 : 15);
+    // A confirmed, newly delivered prompt has already run dispatch. Anchor
+    // its first sweep to the actual delivery read, not a rounded mode timestamp.
+    const delivery=env.stream?.delivery;
+    const recentDelivery=waiting && !working && !pressure && me.offerable===0 &&
+      !ack && me.seen && delivery?.id===waitFor && delivery.owner===u &&
+      Date.now()>=delivery.at && Date.now()-delivery.at<5000;
+    const heartbeat = !recentDelivery && !(me.routed && !me.legacyQueue && !pressure && !ack) &&
+      pulseAt <= now - (me.mode === "answer" || waiting || working ? 5 : 15);
     // Only idle ask-mode reads can transfer a checkpoint after auth and quota checks.
     const tagHint=req.headers.get("X-NE3XS-Revision");
     const simple=me.mode==="ask" && !working && waitFor===null && !url.searchParams.has("typing");
@@ -2064,6 +2071,11 @@ async function handle(req, env, usage) {
     if (checkpoint) {
       // Reuse only with matching cursor, authorization stamp and live TTL.
       checkpoint.stamp = events.length < 100 ? stamp : null;
+      if(env.stream && waiting && checkpoint.waitFor!==waitFor &&
+         prompts.some(p=>p.id===waitFor && p.mine && p.delivered && !p.closed &&
+           !p.covered && p.kind==="adaptive" && p.created>=now-1)){
+        checkpoint.delivery={id:waitFor,owner:u,at:Date.now()};
+      }
       checkpoint.waitFor = waitFor;
       checkpoint.cursor = events.at(-1)?.id || ack;
       checkpoint.until = Math.min(
@@ -2159,11 +2171,12 @@ async function handle(req, env, usage) {
         : 3);
     tx.push(
       sql(
-        "update users set mode=?,lang=?,tags=?,cap=?,seen=0 where id=?",
+        "update users set mode=?,lang=?,tags=?,cap=?,seen=? where id=?",
         b.mode,
         b.lang.join(","),
         b.tags,
         capacity,
+        b.mode==="ask" ? now : 0,
         u,
       ),
     );
@@ -2272,7 +2285,9 @@ async function handle(req, env, usage) {
     // The policy applies only to new questions. The marker lives at
     // least as long as the question is eligible for a view reward.
     tx.push(sql("insert into limits values(?,3,?)","award:"+p,result.expires));
-    tx.push(event(u, p));
+    // Socket senders already receive the prompt ID. stream_ask also
+    // invalidates the owner snapshot on every device. Preserve HTTP events.
+    if(!env.inbox)tx.push(event(u,p));
   }
   if(views){
     const authors=JSON.parse(me.viewTarget??"[]");
