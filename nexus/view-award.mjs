@@ -1,16 +1,18 @@
 // The owner credential authorizes a receipt; it cannot prove human attention.
-export const credit=`insert into movements
- select ?,'mint',r.u,1000000,'view_reward',p.id,r.id,unixepoch(),p.u
- from responses r join prompts p on p.id=r.p
+const award=(batch)=>`insert into movements
+ select ${batch?"json_extract(batch.value,'$[1]')":"?"},'mint',r.u,1000000,'view_reward',p.id,r.id,unixepoch(),p.u
+ from ${batch?"json_each(?) batch join responses r on r.id=json_extract(batch.value,'$[0]')":"responses r"} join prompts p on p.id=r.p
  join assignments a on a.p=p.id and a.u=r.u
  join users x on x.id=r.u join users y on y.id=p.u
- where r.id=? and p.u=? and r.u<>p.u and p.kind='adaptive'
+ where ${batch?"":"r.id=? and "}p.u=? and r.u<>p.u and p.kind='adaptive'
  and r.at>=(select v from config where k='view_from')
  and x.active=1 and y.active=1 and p.expires>unixepoch() and a.skip=0
  and not exists(select 1 from blocks where (u=p.u and v=r.u) or (v=p.u and u=r.u))
  and not exists(select 1 from movements m where m.p=p.id and m.r=r.id
   and m.kind in ('view_reward','contribution','shortage','mine','extra_share'))
  on conflict(r) where kind='view_reward' do nothing`;
+export const credit=award(false);
+export const creditBatch=award(true)+" returning dst";
 // At most 128 latest ledger entries, fixed work independent of user count.
 export const recent=`select count(*) n,sum(kind='view_reward') awards,
  coalesce(sum(case when kind='utility' then amount else 0 end),0)/1000000.0 spent

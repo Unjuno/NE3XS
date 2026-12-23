@@ -114,6 +114,7 @@ export async function socket(req, env) {
   headers.set("X-NE3XS-Client", "1");
   // A long-lived connection must observe the same budget cutoff as HTTP.
   env = { ...env };
+  if(!env.notices&&!env.feed&&!env.hub)env.feed=localHints(env.DB.routingScope??env.DB);
   let checked = Date.now();
   async function refreshPressure(db) {
     const date = new Date();
@@ -217,7 +218,7 @@ export async function socket(req, env) {
         clear();
         if(compact)server.send('["unsubscribed"]');
       });
-      if(release){owner=user;if(!env.notices)server.send('["inbox"]')}
+      if(release){owner=user;if(!env.notices)server.send(channel.localHint?'["local"]':'["inbox"]')}
     };
   }
   const upgradeTrace = env.trace?.report();
@@ -317,4 +318,22 @@ export async function socket(req, env) {
   });
   return new Response(null, { status: 101, webSocket: client,
     ...(upgradeTrace ? { headers: { "X-Ne3xs-Trace": JSON.stringify(upgradeTrace) } } : {}) });
+}
+
+// Best-effort, isolate-local wakeups only. No data or authorization is cached.
+const hintScopes=new WeakMap();
+function localHints(scope){
+  if(hintScopes.has(scope))return hintScopes.get(scope);
+  const listeners=new Map();
+  function notify(id){
+    for(const wake of listeners.get(id)??[])try{wake()}catch{}
+  }
+  const feed={localHint:true,notify,assigned:notify,subscribe(id,wake){
+    const group=listeners.get(id)??new Set();
+    listeners.set(id,group);
+    group.add(wake);
+    return ()=>{group.delete(wake);if(!group.size)listeners.delete(id)};
+  }};
+  hintScopes.set(scope,feed);
+  return feed;
 }

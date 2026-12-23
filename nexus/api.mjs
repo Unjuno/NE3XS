@@ -6,7 +6,7 @@ import {early,rankEarly} from "./early.mjs";
 import {sampleSync} from "./sync-metrics.mjs";
 import {local} from "./headroom.mjs";
 import {enqueue} from "./window-match.mjs";
-import {credit} from "./view-award.mjs";
+import {credit,creditBatch} from "./view-award.mjs";
 // Alias material is initialized once per database. Reuse only within
 // the same server-owned stream and session for at most 15 seconds.
 // Do not attach secrets to serializable checkpoints or cache authorization.
@@ -142,7 +142,7 @@ const schema = {
   skip: { p: id },
   close: { p: id },
   rate: { r: id, q: int(1, 5) },
-  viewed: { r: id },
+  viewed: { r: id, also:z.array(id).min(1).max(11).optional() },
   tip: { r: id, amount: int(1, 200) },
   release: { r: id, amount: int(1, 500) },
   report: { p: id, r: id.optional(), reason: str.max(500) },
@@ -449,6 +449,9 @@ async function handle(req, env, usage) {
       fail("INVALID_INPUT");
     }
   }
+  const views=path==="viewed" && b?.also ? [b.r,...b.also] : null;
+  if(views && new Set(views).size!==views.length)fail("INVALID_INPUT");
+  const units=views?.length??1;
   const sessionHash = hash(
     req.headers
       .get("cookie")
@@ -592,7 +595,7 @@ async function handle(req, env, usage) {
     const packedFields=grouped?"json_array("+fields.join(",")+")":
       "json_object("+fields.map(f=>"'"+f+"',"+f).join(",")+")";
     const quotaTail=
-        " on conflict(k) do update set n=n+1 where n<? returning n,"+
+        " on conflict(k) do update set n=n+excluded.n where n<? returning n,"+
         "(select "+packedFields+" from (select a.*,"+(readAlias?"(select v from secrets where k='alias')":"null")+" secret" +
           (!post ? ",case when a.mode='answer' then exists(select 1 from opinion_queue limit 1) end legacyQueue" : "") +
           ((syncRequest || path==="prompt") ? questionState : "") +
@@ -607,18 +610,18 @@ async function handle(req, env, usage) {
                 and not exists(select 1 from responses where p=h.id)) offerable`
             : "") +
           parent +
-          (path==="viewed" ? ",(select json_object('r',r.u,'p',p.u) from responses r join prompts p on p.id=r.p where r.id=?) viewTarget" : "") +
+          (views ? ",(select json_group_array(r.u) from responses r join prompts p on p.id=r.p where r.id in (select value from json_each(?)) and p.u=a.id and r.u<>a.id) viewTarget" : path==="viewed" ? ",(select json_object('r',r.u,'p',p.u) from responses r join prompts p on p.id=r.p where r.id=?) viewTarget" : "") +
           (command
             ? ",ik.h cachedHash,ik.result cachedResult" +
               " from users a left join idempotency_keys ik on ik.u=a.id and ik.k=?"
             : " from users a") +
           " where a.id=substr(limits.k,1,length(limits.k)-?))) actor_data";
     const quotaArgs=[
-        post?60:90,
+        post?61-units:90,
         ...(sample?[sample.toISOString().slice(0,7)]:[]),
         ...(watchLive ? [watching] : []),
         ...(parent ? [b.p] : []),
-        ...(path==="viewed"?[b.r]:[]),
+        ...(path==="viewed"?[views?JSON.stringify(views):b.r]:[]),
         ...(command ? [requestId] : []),
         suffix.length,
     ];
@@ -631,7 +634,7 @@ async function handle(req, env, usage) {
       "and s.expires>? and s.expires>unixepoch() and a.active=1"+quotaTail,
       [suffix,now+120,now,...quotaArgs],env.socketActor,[sid,env.socketActor]
     )] : await preflight([
-      sql("insert into limits select a.id||?,1,?"+account+quotaTail,
+      sql("insert into limits select a.id||?,"+units+",?"+account+quotaTail,
         suffix,now+120,sid,now,...quotaArgs),
       ...(signalLive
         ? [
@@ -1502,7 +1505,7 @@ async function handle(req, env, usage) {
       me.seen = 0;
     }
     env.watch?.(u,sid);
-    env.inbox?.(env.notices || me.mode==="answer"?u:null);
+    env.inbox?.(env.notices || env.feed?.localHint || me.mode==="answer"?u:null);
     if(me.mode==="ask" && !pressure)env.arm?.(sid,u);
 
     // A socket will serialize its own frame. Avoid building an HTTP body and
@@ -1799,14 +1802,20 @@ async function handle(req, env, usage) {
     if(heartbeat && target>1 && extraSlots>0){
       // Single-language candidates share a supply check; still recheck on INSERT.
       const single=!me.lang.includes(',');
-      const supply=`(select count(*) from (select 1 from users where active=1 and mode='answer'
+      const available=`(select 1 from users where active=1 and mode='answer'
           and ${present()} and cap>0 and instr(','||users.lang||',',','||${single?'?':'prompts.lang'}||',')>0
           and ${busy}=0 and not exists(select 1 from assignments a join prompts z on z.id=a.p
             where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch()
             and a.at>=unixepoch()-45 and not exists(select 1 from responses r where r.p=a.p and r.u=a.u))
-          limit 96)) >
-          (select count(*) from (select 1 from prompts d where d.closed=0 and d.expires>unixepoch()
+          limit 96)`;
+      const demandCount=`(select count(*) from (select 1 from prompts d where d.closed=0 and d.expires>unixepoch()
             and d.lang=${single?'?':'prompts.lang'} and d.kind='adaptive' and not exists(select 1 from responses r where r.p=d.id) limit 96))`;
+      // Need one more eligible responder than pending questions. SQLite
+      // can stop at the first match when demand is zero. Correlated
+      // multilingual demand cannot appear inside SQLite OFFSET.
+      const gate=single
+        ? `exists(select 1 from ${available} limit 1 offset ${demandCount})`
+        : `(select count(*) from ${available}) > ${demandCount}`;
       const supplyArgs=single?[presenceArg(),me.lang,me.lang]:[presenceArg()];
       const guardExtra=`from prompts join users v on v.id=?
         where not exists(select 1 from opinion_queue where p=prompts.id) and v.active=1 and v.mode='answer' and v.cap>0 and prompts.u<>v.id
@@ -1820,7 +1829,7 @@ async function handle(req, env, usage) {
           and not exists(select 1 from responses r where r.p=a.p and r.at<unixepoch()-${seconds}))
         and not exists(select 1 from waiting_first wf join prompts pending on pending.id=wf.pending
           where wf.until_ts>unixepoch() and pending.lang=prompts.lang)
-        and ${supply}
+        and ${gate}
         and (${extraUntil})>unixepoch()
         and (select count(*) from assignments pending where pending.p=prompts.id and pending.skip=0
           and pending.at>unixepoch()-45 and not exists(select 1 from responses r where r.p=pending.p and r.u=pending.u))<${target+2}`;
@@ -2228,7 +2237,12 @@ async function handle(req, env, usage) {
 
     tx.push(event(u, p));
   }
-  if (b.p || b.r) {
+  if(views){
+    const authors=JSON.parse(me.viewTarget??"[]");
+    if(authors.length!==views.length)fail("FORBIDDEN",403);
+    // Reuse every eligibility predicate and the partial unique index for each row.
+    tx.push(sql(creditBatch,JSON.stringify(views.map(r=>[r,movementId()])),u));
+  } else if (b.p || b.r) {
     const view=path==="viewed" && me.viewTarget ? JSON.parse(me.viewTarget) : null;
     if(path==="viewed" && (!view || (view.p!==u && view.r!==u)))fail("NOT_FOUND",404);
     let r = view ? {id:b.r,u:view.r} : b.r ? await one("select * from responses where id=?", b.r) : null;
@@ -2452,6 +2466,9 @@ async function handle(req, env, usage) {
   if (preselect) tx.push(shortlist(direct,true,16));
   try {
     const saved = await db.batch(tx);
+    if(views)for(const {dst} of saved[1].results){
+      try{env.notices?.notify(dst);env.hub?.notify(dst);env.feed?.notify(dst)}catch{}
+    }
     if(viewedUser && (saved[1].meta?.changes ?? saved[1].changes)){
       try{env.notices?.notify(viewedUser);env.hub?.notify(viewedUser);env.feed?.notify(viewedUser)}catch{}
     }

@@ -421,6 +421,35 @@ function visibleAnswer(el){
   return bottom-top>=Math.min(box.height*.5,frame.height*.5) && bottom>top &&
     el.contains(document.elementFromPoint(box.left+box.width/2,(top+bottom)/2));
 }
+const viewQueues=new Map();
+function queueCredit(account,id){
+  let q=viewQueues.get(account);
+  if(!q){
+    q=[];viewQueues.set(account,q);
+    setTimeout(()=>{
+      viewQueues.delete(account);
+      while(q.length)void settleViews(account,q.splice(0,12));
+    },60);
+  }
+  q.push(id);
+}
+async function settleViews(account,ids){
+  const request=crypto.randomUUID();
+  const [r,...also]=ids;
+  for(let attempt=0;attempt<3;attempt++){
+    if(account!==scope)return;
+    try{await api("viewed",also.length?{r,also}:{r},request);return}
+    catch(e){
+      if(also.length && ["INVALID_INPUT","FORBIDDEN","NOT_FOUND"].includes(e.code)){
+        for(const id of ids)await settleViews(account,[id]);
+        return;
+      }
+      if(e.code && !["QUEUE_SATURATED","EMP_MUTATIONS_PAUSED"].includes(e.code))break;
+      await new Promise(resolve=>setTimeout(resolve,1500*2**attempt));
+    }
+  }
+  for(const id of ids)receipts.delete(account+":"+id);
+}
 function observeAnswer(el){
   const id=el.dataset.answer,account=scope,key=account+":"+id;
   if(!id||!account||receipts.has(key)||dwell.has(key)||!visibleAnswer(el))return;
@@ -428,16 +457,7 @@ function observeAnswer(el){
     dwell.delete(key);
     if(account!==scope||!visibleAnswer(el))return;
     receipts.add(key);
-    const request=crypto.randomUUID();
-    for(let attempt=0;attempt<3;attempt++){
-      if(account!==scope)return;
-      try{await api("viewed",{r:id},request);return}
-      catch(e){
-        if(e.code && !["QUEUE_SATURATED","EMP_MUTATIONS_PAUSED"].includes(e.code))break;
-        await new Promise(resolve=>setTimeout(resolve,1500*2**attempt));
-      }
-    }
-    receipts.delete(key);
+    queueCredit(account,id);
   },800));
 }
 document.addEventListener("visibilitychange",()=>{cancelDwell();if(!document.hidden)trackReader()});
@@ -915,6 +935,7 @@ function liveRead(path, body, token) {
             networkEpoch++;
             return;
           }
+          if(key==="local"){s.localHint=true;return;}
           if(key==="inbox"){s.inbox=true;return;}
           if(key==="watch"){s.presence=status===1;s.push=true; s.checked=Date.now();return;}
           if(key==="h"){
@@ -2456,7 +2477,7 @@ quick.onsubmit = async (ev) => {
 // view award) or a newer foreground read supersedes this fallback refresh.
 function refreshAfterAnswer(){
   const socket=streamSocket;
-  if(socket?.readyState!==1 || offline || !socket.queueNotice)return sync(true);
+  if(socket?.readyState!==1 || offline || (!socket.queueNotice && !socket.localHint))return sync(true);
   const generation=syncGeneration, owner=scope;
   setTimeout(function refresh(){
     if(!data || owner!==scope || generation!==syncGeneration)return;
@@ -3901,6 +3922,18 @@ async function loop() {
     if(age<limit){
       setTimeout(loop,Math.min(500,limit-age));
       return;
+    }
+  }
+  // Local hints can miss other isolates. Keep polling before the first
+  // answer, during typing, and on a bounded timer for all other states.
+  if(streamSocket?.localHint && streamSocket.readyState===1 && data && !offline &&
+     !data.pressure && !sideRoot && !data.prompts.some(p=>p.opinion)){
+    const age=Date.now()-streamSocket.checked;
+    const waiting=data.prompts.some(p=>p.mine&&!p.closed&&!p.covered&&p.expires>serverSeconds());
+    const typing=mode==="answer"&&shortId&&shortText.value.trim()&&performance.now()-quickAt<30000;
+    const due=data.prompts.some(p=>p.extraUntil&&p.extraUntil<=serverSeconds()&&p.extraUntil>serverSeconds()-age/1000);
+    if(!waiting&&!due&&age<(typing?4000:mode==="answer"?5000:8000)){
+      setTimeout(loop,250);return;
     }
   }
   // Assignment events interrupt this local wait via dirty. Retain the
