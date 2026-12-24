@@ -2485,30 +2485,45 @@ body.home:has(#earnRow:not([hidden])) > output{
 #histLabel button{margin-inline-start:auto;min-height:44px;color:var(--violet);font-size:13px}
 .response .actions{flex-wrap:wrap}
 
-/* Crystal edges follow the role, including in the compact header. */
+/* One moving glass surface behind the two equal-width mode buttons. */
 body[data-mode] #model{
-  box-sizing:border-box;padding:4px;gap:4px;border:1px solid transparent;
-  background:linear-gradient(108deg,#20192f,#11121e 51%,#10232b) padding-box,
-    linear-gradient(110deg,#ad7bf4,#514676 42%,#365566 63%,#56ccd6) border-box;
-  box-shadow:0 5px 20px #0003,inset 0 1px 2px #0005;
+  position:relative;isolation:isolate;box-sizing:border-box;
+  padding:4px;gap:4px;border:1px solid #ffffff24;
+  background:linear-gradient(108deg,#b396ff13,transparent 48%,#78e8eb10),#15151dd9;
+  box-shadow:inset 0 1px 1px #ffffff0b,0 4px 16px #0003;
+}
+body[data-mode] #model::before{
+  content:"";position:absolute;pointer-events:none;inset:4px auto 4px 4px;
+  width:calc(50% - 6px);border-radius:inherit;
+  background:linear-gradient(160deg,#ffffff24,transparent 51%),
+    linear-gradient(180deg,#ffffff12,#ffffff04 57%,#ffffff10);
+  background-color:#bda8ff21;
+  backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 1px #ffffff73,inset 0 0 0 1px #deceff50,
+    inset 0 -2px 5px #cab6ff16,0 2px 7px #0005;
+}
+body[data-mode=answer] #model::before{
+  transform:translateX(calc(100% + 4px));background-color:#92e6f01c;
+  box-shadow:inset 0 1px 1px #ffffff73,inset 0 0 0 1px #baf9ff45,
+    inset 0 -2px 5px #a9f6ff16,0 2px 7px #0005;
+}
+@media(prefers-reduced-motion:no-preference){
+  body[data-mode] #model::before{
+    transition:transform .24s cubic-bezier(.22,.8,.25,1),background-color .2s,box-shadow .2s;
+  }
 }
 body[data-mode] #model button{
-  --signal:var(--violet);--edge:#c99aff;--deep:#492385;--glint:#8652cc;
-  min-width:0;gap:8px;min-height:46px;color:#c3c2d6;letter-spacing:.025em;
-  transition:color .16s,background-color .16s,box-shadow .16s;
+  position:relative;--signal:#d8c4fc;
+  min-width:0;gap:8px;min-height:46px;color:#bbbaca;letter-spacing:.025em;
+  transition:color .16s,background-color .16s;
 }
-body[data-mode] #model [data-id=answer]{
-  --signal:var(--aqua);--edge:#75f1f7;--deep:#074357;--glint:#108492;
-}
+body[data-mode] #model [data-id=answer]{--signal:#a2e5e9}
 body[data-mode] #model button svg{flex:none;width:20px;height:20px;color:var(--signal)}
-body[data-mode] #model button[aria-pressed=true]{
-  color:#fff;
-  background:linear-gradient(118deg,#ffffff14 0%,transparent 38%),
-    radial-gradient(ellipse at 16% 0%,var(--glint),transparent 88%),var(--deep);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--edge) 58%,transparent),
-    inset 0 1px 2px #ffffff3d,0 0 14px color-mix(in srgb,var(--glint) 30%,transparent);
+body[data-mode] #model button[aria-pressed=true]{color:#fff;background:none;box-shadow:none}
+body[data-mode] #model [aria-pressed=true] svg{color:color-mix(in srgb,var(--signal) 65%,white)}
+@media(forced-colors:active){
+  body[data-mode] #model button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
 }
-body[data-mode] #model [aria-pressed=true] svg{color:color-mix(in srgb,var(--signal) 45%,white)}
 body[data-mode] #model button:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
 body[data-mode] header #model button{min-height:44px;gap:5px;padding-inline:3px}
 @media(hover:hover){
