@@ -429,14 +429,16 @@ const visibleReplies=new Set();
 // technology. Only the paint of the unread suffix changes between frames.
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const revealing=new Map();
-let revealFrame=0, suffixes, graphemes;
+let revealFrame=0, suffixes, leading, graphemes;
 function finishReveal(el){
   const run=revealing.get(el);
   if(!run)return;
   suffixes.delete(run.range);
+  leading.delete(run.edge);
   revealing.delete(el);
   if(!revealing.size){
     CSS.highlights.delete("reply-suffix");
+    CSS.highlights.delete("reply-edge");
     cancelAnimationFrame(revealFrame);
     revealFrame=0;
   }
@@ -447,10 +449,14 @@ function finishReveals(){
 function paintReplies(now){
   revealFrame=0;
   for(const [el,run] of revealing){
-    const n=1+Math.floor(Math.max(0,now-run.start)/run.step);
+    const elapsed=(now-run.start)/run.step;
+    let n=run.n;
+    while(n<run.ends.length && elapsed>=run.beats[n])n++;
     if(!el.isConnected || dialog.open || n>=run.ends.length)finishReveal(el);
     else if(n!==run.n){
       run.range.setStart(run.node,run.ends[n-1]);
+      run.edge.setEnd(run.node,run.ends[n-1]);
+      run.edge.setStart(run.node,run.ends[n-2]);
       run.n=n;
     }
   }
@@ -461,8 +467,15 @@ function revealReply(el){
   if(!node || node.nodeType!==Node.TEXT_NODE || node.length<2 || motion.matches ||
      !Intl.Segmenter || !CSS.highlights || !window.Highlight)return;
   graphemes??=new Intl.Segmenter(undefined,{granularity:"grapheme"});
-  const ends=[];
-  for(const {index,segment} of graphemes.segment(node.data))ends.push(index+segment.length);
+  // Hold punctuation briefly, but keep one time budget for the entire
+  // message. A dropped frame never causes a growing backlog of characters.
+  const ends=[],beats=[];
+  let beat=0;
+  for(const {index,segment} of graphemes.segment(node.data)){
+    ends.push(index+segment.length);
+    beats.push(beat);
+    beat+=/[。！？.!?\n]/u.test(segment)?3:/[、，,]/u.test(segment)?2:1;
+  }
   if(ends.length<2)return;
   if(revealing.size>=3)finishReveal(revealing.keys().next().value);
   const range=new Range();
@@ -470,8 +483,16 @@ function revealReply(el){
   range.setEnd(node,node.length);
   suffixes??=new Highlight();
   suffixes.add(range);
-  if(!revealing.size)CSS.highlights.set("reply-suffix",suffixes);
-  revealing.set(el,{range,node,ends,n:1,start:performance.now(),step:Math.min(42,1800/(ends.length-1))});
+  const edge=new Range();
+  edge.setStart(node,0);
+  edge.setEnd(node,ends[0]);
+  leading??=new Highlight();
+  leading.add(edge);
+  if(!revealing.size){
+    CSS.highlights.set("reply-suffix",suffixes);
+    CSS.highlights.set("reply-edge",leading);
+  }
+  revealing.set(el,{range,edge,node,ends,beats,n:1,start:performance.now(),step:Math.min(40,1800/beats.at(-1))});
   if(!revealFrame)revealFrame=requestAnimationFrame(paintReplies);
 }
 motion.addEventListener("change",finishReveals);
@@ -3161,7 +3182,6 @@ function settings() {
           "</details>"
         : "") +
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
-      btn("shareSite",t("NE3XSをシェア","Share NE3XS")) +
       btn("guide",t("使い方","How it works")) +
       terms() +
       "</div>",
@@ -3485,34 +3505,7 @@ async function changeMode(target) {
     }
   }
 }
-async function shareSite(){
-  // Always share the public landing page, never the current thread or URL.
-  const url="https://ne3xs.com/";
-  if(navigator.share){
-    try{return await navigator.share({title:"NE3XS",url})}
-    catch(error){if(error.name==="AbortError")return}
-  }
-  try{
-    await navigator.clipboard.writeText(url);
-    notice(t("NE3XSのリンクをコピーしました","NE3XS link copied"));
-  }catch{
-    const trigger=$('[data-a="shareSite"]');
-    if(!dialog.open || !trigger)return;
-    let field=$("#siteAddress");
-    if(!field){
-      field=document.createElement("input");
-      field.id="siteAddress";
-      field.readOnly=true;
-      field.setAttribute("aria-label",t("共有用リンク","Link to share"));
-      field.value=url;
-      trigger.after(field);
-    }
-    field.focus();
-    field.select();
-  }
-}
 async function action(a, id) {
-  if(a==="shareSite")return shareSite();
   if (modeFlight && ["prefs","skip","open","back","logout","erase"].includes(a)) {
     notice(t("切り替え中です", "Switching…"));
     return;

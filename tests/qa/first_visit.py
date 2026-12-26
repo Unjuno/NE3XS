@@ -104,6 +104,11 @@ def exercise(page, control, out, desktop):
             .find(r=>r.startContainer===e.firstChild)?.startOffset ?? e.firstChild.length"""
         at = received.evaluate(pos)
         assert 0 < at < len(body), (i, at)
+        assert received.evaluate("""e=>{
+          const end=[...CSS.highlights.get("reply-edge")].find(r=>r.startContainer===e.firstChild);
+          const tail=[...CSS.highlights.get("reply-suffix")].find(r=>r.startContainer===e.firstChild);
+          return end && tail && end.endOffset===tail.startOffset && end.toString().length===1;
+        }""")
         wait(230)
         next_pos = received.evaluate(pos)
         assert at < next_pos <= len(body), (i, at, next_pos)
@@ -111,6 +116,7 @@ def exercise(page, control, out, desktop):
         capture(f"0{5+i}-typing")
         wait(760)
         assert received.evaluate(pos) == len(body)
+        assert not a.evaluate("CSS.highlights.has('reply-edge')")
         capture(f"0{5+i}-received")
         wait(630)
     wait(1900)
@@ -140,24 +146,6 @@ def exercise(page, control, out, desktop):
     assert not a.evaluate("CSS.highlights.has('reply-suffix')")
     wait(1350)
     capture("10-history")
-    # Only exercise the real browser clipboard in the isolated lab. Never
-    # open the native share sheet or send a message during a recorded run.
-    if not a.evaluate("!!navigator.share"):
-        a.context.grant_permissions(["clipboard-read", "clipboard-write"])
-        if not desktop:
-            press(a, "#menu")
-            wait(550)
-        press(a, "#settings")
-        share = a.locator('[data-a="shareSite"]')
-        share.scroll_into_view_if_needed()
-        wait(950)
-        capture("11-share")
-        press(a, '[data-a="shareSite"]')
-        expect(a.locator("output")).to_contain_text("リンクをコピー")
-        assert a.evaluate("navigator.clipboard.readText()") == "https://ne3xs.com/"
-        wait(1100)
-        capture("12-copied")
-        wait(850)
     audit = control("audit")
     print("First visit", a.viewport_size, "arrivals", arrivals, "audit", audit)
     (out / "report.json").write_text(json.dumps(dict(viewport=a.viewport_size,

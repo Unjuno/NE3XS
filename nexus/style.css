@@ -2467,9 +2467,14 @@ body[data-mode] #sheet .preferences button{justify-content:flex-start;width:100%
 body[data-mode] #sheet:has(#age) :is([data-a=login],.policies button){background:transparent;color:var(--violet);text-decoration:underline;text-underline-offset:3px;min-height:44px}
 body[data-mode] #sheet .funds{font-weight:800;margin:6px 0}
 #fields:has(.funds) .row{min-height:36px;padding:4px 0;display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
-.answerStream .replyText:before{content:"";display:inline-block;width:8px;height:8px;margin:0 9px 2px 0;border-radius:50%;background:#ab80ee}
-.answerStream article:nth-child(3n+2) .replyText:before{background:#3fbac6}
-.answerStream article:nth-child(3n) .replyText:before{background:#df86b0}
+.answerStream article{--voice:#c0a4fb}
+.answerStream article:nth-child(3n+2){--voice:#74d8e3}
+.answerStream article:nth-child(3n){--voice:#efa6c8}
+.answerStream .replyText:not(:empty){position:relative;padding-inline-start:18px}
+.answerStream .replyText:not(:empty):before{
+  content:"";position:absolute;inset-inline-start:1px;top:calc(.5lh - 3.5px);
+  width:7px;height:7px;border-radius:50%;background:var(--voice)
+}
 body[data-mode] #sheet .preferences>label{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.5fr);gap:8px;min-height:56px}
 body[data-mode] #sheet .preferences>label select{min-width:0;width:100%}
 body[data-mode] #sheet:has(.preferences){padding-inline:20px}
@@ -2498,19 +2503,28 @@ body[data-mode] #sheet .gameList button:hover{background:var(--tint)}
 body[data-mode] :is(.a1mark,header .miniBrand){filter:invert(1) hue-rotate(180deg) brightness(1.6);mix-blend-mode:screen}
 body[data-mode] #hero h1:before{background:radial-gradient(ellipse closest-side,#6241a64a,transparent)}
 
-/* Keep the full reply readable throughout its one arrival cue. */
-@keyframes replyTint {
-  from {background-color:var(--arrival,#3b2c55)}
-  to {background-color:transparent}
-}
-@keyframes replyLift {
-  from {opacity:.35;transform:translateY(10px)}
-  to {opacity:1;transform:none}
-}
-#feed .answerStream .justArrived{animation:replyTint 2.4s ease-out}
+/* Keep the type and the action targets stationary. Light fades from the
+   speaker dot, without moving the row or dimming the first characters. */
 ::highlight(reply-suffix){color:transparent;text-shadow:none}
+::highlight(reply-edge){color:#fbf9ff;text-shadow:0 0 7px #d4c0ff99}
 @media(prefers-reduced-motion:no-preference){
-  #feed .answerStream .justArrived{animation:replyLift .45s ease-out,replyTint 2.4s ease-out}
+  @keyframes replyGlow{
+    from{opacity:.95;transform:scaleX(.58)}
+    to{opacity:0;transform:scaleX(1)}
+  }
+  @keyframes replyPulse{
+    0%{box-shadow:0 0 0 0 currentColor;transform:scale(.82)}
+    22%{box-shadow:0 0 12px 1px currentColor;transform:scale(1.24)}
+    100%{box-shadow:0 0 14px 5px transparent;transform:none}
+  }
+  .answerStream .justArrived .replyText:not(:empty):before{
+    color:var(--voice);animation:replyPulse 1.05s ease-out
+  }
+  .answerStream .justArrived .replyText:not(:empty):after{
+    content:"";position:absolute;inset:-13px 0 -13px -12px;opacity:0;pointer-events:none;
+    background:radial-gradient(ellipse 85% 52% at 18% 50%,color-mix(in srgb,var(--voice) 13%,transparent),transparent);
+    transform-origin:left center;animation:replyGlow 1.65s cubic-bezier(.2,.6,.3,1)
+  }
 }
 body[data-mode] #model button:has(.unreadCount){gap:6px}
 #model .unreadCount{
@@ -2541,7 +2555,6 @@ body[data-mode] #workspace #earnRow button{
   body[data-mode] #workspace #composer .toolbar #boost[aria-pressed=true] svg{fill:currentColor}
   body[data-mode] #workspace #composer .toolbar #price:not(:empty){text-wrap:balance;padding-inline:5px}
 }
-#feed .answerStream{--arrival:#3b2c55}
 #hist .unreadDot{color:#caabff}
 body[data-mode] #workspace #earnRow button{background:#372954;color:#dfccff}
 /* Reserve space for the shortfall and keep transient status off the action. */
