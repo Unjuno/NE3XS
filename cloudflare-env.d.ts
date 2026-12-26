@@ -4,3 +4,9 @@ declare namespace Cloudflare {
     BUCKET?: R2Bucket;
   }
 }
+
+declare module "*?raw&ne3xs" {
+  const code: string;
+  export default code;
+  export const version: string;
+}

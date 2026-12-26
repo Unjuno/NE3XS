@@ -21,9 +21,9 @@ import { socket } from "../nexus/socket.mjs";
 import contextSource from "../nexus/context.mjs?raw";
 import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
-import js from "../nexus/ui.js?raw";
+import clientSource, { version as scriptVersion } from "../nexus/ui.js?raw&ne3xs";
 import crystal from "../nexus/crystal.png?inline";
-import css from "../nexus/style.css?raw";
+import css, { version as styleVersion } from "../nexus/style.css?raw&ne3xs";
 import { favicon, share } from "../nexus/links.mjs";
 
 // These responses are identical for every request. The image is separate
@@ -76,33 +76,11 @@ function publicFile(path: string, head: boolean) {
     );
   return null;
 }
-// One nonce-bound document. Sources are trusted build inputs, never user data.
-function moduleBody(source: string, names: string) {
-  return (
-    "const {" +
-    names +
-    "}=(()=>{" +
-    source.replace(/^export /gm, "") +
-    "\nreturn {" +
-    names +
-    "}})();\n"
-  );
-}
-const clientSource =
-  moduleBody(contextSource, "planContext,levels") +
-  js.replace(/^import .*;$/gm, "");
-const shell = html;
-// Version each immutable asset by its own response bytes, so changing one
-// does not evict the other. Store only completed strings across requests.
-async function assetDigest(text: string) {
-  const bytes = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-let bundlePath: string | undefined;
-let styleVersion: string | undefined;
+// Resolve both immutable paths at build time, including on a cold isolate.
+const bundlePath = "/client-" + scriptVersion + ".js";
+const shell = html.replace("/style.css", "/style.css?v=" + styleVersion)
+  .replace("/ui.js", bundlePath);
+
 const worker = {
   async fetch(
     request: Request,
@@ -170,12 +148,6 @@ const worker = {
       FF_EMP_MUTATIONS_PAUSED: Reflect.get(env, "FF_EMP_MUTATIONS_PAUSED"),
     };
     if (path === "/api/live") return socket(request, runtime);
-    if (!bundlePath && (path === "/" || path.startsWith("/client-"))) {
-      bundlePath = "/client-" + (await assetDigest(clientSource)) + ".js";
-    }
-    if (!styleVersion && (path === "/" || path === "/style.css")) {
-      styleVersion = await assetDigest(css);
-    }
     const response =
       path === bundlePath
         ? new Response(clientSource, {
@@ -194,11 +166,6 @@ const worker = {
                       ? '<body class="guest">'
                       : '<body class="guest" data-guest>',
                   )
-                  .replace(
-                    "/style.css",
-                    "/style.css?v=" + styleVersion,
-                  )
-                  .replace("/ui.js", bundlePath!)
                   .replaceAll("NONCE", nonce),
                 {
                   headers: { "Content-Type": "text/html;charset=utf-8" },
@@ -214,7 +181,7 @@ const worker = {
                   },
                 )
               : path === "/ui.js"
-                ? new Response(js, {
+                ? new Response(clientSource, {
                     headers: {
                       "Content-Type": "text/javascript;charset=utf-8",
                     },
@@ -244,7 +211,6 @@ const worker = {
       (request.method === "GET" || request.method === "HEAD") &&
       (path === bundlePath ||
         (path === "/style.css" &&
-          styleVersion &&
           url.searchParams.get("v") === styleVersion))
         ? "public, max-age=31536000, immutable"
         : ["/style.css", "/context.mjs", "/ui.js"].includes(path)

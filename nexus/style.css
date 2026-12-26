@@ -5,10 +5,13 @@
  --violet:#cfb5ff;--aqua:#81e6eb;--green:var(--violet);--dark:#e5d6ff;
  --accent:var(--violet);--caret:var(--accent);--wash:#34264e;
  --action:linear-gradient(115deg,#6843aa,#513193);
+ --primary:linear-gradient(122deg,#e8deff,#c0a6fc);--on-primary:#211635;
+ --hairline:#ffffff19;--quiet:#a5a5ba;
  --shadow:0 12px 40px #0004;--shade:none;
  background:var(--bg);accent-color:var(--accent);
 }
 body[data-mode=answer]{
+ --primary:linear-gradient(122deg,#caf9f4,#7edbe2);--on-primary:#092c34;
  --accent:var(--aqua);--caret:var(--aqua);--wash:#12373c;--action:linear-gradient(115deg,#11606d,#124c60)
 }
 * {
@@ -1435,7 +1438,8 @@ dialog.embedded {
   align-items: center;
   padding: 3px;
   border-radius: 20px;
-  background: #505064;
+  background: #353544;
+  box-shadow: inset 0 0 0 1px #ffffff35;
 }
 .offerSwitch span:after {
   content: "";
@@ -1445,10 +1449,12 @@ dialog.embedded {
   background: var(--ink);
 }
 .offerSwitch[aria-checked="true"] span {
-  background: #8351d6;
+  background: #504464;
+  box-shadow: inset 0 0 0 1px #d5b6ff80;
 }
 .offerSwitch[aria-checked="true"] span:after {
   transform: translateX(12px);
+  background: #e2cdff;
 }
 .offerSwitch + #waitHint {
   margin-top: 8px;
@@ -2178,7 +2184,7 @@ body[data-mode] #composer #games:before,body[data-mode] #composer #boost:before{
 body[data-mode] #composer .toolbar #boost[aria-pressed=true]{background:var(--wash)}
 body[data-mode] #composer .toolbar #send,body[data-mode] #quick button[type=submit]{display:flex;align-items:center;justify-content:center;background:var(--side);color:var(--accent);border:0;opacity:1;padding:0;box-shadow:none;width:46px;height:46px;flex:none;border-radius:50%}
 body[data-mode] #composer .toolbar #send:disabled,body[data-mode] #quick button[type=submit]:disabled{background:#202024;color:color-mix(in srgb,var(--accent) 74%,gray)}
-body[data-mode] #note{color:var(--soft);background:var(--bg);font-size:12px}
+body[data-mode] #note{color:var(--quiet);background:var(--bg);font-size:12px}
 body[data-mode] #feed .received button,body[data-mode] .clips button{background:var(--tint);color:var(--ink);border-radius:14px}
 body[data-mode] #feed .replyText{color:var(--ink)}
 body[data-mode] #feed.inbox:has(.inlineOffer){padding:15px 18px 6px;border-radius:24px 24px 0 0;background:var(--paper);box-shadow:0 -4px 18px #14142009;border:1px solid var(--line);border-bottom:none;margin:0}
@@ -2223,7 +2229,7 @@ body[data-mode] button:focus-visible{outline:2px solid var(--caret);outline-offs
  body[data-mode] header #model{order:5;width:min(96%,325px)}
  body[data-mode] header .right{gap:0}
  body[data-mode] #composer #price{font-size:11px}
- body[data-mode] #note{font-size:11px;padding:8px 0 10px}
+ body[data-mode] #note{font-size:12px;padding:8px 10px max(12px,env(safe-area-inset-bottom));text-wrap:balance}
 }
 @media(max-width:365px){
  body[data-mode] #composer .toolbar :is(#games,#boost){padding:2px 4px;font-size:13px}
@@ -2271,10 +2277,13 @@ body[data-mode].home main #workspace:has(.received img,.received audio) #hero:no
 /* Keep the guest composer stable while drafting. */
 body[data-mode].guest.home main #workspace{margin:0 auto;min-height:auto;align-self:flex-start;padding-top:clamp(12px,calc(28dvh - 198px),190px)}
 body[data-mode].guest.home main #hero:not([hidden]){margin:0 0 28px}
-body[data-mode].guest.home main #model{margin-bottom:28px}
+body[data-mode].guest.home main #model{margin-bottom:22px}
 body[data-mode].guest.home main #hero .a1mark{width:min(69vw,28dvh,250px)}
 body[data-mode].guest.home main #hero h1:before{opacity:.55}
-body[data-mode].guest.home #workspace #composer[data-ask] textarea{min-height:64px}
+/* Keep the send target fixed through the first two lines. */
+body[data-mode].guest.home #workspace #composer[data-ask] textarea{
+  padding-block:5px 7px;min-height:64px;min-height:min(calc(2lh + 12px),26dvh)
+}
 @media (min-height:510px) and (max-height:580px) and (orientation:portrait){
   body[data-mode].guest.home main #workspace #hero:not([hidden]){display:block;margin-bottom:16px}
   body[data-mode].guest.home main #hero .a1mark{width:112px;margin-bottom:3px}
@@ -2297,7 +2306,7 @@ body[data-mode].guest.home #workspace #composer[data-ask] textarea{min-height:64
 #passkeyNote svg{width:15px;height:15px}
 #feed .questionProgress{
   display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;
-  border-bottom:1px solid var(--line);padding:0 0 10px;line-height:1.5
+  border-bottom:1px solid var(--line);padding:0 0 15px;line-height:1.5
 }
 #feed .questionProgress>div{display:grid;gap:2px}
 #feed .questionProgress .offerSwitch{margin:0;font-size:13px;gap:7px}
@@ -2307,9 +2316,15 @@ body[data-mode].guest.home #workspace #composer[data-ask] textarea{min-height:64
   #feed .questionProgress{padding-bottom:3px}
 }
 #feed .questionProgress strong{color:var(--violet);font-size:14px;font-weight:650}
-#feed .questionProgress time{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+#feed .questionProgress time{color:var(--quiet);font-size:13px;font-variant-numeric:tabular-nums}
 #feed :is(#waitHint,.moreWaiting){font-size:13px;line-height:1.65;text-wrap:pretty;color:var(--soft)}
-#feed .moreWaiting{border-top:1px solid var(--line);padding-inline:0}
+#feed .moreWaiting{border-top:1px solid var(--hairline);padding-inline:0}
+#feed .delivery{display:flex;align-items:center;gap:12px}
+#feed .delivery[role=status]{padding-block:26px 6px;font-size:16px;color:var(--ink);font-weight:550}
+#feed .delivery .waiting{flex:none;gap:5px;margin:0;padding:0}
+#feed .delivery .waiting i:nth-child(2){color:#b0bffa}
+#feed .delivery .waiting i:nth-child(3){color:var(--aqua)}
+#feed:has(.questionProgress) .delivery+#waitHint{padding-inline-start:37px}
 #feed .offerSwitch{line-height:1.5}
 #feed:has(.questionProgress) :is(.delivery,.offerSwitch,#waitHint){padding-inline:0}
 @media(max-width:360px),(max-height:450px){
@@ -2321,7 +2336,7 @@ body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px
 #feed:has(.answerStream,.questionProgress) .threadHead{margin:0;min-height:40px}
 #feed:has(.answerStream,.questionProgress) .bubble{font-weight:680;letter-spacing:.005em;line-height:1.48;font-size:clamp(21px,2.3vw,26px);border:none;margin:4px 0 14px;padding:0}
 #feed .answerStream article.response{margin:0;padding:20px 0 16px;display:block;border:none;scroll-margin-top:48px}
-#feed .answerStream article.response+.response{border-top:1px solid var(--line)}
+#feed .answerStream article.response+.response{border-top:1px solid var(--hairline)}
 #feed .answerStream .replyText,#feed .answerStream .received,#feed .answerStream .wordScore{grid-column:1/-1;min-width:0}
 #feed .answerStream .replyText{margin:3px 0 6px;line-height:1.76;font-size:18px;max-width:34em;letter-spacing:.01em;overflow-wrap:anywhere}
 #feed .answerStream .actions{display:flex;align-items:center;gap:0;justify-content:space-between;margin:0}
@@ -2334,7 +2349,8 @@ body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px
 }
 #feed .answerStream .response:has(.actions>[data-a=more]:only-child) .replyText{grid-column:1;grid-row:1}
 #feed .answerStream .response:has(.actions>[data-a=more]:only-child) .actions{grid-column:2;grid-row:1}
-#feed .answerStream .actions button[data-a=more]{min-width:44px;min-height:44px;color:var(--soft)}
+#feed .answerStream .actions button[data-a=more]{min-width:44px;min-height:44px;color:var(--quiet)}
+#feed :is(.threadHead,.answerStream) button.more{letter-spacing:1px;font-size:14px}
 #feed .answerStream article.response{overflow-wrap:anywhere}
 #feed .answerStream .received{margin:6px 0 4px}
 @media(max-width:760px){
@@ -2348,7 +2364,8 @@ body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px
  #feed .answerStream .actions [data-a=more]{margin-left:auto}
  #feed .answerStream .actions [data-a=tip]{min-height:44px}
 }
-#feed:has(.answerStream,.questionProgress) .bubble{text-wrap:balance}
+#feed:has(.answerStream,.questionProgress) .bubble{text-wrap:balance;line-break:strict}
+#feed:has(.answerStream,.questionProgress) .bubble:lang(ja){word-break:auto-phrase}
 #feed .answerStream .replyText{white-space:pre-wrap;text-wrap:balance}
 #feed .answerStream .replyText:lang(ja){word-break:auto-phrase}
 #feed .answerStream .actions button:focus-visible{outline-offset:1px}
@@ -2376,7 +2393,9 @@ body dialog.imageViewer{padding:0;border:0;background:transparent;width:fit-cont
 body[data-mode].home:not(.guest) main #workspace{
   margin:0 auto;align-self:flex-start;padding-top:clamp(12px,calc(25svh - 164px),150px)
 }
-body[data-mode].home:not(.guest) main #hero:not([hidden]){margin-top:0}
+body[data-mode].home:not(.guest) main #hero:not([hidden]){margin:0 0 clamp(18px,3.5svh,36px)}
+body[data-mode].home:not(.guest) main #model{margin-bottom:clamp(18px,3svh,30px)}
+body[data-mode].home:not(.guest) main #workspace #composer[data-ask] textarea{min-height:min(calc(2lh + 20px),26dvh)}
 @media(max-width:760px){
  body[data-mode].home:not(.guest) main #workspace{padding-top:clamp(10px,calc(44svh - 284px),150px)}
 }
@@ -2401,13 +2420,23 @@ body[data-mode] header #balance[hidden]{display:none}
   z-index:48; display:grid; gap:6px; width:min(320px,calc(100vw - 28px));
   max-height:27dvh; overflow:auto; border-radius:14px;
 }
-#threadTray>div {display:flex; align-items:center; border-radius:14px; background:#242332;color:var(--ink);border:1px solid #52476c}
+#threadTray>div{
+  --notice:var(--violet);display:flex;align-items:center;
+  border-radius:16px;background:linear-gradient(112deg,color-mix(in srgb,var(--notice) 9%,#181823),#191922);
+  color:var(--ink);border:1px solid color-mix(in srgb,var(--notice) 27%,#1a1926);
+  box-shadow:inset 0 1px #ffffff0a
+}
+#threadTray [data-kind=question]{--notice:var(--aqua)}
+@media(prefers-reduced-motion:no-preference){
+  #threadTray>div{animation:noticeIn .18s ease-out}
+  @keyframes noticeIn{from{opacity:0;transform:translateY(-5px)}}
+}
 #threadTray button {background:none; color:inherit; border:0; padding:10px 12px; text-align:left; min-width:0; cursor:pointer}
-#threadTray button:first-child {display:grid; flex:1; gap:3px}
-#threadTray button:last-child {font-size:19px; min-width:42px}
-#threadTray :is(strong,span) {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:13px}
-#threadTray strong {font-size:12px;color:var(--violet)}
-.moreWaiting {font-size:13px; opacity:.8}
+#threadTray button:first-child {display:grid;flex:1;gap:3px;justify-content:stretch;grid-template-columns:minmax(0,1fr);padding-inline:16px 4px}
+#threadTray button:last-child {font-size:19px;min-width:44px;min-height:44px;color:var(--soft)}
+#threadTray :is(strong,span) {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:14px}
+#threadTray strong {font-size:13px;color:var(--notice)}
+.moreWaiting {font-size:13px}
 
 /* Input states and compact suggestions */
 body[data-mode] #workspace #composer .toolbar #send:disabled,
@@ -2416,7 +2445,25 @@ body[data-mode] #sheet #apply:disabled {
   transition:none;background:var(--tint);color:#9a9aa3;opacity:1;box-shadow:none;cursor:not-allowed;
 }
 body[data-mode] #sheet #apply:not(:disabled){background:var(--action);color:var(--ink)}
-body[data-mode] #sheet .consent {display:flex;align-items:flex-start;gap:12px;padding:12px 0;line-height:1.65}
+body[data-mode] #sheet .consent {
+ display:flex;align-items:flex-start;gap:12px;padding:16px 0 2px;line-height:1.7;
+ margin:10px 0 0;border-top:1px solid var(--hairline);min-height:44px
+}
+#sheet .credentialIntro{margin:0;color:var(--ink)}
+#sheet .credentialCaution{
+ display:flex;align-items:baseline;gap:8px;margin:10px 0 4px;font-size:14px;line-height:1.6;color:var(--soft)
+}
+#sheet .credentialCaution svg{color:var(--accent);width:16px;height:16px;align-self:flex-start;margin-top:3px}
+#sheet:has(#age) .policies{margin-inline-start:31px;gap:8px}
+#sheet:has(#age) #fields [data-a=login]{justify-content:flex-start;padding-inline:0}
+#sheet:has(#age) #apply{min-height:48px;font-size:16px}
+#sheet:has(#age) :lang(ja){line-break:strict}
+#sheet:has(#age) :is(.credentialIntro,.credentialCaution span,.consent span):lang(ja){word-break:auto-phrase;text-wrap:balance}
+#sheet .credentialCaution span{text-wrap:balance}
+@media(max-height:540px){
+ #sheet .credentialCaution{margin-block:5px}
+ body[data-mode] #sheet .consent{padding-block-start:8px;margin-top:0}
+}
 body[data-mode] #sheet .consent #age {width:24px;height:24px;flex:0 0 24px;margin:0;accent-color:var(--accent)}
 body[data-mode] #sheet .preferences {display:grid;gap:0}
 body[data-mode] #sheet .preferences>label {margin:0;min-height:44px}
@@ -2431,6 +2478,13 @@ body[data-mode].guest header .miniBrand{display:block;width:38px;height:32px;mar
 body[data-mode].guest header .miniBrand svg{display:none}
 body[data-mode].guest header .miniBrand{mask-image:radial-gradient(ellipse 50% 52%,black 64%,transparent)}
 body[data-mode].guest header #menu{order:4}
+body[data-mode].guest header #account{
+  position:relative;isolation:isolate;border-radius:30px;padding-inline:17px;font-size:14px
+}
+body[data-mode].guest header #account:before{
+  content:"";position:absolute;inset:4px 0;border-radius:inherit;z-index:-1;
+  border:1px solid #ffffff20;background:#ffffff06
+}
 body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{
  color:var(--violet);background:var(--wash);border-radius:999px;padding:4px 10px;font-size:13px;line-height:1.45
 }
@@ -2489,14 +2543,22 @@ body[data-mode] :is(main,header),body[data-mode] header :is(#balance,#language,#
  body[data-mode].home main #hero h1,body[data-mode] #feed :is(.replyText,.bubble),
  body[data-mode] #model button{color:var(--ink)}
 body[data-mode] #model,body[data-mode] #sheet .gameList button span,body[data-mode] #quick textarea{background:var(--tint)}
-body[data-mode] #model button[aria-pressed=true],body[data-mode] #sheet #apply:enabled,
- body[data-mode] #workspace #composer .toolbar #send:enabled,body[data-mode] #workspace #quick button[type=submit]:enabled{background:var(--action);color:var(--ink);box-shadow:inset 0 0 0 1px #ffffff30}
+body[data-mode] #sheet #apply:enabled,
+ body[data-mode] #workspace #composer .toolbar #send:enabled,body[data-mode] #workspace #quick button[type=submit]:enabled{
+ background:var(--primary);color:var(--on-primary);
+ box-shadow:inset 0 1px #fff7,0 2px 14px color-mix(in srgb,var(--accent) 13%,transparent)
+}
 body[data-mode] #workspace :is(#composer,#quick):not([hidden]),
  body[data-mode] #retrySync,body[data-mode] #feed.inbox:has(.inlineOffer),body[data-mode] #sheet .gameList button{background:var(--paper);border-color:var(--line);color:var(--ink)}
-body[data-mode] #composer .toolbar{border-color:var(--line)}
+body[data-mode] #composer .toolbar{border-color:var(--hairline)}
+body[data-mode] #workspace #composer .toolbar #price:not(:empty)+#send{margin-inline-start:8px}
+body[data-mode] #workspace #composer .toolbar :is(.pick,#games,#boost):not([aria-pressed=true]){color:#d1d0e0}
+body[data-mode] #workspace #composer .toolbar #price:disabled{
+  color:#d6c3ff;background:#c3a2ff12;box-shadow:inset 0 0 0 1px #d6baff1c
+}
 body[data-mode] textarea::placeholder{color:var(--soft)}
-body[data-mode] #sheet:has(#age) :is([data-a=login],.policies button){color:#c5a5ff}
-body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{background:#372550;color:#dcc7ff}
+body[data-mode] #sheet:has(#age) :is([data-a=login],.policies button){color:#d2baff;text-decoration-color:#d2baff80;text-underline-offset:4px}
+body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{background:#c4a5ff1b;color:#dcc7ff}
 body[data-mode] #workspace #composer .toolbar #send:disabled,body[data-mode] #workspace #quick button[type=submit]:disabled,body[data-mode] #sheet #apply:disabled{background:#30303d;color:#aaaabd}
 body[data-mode] #sheet :is(input,select){background:var(--tint);color:var(--ink);border-color:var(--line)}
 body[data-mode] #sheet .gameList button:hover{background:var(--tint)}
@@ -2529,7 +2591,7 @@ body[data-mode] #hero h1:before{background:radial-gradient(ellipse closest-side,
 body[data-mode] #model button:has(.unreadCount){gap:6px}
 #model .unreadCount{
   display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;
-  border-radius:999px;background:#4a316d;color:#f1e7ff;font:700 12px/1 system-ui;
+  border-radius:999px;background:#d3bfff;color:#221729;font:700 12px/1 system-ui;
   font-variant-numeric:tabular-nums
 }
 #hist .unreadDot{color:#8054df}
@@ -2560,14 +2622,14 @@ body[data-mode] #workspace #earnRow button{background:#372954;color:#dfccff}
 /* Reserve space for the shortfall and keep transient status off the action. */
 @media(max-width:760px){
   body[data-mode].home:not(.guest) main #workspace:has(#earnRow:not([hidden])){
-    padding-top:clamp(8px,calc(44svh - 352px),150px)
+    padding-top:clamp(8px,calc(39svh - 258px),150px)
   }
 }
 body.home:has(#earnRow:not([hidden])) > output{
   top:calc(54px + env(safe-area-inset-top));bottom:auto;width:max-content;pointer-events:none
 }
 #menu.hasUnread{position:relative}
-#menu.hasUnread::after{content:"";position:absolute;top:5px;right:4px;width:9px;height:9px;border-radius:50%;background:#8054df;box-shadow:0 0 0 2px var(--paper)}
+#menu.hasUnread::after{content:"";position:absolute;top:5px;right:4px;width:9px;height:9px;border-radius:50%;background:var(--violet);box-shadow:0 0 0 2px var(--paper)}
 #histLabel{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
 #histLabel button{margin-inline-start:auto;min-height:44px;color:var(--violet);font-size:13px}
 .response .actions{flex-wrap:wrap}
@@ -2584,8 +2646,7 @@ body[data-mode] #model::before{
   width:calc(50% - 6px);border-radius:inherit;
   background:linear-gradient(160deg,#ffffff24,transparent 51%),
     linear-gradient(180deg,#ffffff12,#ffffff04 57%,#ffffff10);
-  background-color:#bda8ff21;
-  backdrop-filter:blur(12px);
+  background-color:#bda8ff1b;
   box-shadow:inset 0 1px 1px #ffffff73,inset 0 0 0 1px #deceff50,
     inset 0 -2px 5px #cab6ff16,0 2px 7px #0005;
 }
@@ -2612,12 +2673,15 @@ body[data-mode] #model [aria-pressed=true] svg{color:color-mix(in srgb,var(--sig
   body[data-mode] #model button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
 }
 body[data-mode] #model button:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
-body[data-mode] header #model button{min-height:44px;gap:5px;padding-inline:3px}
+body[data-mode] header #model button{min-height:44px;gap:6px;padding-inline:3px}
+@media(max-width:359px){
+  body[data-mode] header #model:has(.unreadCount) button svg{display:none}
+}
 @media(hover:hover){
   body[data-mode] #model button[aria-pressed=false]:hover{background:color-mix(in srgb,var(--signal) 10%,transparent);color:#fff}
 }
 @media(max-width:520px){
-  body[data-mode] header #model button svg{display:none}
+  body[data-mode] header #model button svg{width:17px;height:17px}
   body[data-mode] #model button{font-size:16px}
   body[data-mode] header #model button{font-size:14px}
 }
@@ -2632,12 +2696,22 @@ body[data-mode] header #model button{min-height:44px;gap:5px;padding-inline:3px}
 /* Guest cover */
 @media screen{
 body[data-mode].home main #hero h1:before{opacity:1;left:50%;width:100vw;transform:translateX(-50%);top:-45%;bottom:-36%;background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNDQwIDQyMCIgZmlsbD0ibm9uZSI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIj48c3RvcCBzdG9wLWNvbG9yPSIjYTM0NWZmIi8+PHN0b3Agb2Zmc2V0PSIuNDMiIHN0b3AtY29sb3I9IiM4MjY2ZmYiLz48c3RvcCBvZmZzZXQ9Ii41NyIgc3RvcC1jb2xvcj0iIzUyOGRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwYmJjYyIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHN0cm9rZT0idXJsKCNnKSIgc3Ryb2tlLXdpZHRoPSIuODUiIG9wYWNpdHk9Ii4zMiI+PHBhdGggZD0iTS0yMCA5MiBDMjgwIDUyMCAzODAgLTkwIDcyMCAyMTggUzExOTAgNDgwIDE0NjAgMTA1Ii8+PHBhdGggZD0iTS0yMCA5OSBDMjgwIDUwOSAzODAgLTc2IDcyMCAyMTggUzExOTAgNDY1IDE0NjAgMTExIi8+PHBhdGggZD0iTS0yMCAxMDYgQzI4MCA0OTggMzgwIC02MiA3MjAgMjE4IFMxMTkwIDQ1MCAxNDYwIDExNyIvPjxwYXRoIGQ9Ik0tMjAgMTEzIEMyODAgNDg3IDM4MCAtNDggNzIwIDIxOCBTMTE5MCA0MzUgMTQ2MCAxMjMiLz48cGF0aCBkPSJNLTIwIDEyMCBDMjgwIDQ3NiAzODAgLTM0IDcyMCAyMTggUzExOTAgNDIwIDE0NjAgMTI5Ii8+PHBhdGggZD0iTS0yMCAxMjcgQzI4MCA0NjUgMzgwIC0yMCA3MjAgMjE4IFMxMTkwIDQwNSAxNDYwIDEzNSIvPjxwYXRoIGQ9Ik0tMjAgMTM0IEMyODAgNDU0IDM4MCAtNiA3MjAgMjE4IFMxMTkwIDM5MCAxNDYwIDE0MSIvPjxwYXRoIGQ9Ik0tMjAgMTQxIEMyODAgNDQzIDM4MCA4IDcyMCAyMTggUzExOTAgMzc1IDE0NjAgMTQ3Ii8+PHBhdGggZD0iTS0yMCAxNDggQzI4MCA0MzIgMzgwIDIyIDcyMCAyMTggUzExOTAgMzYwIDE0NjAgMTUzIi8+PHBhdGggZD0iTS0yMCAxNTUgQzI4MCA0MjEgMzgwIDM2IDcyMCAyMTggUzExOTAgMzQ1IDE0NjAgMTU5Ii8+PHBhdGggZD0iTS0yMCAxNjIgQzI4MCA0MTAgMzgwIDUwIDcyMCAyMTggUzExOTAgMzMwIDE0NjAgMTY1Ii8+PHBhdGggZD0iTS0yMCAxNjkgQzI4MCAzOTkgMzgwIDY0IDcyMCAyMTggUzExOTAgMzE1IDE0NjAgMTcxIi8+PHBhdGggZD0iTS0yMCAxNzYgQzI4MCAzODggMzgwIDc4IDcyMCAyMTggUzExOTAgMzAwIDE0NjAgMTc3Ii8+PHBhdGggZD0iTS0yMCAxODMgQzI4MCAzNzcgMzgwIDkyIDcyMCAyMTggUzExOTAgMjg1IDE0NjAgMTgzIi8+PHBhdGggZD0iTS0yMCAxOTAgQzI4MCAzNjYgMzgwIDEwNiA3MjAgMjE4IFMxMTkwIDI3MCAxNDYwIDE4OSIvPjxwYXRoIGQ9Ik0tMjAgMTk3IEMyODAgMzU1IDM4MCAxMjAgNzIwIDIxOCBTMTE5MCAyNTUgMTQ2MCAxOTUiLz48cGF0aCBkPSJNLTIwIDIwNCBDMjgwIDM0NCAzODAgMTM0IDcyMCAyMTggUzExOTAgMjQwIDE0NjAgMjAxIi8+PHBhdGggZD0iTS0yMCAyMTEgQzI4MCAzMzMgMzgwIDE0OCA3MjAgMjE4IFMxMTkwIDIyNSAxNDYwIDIwNyIvPjxwYXRoIGQ9Ik0tMjAgMjE4IEMyODAgMzIyIDM4MCAxNjIgNzIwIDIxOCBTMTE5MCAyMTAgMTQ2MCAyMTMiLz48cGF0aCBkPSJNLTIwIDIyNSBDMjgwIDMxMSAzODAgMTc2IDcyMCAyMTggUzExOTAgMTk1IDE0NjAgMjE5Ii8+PHBhdGggZD0iTS0yMCAyMzIgQzI4MCAzMDAgMzgwIDE5MCA3MjAgMjE4IFMxMTkwIDE4MCAxNDYwIDIyNSIvPjxwYXRoIGQ9Ik0tMjAgMjM5IEMyODAgMjg5IDM4MCAyMDQgNzIwIDIxOCBTMTE5MCAxNjUgMTQ2MCAyMzEiLz48cGF0aCBkPSJNLTIwIDI0NiBDMjgwIDI3OCAzODAgMjE4IDcyMCAyMTggUzExOTAgMTUwIDE0NjAgMjM3Ii8+PHBhdGggZD0iTS0yMCAyNTMgQzI4MCAyNjcgMzgwIDIzMiA3MjAgMjE4IFMxMTkwIDEzNSAxNDYwIDI0MyIvPjxwYXRoIGQ9Ik0tMjAgMjYwIEMyODAgMjU2IDM4MCAyNDYgNzIwIDIxOCBTMTE5MCAxMjAgMTQ2MCAyNDkiLz48cGF0aCBkPSJNLTIwIDI2NyBDMjgwIDI0NSAzODAgMjYwIDcyMCAyMTggUzExOTAgMTA1IDE0NjAgMjU1Ii8+PHBhdGggZD0iTS0yMCAyNzQgQzI4MCAyMzQgMzgwIDI3NCA3MjAgMjE4IFMxMTkwIDkwIDE0NjAgMjYxIi8+PHBhdGggZD0iTS0yMCAyODEgQzI4MCAyMjMgMzgwIDI4OCA3MjAgMjE4IFMxMTkwIDc1IDE0NjAgMjY3Ii8+PHBhdGggZD0iTS0yMCAyODggQzI4MCAyMTIgMzgwIDMwMiA3MjAgMjE4IFMxMTkwIDYwIDE0NjAgMjczIi8+PHBhdGggZD0iTS0yMCAyOTUgQzI4MCAyMDEgMzgwIDMxNiA3MjAgMjE4IFMxMTkwIDQ1IDE0NjAgMjc5Ii8+PC9nPjwvc3ZnPg==") center 45% / max(100%,760px) auto no-repeat,radial-gradient(ellipse 36% 46% at 32% 45%,#48227877,transparent),radial-gradient(ellipse 36% 46% at 68% 45%,#09556866,transparent);pointer-events:none;mask-image:linear-gradient(transparent,#000 26%,#000 66%,transparent)}
-body[data-mode].guest.home main #workspace #composer[data-ask]{border-color:#393744;box-shadow:0 14px 50px -18px #0009}
-body[data-mode].guest.home main #workspace #composer[data-ask]:focus-within{border-color:#a18cec}
+/* Focus changes the edge without shifting the text. */
+body[data-mode] main #workspace #composer:not([hidden]){
+  --edge:linear-gradient(118deg,#524c63,#34333e 50%,#354753);
+  border:1px solid transparent;
+  background:linear-gradient(130deg,#1f1d29 0%,#191921 52%,#171b23) padding-box,
+    var(--edge) border-box;
+  box-shadow:0 14px 45px -20px #000b,inset 0 1px #ffffff05
+}
+body[data-mode] main #workspace #composer:not([hidden]):focus-within{
+  --edge:linear-gradient(115deg,var(--accent),#726897 52%,#78ccd4);
+  box-shadow:0 0 0 3px #bea4fd0e,0 14px 48px -20px #000b
+}
 }
 @media(min-height:720px) and (min-width:350px){
-body[data-mode].guest.home main #hero .a1mark{width:min(76vw,33dvh,330px)}
-body[data-mode].guest.home main #hero h1{font-size:clamp(28px,4dvh,40px);letter-spacing:.19em;text-indent:.19em}
+body[data-mode].guest.home main #hero .a1mark{width:min(76vw,33dvh,330px);margin-left:-.19em}
+body[data-mode].guest.home main #hero h1{font-size:clamp(28px,4dvh,40px);letter-spacing:.19em;padding-left:.19em}
 body[data-mode].guest.home main #workspace{padding-top:clamp(28px,calc(26dvh - 147px),176px)}
 }
 
@@ -2650,7 +2724,10 @@ body[data-mode] #workspace :is(#composer,#quick):not([hidden]):focus-within{
  border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 10%,transparent)
 }
 body[data-mode] #workspace #composer #boost[aria-pressed=true],
-aside #hist button.current{background:var(--wash);color:var(--accent)}
+aside #hist button.current{background:color-mix(in srgb,var(--accent) 11%,var(--side));color:var(--accent)}
+body[data-mode] aside{border-inline-end:1px solid var(--hairline)}
+body[data-mode] aside #new{box-shadow:inset 0 0 0 1px var(--hairline)}
+body[data-mode] aside #hist button.current{box-shadow:inset 2px 0 var(--accent)}
 body[data-mode] #feed .received button[data-slot]{color:var(--ink)}
 body[data-mode] #sheet .gameList button span{color:var(--violet)}
 body[data-mode] #sheet .gameList button:nth-child(2) span{color:var(--aqua)}
@@ -2661,7 +2738,7 @@ body[data-mode] #sheet :is(input,select):focus-visible,
 body[data-mode] button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 body[data-mode] #sheet input[type=checkbox]{accent-color:var(--accent)}
 body[data-mode] #sheet .solid:enabled:hover,
-body[data-mode] #workspace :is(#send,#quick button[type=submit]):enabled:hover{filter:brightness(1.14)}
+body[data-mode] #workspace :is(#send,#quick button[type=submit]):enabled:hover{filter:brightness(1.06)}
 body[data-mode] #creditNotice{color:var(--aqua);background:var(--side)}
 body[data-mode] #threadTray button:hover{background:var(--tint)}
 body[data-mode] #threadTray>div{overflow:hidden}

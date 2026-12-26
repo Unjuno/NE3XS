@@ -80,6 +80,11 @@ def exercise(browser, width, height, lang, blocked=False):
     expect(send).to_be_enabled()
     delta = send.bounding_box()["y"] - start
     assert abs(delta) < 1, (width, delta)
+    if height >= 720:
+        draft.fill("雨\n空")
+        second = send.bounding_box()["y"] - start
+        assert abs(second) < 1, (width, "two lines", second)
+        draft.fill("雨")
     if width > 760:
         draft.dispatch_event("compositionstart")
         draft.press("Enter")

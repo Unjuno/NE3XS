@@ -91,17 +91,17 @@ const icon = (k) =>
   paths[k] +
   '"/></svg>';
 all("[data-i]").forEach((x) => (x.innerHTML = icon(x.dataset.i)));
-const emp = (n) =>
-  Number(n / 1e6).toLocaleString(en ? "en" : "ja", {
-    maximumFractionDigits: 6,
-  }) + " EMP";
+// Reuse the four locale/precision combinations across wallet and feed updates.
+const amountFormats=new Map();
+function formattedAmount(n,digits){
+  const locale=en?"en":"ja",key=locale+digits;
+  if(!amountFormats.has(key))
+    amountFormats.set(key,new Intl.NumberFormat(locale,{maximumFractionDigits:digits}));
+  return amountFormats.get(key).format(n/1e6)+" EMP";
+}
+const emp = n=>formattedAmount(n,6);
 function compactEmp(n) {
-  if (n % 10000 === 0) return emp(n);
-  return (
-    t("約", "≈") +
-    (n / 1e6).toLocaleString(en ? "en" : "ja", { maximumFractionDigits: 2 }) +
-    " EMP"
-  );
+  return n%10000===0 ? emp(n) : t("約","≈")+formattedAmount(n,2);
 }
 function ledgerName(kind) {
   return (
@@ -428,7 +428,7 @@ const visibleReplies=new Set();
 // Keep the original text node intact for wrapping, selection and assistive
 // technology. Only the paint of the unread suffix changes between frames.
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
-const revealing=new Map();
+const revealing=new Map(), maxReveals=3;
 let revealFrame=0, suffixes, leading, graphemes;
 function finishReveal(el){
   const run=revealing.get(el);
@@ -462,7 +462,7 @@ function paintReplies(now){
   }
   if(revealing.size)revealFrame=requestAnimationFrame(paintReplies);
 }
-function revealReply(el){
+function planReveal(el){
   const node=el.querySelector(".replyText")?.firstChild;
   if(!node || node.nodeType!==Node.TEXT_NODE || node.length<2 || motion.matches ||
      !Intl.Segmenter || !CSS.highlights || !window.Highlight)return;
@@ -477,7 +477,10 @@ function revealReply(el){
     beat+=/[。！？.!?\n]/u.test(segment)?3:/[、，,]/u.test(segment)?2:1;
   }
   if(ends.length<2)return;
-  if(revealing.size>=3)finishReveal(revealing.keys().next().value);
+  return {el,node,ends,beats};
+}
+function revealReply({el,node,ends,beats}){
+  if(revealing.size>=maxReveals)finishReveal(revealing.keys().next().value);
   const range=new Range();
   range.setStart(node,ends[0]);
   range.setEnd(node,node.length);
@@ -506,9 +509,8 @@ function cancelDwell(){
   for(const t of dwell.values())clearTimeout(t);
   dwell.clear();
 }
-function visibleAnswer(el){
+function visibleAnswer(el,box=el.getBoundingClientRect(),frame=reader.getBoundingClientRect()){
   if(document.hidden||mode!=="ask"||document.querySelector("dialog[open]")||!el.isConnected)return false;
-  const box=el.getBoundingClientRect(),frame=reader.getBoundingClientRect();
   const top=Math.max(frame.top,box.top,0);
   const bottom=Math.min(frame.bottom,box.bottom,innerHeight);
   return bottom-top>=Math.min(box.height*.5,frame.height*.5) && bottom>top &&
@@ -543,9 +545,9 @@ async function settleViews(account,ids){
   }
   for(const id of ids)receipts.delete(account+":"+id);
 }
-function observeAnswer(el){
+function observeVisibleAnswer(el){
   const id=el.dataset.answer,account=scope,key=account+":"+id;
-  if(!id||!account||receipts.has(key)||dwell.has(key)||!visibleAnswer(el))return;
+  if(!id||!account||receipts.has(key)||dwell.has(key))return;
   dwell.set(key,setTimeout(async()=>{
     dwell.delete(key);
     if(account!==scope||!visibleAnswer(el))return;
@@ -566,7 +568,8 @@ function trackReader(){
     const list=$("#feed .answerStream");
     if(!list)return;
     const cards=list.children;
-    const live=data?.prompts.some(q=>q.id===active);
+    const live=data?.prompts.find(q=>q.id===active);
+    if(!live)return;
     let changed=false;
     // Skip all answers above the viewport, even for very long threads.
     let low=0,high=cards.length;
@@ -578,13 +581,18 @@ function trackReader(){
     for(let i=low;i<cards.length;i++){
       const el=cards[i],r=el.getBoundingClientRect();
       if(r.top>=rect.bottom)break;
-      if(live && data.prompts.some(p=>p.id===active&&p.mine))observeAnswer(el);
-      if(live && !readReplies.has(el.dataset.answer) && visibleAnswer(el)){
+      const unread=!readReplies.has(el.dataset.answer);
+      const key=scope+":"+el.dataset.answer;
+      const pending=live.mine && !receipts.has(key) && !dwell.has(key);
+      if(!(unread || pending) || !visibleAnswer(el,r,rect))continue;
+      if(pending)observeVisibleAnswer(el);
+      if(unread){
         visibleReplies.add(el.dataset.answer);
         changed=true;
       }
     }
-    if(changed)render();
+    // Scrolling changes the unread state, never the thread or its composer.
+    if(changed)renderHistory(false);
   });
 }
 reader.addEventListener("scroll",trackReader,{passive:true});
@@ -595,6 +603,27 @@ layoutObserver.observe($("#feed"));
 layoutObserver.observe(reader);
 document.addEventListener("visibilitychange",trackReader);
 let readReplies = new Set(), historyCache;
+function renderHistory(a){
+  const mine = a ? [] : data?.prompts.filter(p=>p.mine) || [];
+  const ownIds = new Set(mine.map(x=>x.id));
+  const hist = a
+    ? []
+    : [...mine, ...archive.filter((x) => !ownIds.has(x.id))];
+  const history = historyButtons(hist,a) || (a ? "" :
+    "<p>"+t("まだ履歴はありません","Nothing here yet")+"</p>");
+  if(lastHistory!==history || lastSelected!==active){
+    if(lastHistory!==history) $("#hist").innerHTML=history;
+    for(const item of all("#hist button")){
+      const selected=item.dataset.id===active;
+      item.classList.toggle("current",selected);
+      if(selected)item.setAttribute("aria-current","page");
+      else item.removeAttribute("aria-current");
+    }
+    lastHistory=history;
+    lastSelected=active;
+  }
+  visibleReplies.clear();
+}
 function historyButtons(hist, a) {
   const unread = new Set();
   let dirty = false, count = 0;
@@ -620,7 +649,7 @@ function historyButtons(hist, a) {
     menu.ariaLabel=t("履歴と設定、未読"+count+"件","History and settings, "+count+" unread");
     if(changedLabel)label.insertAdjacentHTML("beforeend",btn("readAll",t("すべて既読にする","Mark all as read")));
     if(a && changedLabel)label.insertAdjacentHTML("beforeend",btn("mode",t("未読の回答 "+count+"件",count+" unread replies"),"ask"));
-  }
+  } else menu.ariaLabel=menu.title;
   const askTab = $('#model [data-id="ask"]');
   if (count) {
     const badge = askTab.querySelector(".unreadCount") || document.createElement("span");
@@ -803,6 +832,7 @@ function threadNotice(p,r){
     title.textContent=r?t("新しい回答","New reply"):t("届いた質問","New question");
     preview.textContent=t("見る →","View →");
   }
+  card.dataset.kind=r?"reply":"question";
   card.firstChild.replaceChildren(title,preview);
   if(threadTray.firstElementChild!==card){
     const focused = card.contains(document.activeElement) ? document.activeElement : null;
@@ -1645,12 +1675,17 @@ function signin(next = null) {
   intent = next;
   sheet(
     next?.mode==="ask" ? t("質問を送信", "Send your question") : t("NE3XSに参加", "Join NE3XS"),
-    "<p>" +
+    '<p class="credentialIntro">' +
       t(
-        "投稿には無料のパスキー登録が必要です。相手に名前は表示されません。すべてのパスキーを失うと復旧できません。",
-        "Posting requires free passkey registration. Your name is hidden from others. Losing all passkeys means losing access.",
+        "パスキーの登録は無料です。<wbr>相手に名前は表示されません。",
+        "Create a free passkey to post. Others won’t see your name.",
       ) +
-      "</p>" +
+      '</p><p class="credentialCaution">' + icon("key") + "<span>" +
+      t(
+        "すべてのパスキーを失うと、<wbr>アカウントを復旧できません。",
+        "If you lose all your passkeys, you can’t recover your account.",
+      ) +
+      "</span></p>" +
       btn(
         "login",
         next?.mode === "ask"
@@ -2664,6 +2699,136 @@ function backToQuestion(keep) {
   render();
   $("#scroll").scrollTop = 0;
 }
+function replyContent(p,r){
+  return '<div class="replyText" data-reply="'+e(r.id)+'">'+e(r.body)+"</div>"+
+    fileLinks(r)+wordScore(p.body,r.body);
+}
+// Cache only the inputs that affect an attached row. Never retain a whole
+// snapshot. Wallet changes replace controls without interrupting a reveal,
+// text selection or an audio clip in the same article.
+const displayedAnswers=new WeakMap();
+function updateAnswers(list,p,{rows,live,award}){
+  const canTip=live && !tipReason(), newCards=[];
+  let cursor=list.firstElementChild, byId, changed=false;
+  for(const r of rows){
+    // Normal delivery appends in order. Build an index only for a reordering
+    // or removal, never search the entire subtree once for each arrival.
+    if(cursor && cursor.dataset.answer!==r.id && !byId){
+      const prev=cursor.previousElementSibling, keep=new Set(rows.map(row=>row.id));
+      byId=new Map();
+      while(cursor){
+        const next=cursor.nextElementSibling;
+        if(keep.has(cursor.dataset.answer))byId.set(cursor.dataset.answer,cursor);
+        else { cursor.remove(); changed=true; }
+        cursor=next;
+      }
+      cursor=prev?prev.nextElementSibling:list.firstElementChild;
+    }
+    let el=byId?byId.get(r.id):cursor;
+    const old=displayedAnswers.get(el);
+    const tip=!live ? "" : r.tipped||tips.has(r.id) ? "sent" : canTip ? "tip" : "";
+    const same=old && old.en===en && old.question===p.body && old.body===r.body && old.media===r.media;
+    if(!same || old.tip!==tip || old.award!==award){
+      if(!el){
+        el=document.createElement("article");
+        el.className="response";
+        el.dataset.answer=r.id;
+      }
+      if(!same){
+        finishReveal(el);
+        el.innerHTML=replyContent(p,r)+'<div class="row actions"></div>';
+        changed=true;
+      }
+      el.lastElementChild.innerHTML=
+        (tip==="sent"?'<small>'+t("贈りました","Tip sent")+'</small>':
+         tip==="tip"?btn("tip",t("1 EMPを贈る","Tip 1 EMP"),r.id):"")+
+        (award?btn("release",t("懸賞を渡す","Award"),r.id):"")+moreBtn(r.id);
+      displayedAnswers.set(el,{en,question:p.body,body:r.body,media:r.media,tip,award});
+    }
+    if(el!==cursor)list.insertBefore(el,cursor);
+    cursor=el.nextElementSibling;
+    if(!old && freshAnswers.delete(r.id) && !document.hidden && !dialog.open){
+      el.classList.add("justArrived");
+      newCards.push(el);
+    }
+  }
+  // Only the last three eligible arrivals can animate. A catch-up snapshot
+  // should not segment hundreds of long replies just to cancel them immediately.
+  if(newCards.length){
+    const plans=[];
+    for(let i=newCards.length-1;i>=0 && plans.length<maxReveals;i--){
+      const plan=planReveal(newCards[i]);
+      if(plan)plans.push(plan);
+    }
+    for(const plan of plans.reverse())revealReply(plan);
+  }
+  while(cursor){
+    const next=cursor.nextElementSibling;
+    cursor.remove();
+    cursor=next;
+    changed=true;
+  }
+  if(changed)releaseFiles();
+}
+// A receipt or arrival changes no navigation labels. Keep their SVG and
+// text nodes mounted through a burst of updates.
+let controlsKey;
+function renderControls(a){
+  const key=[en,!!data,mode].join(":");
+  if(controlsKey===key)return;
+  document.documentElement.lang = en ? "en" : "ja";
+  const language = $("#language");
+  language.querySelector("span").textContent = en ? "JA" : "EN";
+  language.lang = en ? "ja" : "en";
+  language.title = en ? "日本語に切り替える" : "Switch to English";
+  language.ariaLabel = (en ? "JA · " : "EN · ") + language.title;
+  const title="NE3XS";
+  if (document.title !== title) document.title = title;
+  $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
+  $("#menu").title=data?t("履歴と設定","History and settings"):t("設定","Settings");
+  $("#games").innerHTML=icon("playCube")+t("遊ぶ","Play");
+  $("#games").ariaLabel=$("#games").title=t("遊ぶ・お題を選ぶ","Play or choose a prompt");
+  $("#settings").innerHTML = icon("settings") + t("設定", "Settings");
+  $("#account").innerHTML = data
+    ? icon("profileA")
+    : t("ログイン", "Sign in");
+  $("#account").ariaLabel = data
+    ? t("アカウント", "Account")
+    : t("ログイン", "Sign in");
+  $("#x").ariaLabel = t("閉じる", "Close");
+  $("#hide").ariaLabel = t("履歴を閉じる", "Close history");
+  $("#menu").ariaLabel = data
+    ? t("履歴と設定", "History and settings")
+    : t("設定", "Settings");
+  $("#menu").innerHTML = icon(data ? "menuLines" : "settings");
+  const note = $("#passkeyNote");
+  note.hidden = !!data || a;
+  if (!note.hidden) {
+    note.lastElementChild.textContent=t("初めて送るときはパスキー登録が必要です","Your first question requires a passkey.");
+    $("#send").setAttribute("aria-describedby","passkeyNote");
+  } else $("#send").removeAttribute("aria-describedby");
+  $("#send").ariaLabel = a ? t("回答を送信","Send answer") : t("質問を送信","Send question");
+  for (const item of all("#model [data-a=mode]")) {
+    const ask=item.dataset.id==="ask";
+    if(item.dataset.locale!==document.documentElement.lang){
+      item.dataset.locale=document.documentElement.lang;
+      item.innerHTML=icon(ask?"ask":"answer")+(ask?t("聞く","Ask"):t("答える","Answer"));
+      item.firstElementChild.setAttribute("aria-hidden","true");
+    }
+    item.classList.toggle("active", item.dataset.id === mode);
+    item.setAttribute("aria-pressed", String(item.dataset.id === mode));
+  }
+  $("#model").ariaLabel = t(
+    "質問・回答の切り替え",
+    "Switch between ask and answer",
+  );
+  draft.rows = a ? 2 : 1;
+  draft.placeholder = a
+    ? t("回答を書く", "Write your answer…")
+      : t("質問を書く", "Write a question");
+  draft.setAttribute("aria-label", draft.placeholder);
+  controlsKey=key;
+}
 let lastFeed, lastHistory, lastSelected;
 function render() {
   if (noticeQuestion && (!data || active !== noticeQuestion)) {
@@ -2681,7 +2846,6 @@ function render() {
   let a = mode === "answer",
     p = promptBy(active),
     thread = !!p || mode !== "ask",
-    mine = data?.prompts.filter((p) => p.mine) || [],
     answered = new Set(data?.replies.filter((r) => r.mine).map((r) => r.p)),
     inbox =
       data?.prompts.filter(
@@ -2722,15 +2886,7 @@ function render() {
     return current && (pinned(current) || !current.covered || queue[0]?.covered)
       ? current : queue[0];
   }
-  document.documentElement.lang = en ? "en" : "ja";
-  const language = $("#language");
-  language.querySelector("span").textContent = en ? "JA" : "EN";
-  language.lang = en ? "ja" : "en";
-  language.title = en ? "日本語に切り替える" : "Switch to English";
-  language.ariaLabel = (en ? "JA · " : "EN · ") + language.title;
-  const title="NE3XS";
-  if (document.title !== title) document.title = title;
-  $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
+  renderControls(a);
   $("#balance").hidden=!data;
   if(!data) $("#creditNotice").hidden=true;
   const walletButton=$("#balance");
@@ -2741,9 +2897,6 @@ function render() {
     walletButton.replaceChildren(amountLabel.slice(0,-4),unit);
   }
   walletButton.ariaLabel=t("ウォレットを開く","Open wallet")+" · "+amountLabel;
-  $("#menu").title=data?t("履歴と設定","History and settings"):t("設定","Settings");
-  $("#games").innerHTML=icon("playCube")+t("遊ぶ","Play");
-  $("#games").ariaLabel=$("#games").title=t("遊ぶ・お題を選ぶ","Play or choose a prompt");
   if (
     data &&
     previousBalance != null &&
@@ -2755,53 +2908,15 @@ function render() {
       850,
     );
   previousBalance = data?.balance;
-  $("#settings").innerHTML = icon("settings") + t("設定", "Settings");
-  $("#account").innerHTML = data
-    ? icon("profileA")
-    : t("ログイン", "Sign in");
-  $("#account").ariaLabel = data
-    ? t("アカウント", "Account")
-    : t("ログイン", "Sign in");
-  $("#x").ariaLabel = t("閉じる", "Close");
-  $("#hide").ariaLabel = t("履歴を閉じる", "Close history");
   document.body.classList.toggle("guest", !data);
   if (!data && document.body.classList.contains("open")) closeDrawer();
-  $("#menu").ariaLabel = data
-    ? t("履歴と設定", "History and settings")
-    : t("設定", "Settings");
-  $("#menu").innerHTML = icon(data ? "menuLines" : "settings");
   drawerState();
   const menu=$("#menu"), right=$("header .right");
   if(!data)menu.classList.remove("hasUnread");
   if(!data && menu.parentElement!==right)right.append(menu);
   if(data && menu.parentElement===right)$("header").prepend(menu);
   if(right.firstElementChild.id==="language")right.append($("#language"),...(!data?[menu]:[]));
-  const note = $("#passkeyNote");
-  note.hidden = !!data || a;
-  if (!note.hidden) {
-    note.lastElementChild.textContent=t("初めて送るときはパスキー登録が必要です","Your first question requires a passkey.");
-    $("#send").setAttribute("aria-describedby","passkeyNote");
-  } else $("#send").removeAttribute("aria-describedby");
-  $("#send").ariaLabel = a ? t("回答を送信","Send answer") : t("質問を送信","Send question");
-  for (const item of all("#model [data-a=mode]")) {
-    const ask=item.dataset.id==="ask";
-    if(item.dataset.locale!==document.documentElement.lang){
-      item.dataset.locale=document.documentElement.lang;
-      item.innerHTML=icon(ask?"ask":"answer")+(ask?t("聞く","Ask"):t("答える","Answer"));
-      item.firstElementChild.setAttribute("aria-hidden","true");
-    }
-    item.classList.toggle("active", item.dataset.id === mode);
-    item.setAttribute("aria-pressed", String(item.dataset.id === mode));
-  }
-  $("#model").ariaLabel = t(
-    "質問・回答の切り替え",
-    "Switch between ask and answer",
-  );
-  const stream=[];
-  const ownIds = new Set(mine.map(x=>x.id));
-  const hist = a
-    ? []
-    : [...mine, ...archive.filter((x) => !ownIds.has(x.id))];
+  let stream;
   $("main").classList.toggle("thread", thread);
   const home = !p;
   if(data && shortScope!==scope){shortDrafts.clear();shortScope=scope;shortId="";shortText.value="";restoreText(scope);}
@@ -2816,11 +2931,6 @@ function render() {
   }
   $("#composer").toggleAttribute("data-ask",!a);
   leaseLabel();
-  draft.rows = a ? 2 : 1;
-  draft.placeholder = a
-    ? t("回答を書く", "Write your answer…")
-      : t("質問を書く", "Write a question");
-  draft.setAttribute("aria-label", draft.placeholder);
   $("#composer").hidden =
     (!a && p) ||
     (a && (!p || answered.has(p.id) || p.closed || p.expires < serverSeconds()));
@@ -2958,32 +3068,11 @@ function render() {
       const saved = promptBy(pausedReply.id);
       if (saved) out += invitation(saved, true, true);
     }
-    const prefix=out;
-    for (const r of rs) {
-      if(!a)out="";
-      const canTalk = !a && live && !closed;
-      out += '<article class="response"><div class="replyText" data-reply="' +
-        e(r.id) +
-        '">' +
-        e(r.body) +
-        "</div>"+fileLinks(r)+wordScore(p.body,r.body);
-      if (!a) {
-        out +=
-          '<div class="row actions">' +
-          (!live ? "" : r.tipped || tips.has(r.id)
-            ? '<small>'+t("贈りました","Tip sent")+'</small>'
-            : tipReason() ? "" : btn("tip",t("1 EMPを贈る","Tip 1 EMP"),r.id)) +
-          (canTalk && p.bounty
-            ? btn("release", t("懸賞を渡す", "Award"), r.id)
-            : "") +
-          moreBtn(r.id) +
-          "</div>";
-      }
-      out += "</article>";
-      if(!a)stream.push({id:r.id,html:out});
-    }
-    if (!a && rs.length) {
-      out=prefix+'<section class="answerStream" aria-label="'+t("回答一覧","Replies")+'"></section>';
+    if(a){
+      for(const r of rs)out+='<article class="response">'+replyContent(p,r)+"</article>";
+    }else if(rs.length){
+      stream={rows:rs,live,award:!!(live && !closed && p.bounty)};
+      out+='<section class="answerStream" aria-label="'+t("回答一覧","Replies")+'"></section>';
       if (accepting)
         out+='<div class="delivery moreWaiting"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>'+historyHint()+'</div>';
     }
@@ -3023,19 +3112,7 @@ function render() {
   }
   $("#feed").inert = !!modeFlight;
   $("#feed").classList.toggle("inbox", a && !p);
-  const history = historyButtons(hist,a) || (a ? "" :
-    "<p>"+t("まだ履歴はありません","Nothing here yet")+"</p>");
-  if(lastHistory!==history || lastSelected!==active){
-    if(lastHistory!==history) $("#hist").innerHTML=history;
-    for(const item of all("#hist button")){
-      const selected=item.dataset.id===active;
-      item.classList.toggle("current",selected);
-      if(selected)item.setAttribute("aria-current","page");
-      else item.removeAttribute("aria-current");
-    }
-    lastHistory=history;
-    lastSelected=active;
-  }
+  renderHistory(a);
   // A wallet refresh or unchanged snapshot should not disturb text selection.
   const keepCaret = writingElsewhere && deckRows.length &&
     document.activeElement === shortText && !$("#feed .response");
@@ -3049,45 +3126,21 @@ function render() {
   // Keep the count outside the HTML diff so a new reply never remounts earlier replies.
   const progress=$("#feed .questionProgress strong");
   if (progress) {
-    const n=stream.length;
+    const n=stream?.rows.length||0;
     const label=n ? t("回答 "+n+"件",n===1 ? "1 reply" : n+" replies") : t("送信済み","Sent");
     if (progress.textContent!==label) progress.textContent=label;
   }
   const list=$("#feed .answerStream");
-  if(list){
-    // Keep unchanged answers mounted. Appending a reply leaves selections,
-    // playback, focus and the current scroll position untouched.
-    const keep=new Set(stream.map(row=>row.id));
-    for(const el of Array.from(list.children))if(!keep.has(el.dataset.answer))el.remove();
-    for(const [index,row] of stream.entries()){
-      const old=list.children[index];
-      if(old?.dataset.answer===row.id && old.sourceHTML===row.html)continue;
-      const tpl=document.createElement("template");
-      tpl.innerHTML=row.html;
-      const el=tpl.content.firstElementChild;
-      el.dataset.answer=row.id;
-      el.sourceHTML=row.html;
-      const existing=old?.dataset.answer===row.id?old:list.querySelector('[data-answer="'+CSS.escape(row.id)+'"]');
-      if(existing?.sourceHTML===row.html)list.insertBefore(existing,old||null);
-      else {
-        existing?.remove();
-        list.insertBefore(el,list.children[index]||null);
-        if(!existing && freshAnswers.delete(row.id) && !document.hidden && !dialog.open){
-          el.classList.add("justArrived");
-          revealReply(el);
-        }
-      }
-    }
-    releaseFiles();
+  if(list && stream){
+    updateAnswers(list,p,stream);
     const dots=$("#feed .moreWaiting .waiting");
-    if(dots && dots.dataset.last!==stream.at(-1)?.id){
-      dots.dataset.last=stream.at(-1)?.id;
+    if(dots && dots.dataset.last!==stream.rows.at(-1)?.id){
+      dots.dataset.last=stream.rows.at(-1)?.id;
       for(const animation of dots.getAnimations({subtree:true}))animation.currentTime=0;
     }
     trackReader();
   }
   freshAnswers.clear();
-  visibleReplies.clear();
   quickForm();
   if (keepCaret && !quick.hidden && document.activeElement === shortText) {
     requestAnimationFrame(() => {

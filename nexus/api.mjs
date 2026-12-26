@@ -352,6 +352,75 @@ function predictor(hub){
   if(!byDirectory.has(hub))byDirectory.set(hub,predictionCache());
   return byDirectory.get(hub);
 }
+// Plain HTTP cold syncs can overlap on the same Worker and DB binding.
+// The first request owns the timer, D1 calls and waitUntil lifetime. A
+// follower contributes only its session digest and one return slot. No DB
+// objects, requests, or live I/O move between execution contexts.
+const syncWindows=new WeakMap();
+async function admitSync(db, defer, sid, now, month, suffix, projection, args) {
+  const scope=db.routingScope ?? db;
+  const slot={sid};
+  let group=syncWindows.get(scope);
+  if (!group || group.now!==now || group.month!==month ||
+      group.projection!==projection || group.args.length!==args.length ||
+      args.some((v,i)=>v!==group.args[i]) || group.slots.length>=64) {
+    group={now,month,projection,args,slots:[slot]};
+    syncWindows.set(scope,group);
+    const task=flushSync(db,scope,group,suffix);
+    if(defer)defer(task);
+    await task;
+  } else {
+    group.slots.push(slot);
+    // Keep the follower alive on its own timer; neither the request nor
+    // a resolver crosses request contexts. A lost leader fails closed.
+    const end=Date.now()+10000;
+    for(let ms=3;!slot.result && Date.now()<end;ms=Math.min(25,ms*2))
+      await new Promise(resolve=>setTimeout(resolve,ms));
+    if(!slot.result)return {failed:true,counted:true};
+  }
+  return slot.result;
+}
+
+async function flushSync(db,scope,group,suffix) {
+  const {slots,now,month,projection,args}=group;
+  let committed=false;
+  try {
+    await new Promise(resolve=>setTimeout(resolve,2));
+    if(syncWindows.get(scope)===group)syncWindows.delete(scope);
+    if(slots.length===1)return;
+    const ids=JSON.stringify(slots.map(s=>s.sid));
+    const at=Math.max(now,Math.floor(Date.now()/1000));
+    // One atomic snapshot. The meter advances for *all* requests, including
+    // rejected ones. A valid session debits only its own quota bucket.
+    const source=" from json_each(?) q join sessions s on s.id=q.value where s.expires>?";
+    const [usage,sessions,admitted]=await db.batch([
+      db.prepare("insert into request_meter values(?,?) on conflict(month) do update set hits=hits+excluded.hits returning hits").bind(month,slots.length),
+      db.prepare("select q.key slot,s.u"+source).bind(ids,at),
+      db.prepare("insert into limits select s.u||?,1,?"+source+projection)
+        .bind(suffix,now+120,ids,at,...args),
+    ]);
+    committed=true;
+    // RETURNING has no ordering guarantee. Only consume an admitted row
+    // for the account belonging to this exact live session. Repeated tabs
+    // share the same minute limit; each admitted row is used at most once.
+    const users=new Map(sessions.results.map(row=>[row.slot,row.u]));
+    const accepted=new Map();
+    for(const row of admitted.results)if(row.actor_data){
+      const id=JSON.parse(row.actor_data).id;
+      if(!accepted.has(id))accepted.set(id,[]);
+      accepted.get(id).push(row);
+    }
+    const firstHit=usage.results[0].hits-slots.length+1;
+    for(const [index,slot] of slots.entries()){
+      const row=accepted.get(users.get(index))?.pop();
+      slot.result={hits:firstHit+index,size:usage.meta?.size_after,
+        check:[{results:row?[row]:[],meta:admitted.meta}]};
+    }
+  } catch {
+    for(const slot of slots)slot.result={failed:true,counted:committed};
+  }
+}
+
 export async function api(req, env) {
   const metrics = req.method === "GET" && new URL(req.url).pathname === "/api/sync/events" &&
     Math.random() < 0.01 ? sampleSync(env.DB, env.stream ? "ws" : "http") : null;
@@ -657,6 +726,19 @@ async function handle(req, env, usage) {
         ...(command ? [requestId] : []),
         suffix.length,
     ];
+    // All binds on this path depend only on the shared second and query
+    // shape. Keep request-specific watch IDs and commands on the single path.
+    const shared=idleTick && usage && !sample && !env.trace && !env.feed
+      ? await admitSync(db,env.defer,sid,now,usage.date.toISOString().slice(0,7),suffix,quotaTail,quotaArgs)
+      : null;
+    if(shared?.failed){
+      usage.counted=shared.counted;
+      fail("UNAVAILABLE",503);
+    }
+    if(shared){
+      usage.counted=true;
+      pressure=budget(shared.hits,shared.size??0,usage.date);
+    }
     // Bind both the session hash and the actor observed at upgrade. A stale
     // or revoked association cannot receive a different participant's data.
     const check=grouped ? [await pool.submit(
@@ -665,7 +747,7 @@ async function handle(req, env, usage) {
       "cross join users a on a.id=s.u where s.u=json_extract(b.value,'$[1]') "+
       "and s.expires>? and s.expires>unixepoch() and a.active=1"+quotaTail,
       [suffix,now+120,now,...quotaArgs],env.socketActor,[sid,env.socketActor]
-    )] : await preflight([
+    )] : shared?.check ?? await preflight([
       sql("insert into limits select s.u||?,"+units+",? from sessions s where s.id=? and s.expires>?"+quotaTail,
         suffix,now+120,sid,now,...quotaArgs),
       ...(signalLive
@@ -698,7 +780,7 @@ async function handle(req, env, usage) {
         : []),
     ]);
     if (!check[0].results.length) {
-      const session=await one("select a.id"+account,sid,now);
+      const session=await one("select a.id"+account,sid,Math.max(now, Math.floor(Date.now()/1000)));
       if(!session || (env.socketActor && session.id!==env.socketActor))fail("LOGIN",401);
       if(!post)throw Object.assign(new Error("QUEUE_SATURATED"),{
         status:429,limitReason:"read",retryMs:Math.max(1,(minute+1)*60000-Date.now())
@@ -2072,6 +2154,9 @@ async function handle(req, env, usage) {
       if (kept.length !== v.length) p.pinned = JSON.stringify(positions);
       p.context = renderPath(refs, kept, selected);
     }
+    const [accountAlias,tabScope]=await Promise.all([
+      mac(secret,"local:"+u),mac(secret,"tabs:"+sid),
+    ]);
     const state = {
       premium: me.premium,
       boostPrices: capacity.prices,
@@ -2079,8 +2164,8 @@ async function handle(req, env, usage) {
       ...(me.asked && me.asked<=now && wallet.balance<QUESTION_EMP*M ? {dailyFree:true} : {}),
       pressure,
       serverTime: Date.now(),
-      local: await mac(secret, "local:" + u),
-      tabScope: await mac(secret, "tabs:" + sid),
+      local: accountAlias,
+      tabScope,
       prompts,
       replies,
       events,

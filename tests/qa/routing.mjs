@@ -49,7 +49,19 @@ async function prepare(db, users, questions) {
   if(process.env.SEEN_AGE!==undefined){
     const age=Number(process.env.SEEN_AGE);
     assert(Number.isInteger(age) && age>=0 && age<=45);
+    // daily_active checks OLD.seen against metrics_start. Seed the trigger
+    // boundary explicitly for paired tests of an existing or new day record.
+    const state = process.env.DAY_ACTIVITY;
+    if (state) {
+      assert(["new", "existing"].includes(state));
+      await db.prepare("update config set v=? where k='metrics_start'")
+        .bind(state === "existing" ? now : now - 60).run();
+    }
     await db.prepare("update users set seen=unixepoch()-?").bind(age).run();
+    if (state) {
+      const daily = await db.prepare("select count(*) n from daily_scratch").first();
+      assert.equal(daily.n, state === "existing" ? users : 0);
+    }
   }
   return actors;
 }
@@ -233,6 +245,7 @@ for (const spec of runs.length ? runs : ["4", "104"]) {
       JSON.stringify({
         node: process.version,
         seenAge: process.env.SEEN_AGE,
+        dayActivity: process.env.DAY_ACTIVITY,
         cpu: cpus()[0]?.model,
         ...result,
       }),

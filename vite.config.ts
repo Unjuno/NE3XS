@@ -1,10 +1,37 @@
 import vinext from "vinext";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { transform } from "esbuild";
 import hostingConfig from "./.openai/hosting.json";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
 import { configureToolEnvironment } from "./scripts/tool-environment.mjs";
 import { sites } from "./scripts/vite/sites-vite-plugin";
 import { connectorPreview } from "./scripts/vite/connector-preview-plugin.mjs";
+
+// These are standalone browser resources served from the Worker. The URL
+// must hash the exact response, including any minification and UTF-8 text.
+function browserAssets(minify: boolean): Plugin {
+  return {
+    name: "ne3xs-client",
+    enforce: "pre",
+    async load(id) {
+      if (!id.endsWith("?raw&ne3xs")) return;
+      const file = id.slice(0, -"?raw&ne3xs".length);
+      this.addWatchFile(file);
+      const css = file.endsWith(".css");
+      const { code } = await transform(await readFile(file, "utf8"), {
+        loader: css ? "css" : "js",
+        format: css ? undefined : "esm",
+        charset: "utf8",
+        minify,
+        sourcefile: file,
+      });
+      const version = createHash("sha256").update(code).digest("hex");
+      return `export default ${JSON.stringify(code)}; export const version = "${version}";`;
+    },
+  };
+}
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
@@ -53,6 +80,7 @@ export default defineConfig(async ({ command }) => {
         : {}),
     },
     plugins: [
+      browserAssets(command === "build"),
       vinext(),
       sites({ mockAuth: !managedLinux }),
       connectorPreview(),
