@@ -65,6 +65,26 @@ def exercise(browser, width, height, lang, blocked=False):
     page.click("#x")
     page.click("#menu")
     check("settings")
+    share = page.locator('[data-a="shareSite"]')
+    page.evaluate("""() => {
+        history.replaceState(history.state,"","/?draft=private#thread");
+        Object.defineProperty(navigator,"share",{configurable:true,value:async msg=>window.shared=msg});
+        Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>window.copied=t}});
+    }""")
+    share.click()
+    assert page.evaluate("window.shared") == {"title": "NE3XS", "url": "https://ne3xs.com/"}
+    page.evaluate("""Object.defineProperty(navigator,"share",{value:async()=>{
+        throw new DOMException("Cancel","AbortError")}})""")
+    share.click()
+    assert page.evaluate("window.copied") is None
+    page.evaluate("""Object.defineProperty(navigator,"share",{value:null});
+        Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>window.copied=t}})""")
+    share.click()
+    assert page.evaluate("window.copied") == "https://ne3xs.com/"
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{value:null})")
+    share.click()
+    expect(page.locator("#siteAddress")).to_have_value("https://ne3xs.com/")
+    page.evaluate('history.replaceState(history.state,"","/")')
     if blocked:
         page.select_option("select[name=replyPreview]", "off")
         expect(page.locator("#prefStatus")).to_be_visible()

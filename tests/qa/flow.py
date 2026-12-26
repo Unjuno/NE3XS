@@ -217,7 +217,19 @@ def run():
                 shot(a, "07-enlarged")
                 a.click(".imageViewer button")
             else:
-                send(x, "窓を少し開けて、雨音と一緒に静かなピアノを。")
+                body = "👩🏽‍🎤" * 5 + " 窓を少し開けて、雨音と一緒に静かなピアノを。"
+                send(x, body)
+                text = a.locator(".answerStream .replyText").first
+                text.wait_for()
+                # Do not split a ZWJ sequence. A tap reveals the rest now.
+                assert text.evaluate("""e=>{
+                    const r=[...(CSS.highlights.get('reply-suffix')||[])][0];
+                    return r && r.startContainer===e.firstChild && [...new Intl.Segmenter(undefined,
+                      {granularity:"grapheme"}).segment(e.textContent)].some(x=>x.index===r.startOffset);
+                }""")
+                text.tap()
+                assert not a.evaluate("CSS.highlights.has('reply-suffix')")
+                assert text.text_content() == body
             a.wait_for_selector(".answerStream article")
             shot(a, "07-first")
             shot(y, "08-offline")

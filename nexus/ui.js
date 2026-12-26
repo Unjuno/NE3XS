@@ -425,6 +425,60 @@ const tips=new Set(), paying=new Set();
 let deckRows=[];
 const reader=$("#scroll");
 const visibleReplies=new Set();
+// Keep the original text node intact for wrapping, selection and assistive
+// technology. Only the paint of the unread suffix changes between frames.
+const motion=matchMedia("(prefers-reduced-motion: reduce)");
+const revealing=new Map();
+let revealFrame=0, suffixes, graphemes;
+function finishReveal(el){
+  const run=revealing.get(el);
+  if(!run)return;
+  suffixes.delete(run.range);
+  revealing.delete(el);
+  if(!revealing.size){
+    CSS.highlights.delete("reply-suffix");
+    cancelAnimationFrame(revealFrame);
+    revealFrame=0;
+  }
+}
+function finishReveals(){
+  for(const el of revealing.keys())finishReveal(el);
+}
+function paintReplies(now){
+  revealFrame=0;
+  for(const [el,run] of revealing){
+    const n=1+Math.floor(Math.max(0,now-run.start)/run.step);
+    if(!el.isConnected || dialog.open || n>=run.ends.length)finishReveal(el);
+    else if(n!==run.n){
+      run.range.setStart(run.node,run.ends[n-1]);
+      run.n=n;
+    }
+  }
+  if(revealing.size)revealFrame=requestAnimationFrame(paintReplies);
+}
+function revealReply(el){
+  const node=el.querySelector(".replyText")?.firstChild;
+  if(!node || node.nodeType!==Node.TEXT_NODE || node.length<2 || motion.matches ||
+     !Intl.Segmenter || !CSS.highlights || !window.Highlight)return;
+  graphemes??=new Intl.Segmenter(undefined,{granularity:"grapheme"});
+  const ends=[];
+  for(const {index,segment} of graphemes.segment(node.data))ends.push(index+segment.length);
+  if(ends.length<2)return;
+  if(revealing.size>=3)finishReveal(revealing.keys().next().value);
+  const range=new Range();
+  range.setStart(node,ends[0]);
+  range.setEnd(node,node.length);
+  suffixes??=new Highlight();
+  suffixes.add(range);
+  if(!revealing.size)CSS.highlights.set("reply-suffix",suffixes);
+  revealing.set(el,{range,node,ends,n:1,start:performance.now(),step:Math.min(42,1800/(ends.length-1))});
+  if(!revealFrame)revealFrame=requestAnimationFrame(paintReplies);
+}
+motion.addEventListener("change",finishReveals);
+document.addEventListener("visibilitychange",finishReveals);
+reader.addEventListener("pointerdown",finishReveals,{passive:true});
+reader.addEventListener("scroll",finishReveals,{passive:true});
+document.addEventListener("keydown",finishReveals);
 // Viewing is separate from the local unread marker.
 const dwell=new Map(), receipts=new Set();
 function cancelDwell(){
@@ -2999,6 +3053,7 @@ function render() {
         list.insertBefore(el,list.children[index]||null);
         if(!existing && freshAnswers.delete(row.id) && !document.hidden && !dialog.open){
           el.classList.add("justArrived");
+          revealReply(el);
         }
       }
     }
@@ -3106,6 +3161,7 @@ function settings() {
           "</details>"
         : "") +
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
+      btn("shareSite",t("NE3XSをシェア","Share NE3XS")) +
       btn("guide",t("使い方","How it works")) +
       terms() +
       "</div>",
@@ -3429,7 +3485,34 @@ async function changeMode(target) {
     }
   }
 }
+async function shareSite(){
+  // Always share the public landing page, never the current thread or URL.
+  const url="https://ne3xs.com/";
+  if(navigator.share){
+    try{return await navigator.share({title:"NE3XS",url})}
+    catch(error){if(error.name==="AbortError")return}
+  }
+  try{
+    await navigator.clipboard.writeText(url);
+    notice(t("NE3XSのリンクをコピーしました","NE3XS link copied"));
+  }catch{
+    const trigger=$('[data-a="shareSite"]');
+    if(!dialog.open || !trigger)return;
+    let field=$("#siteAddress");
+    if(!field){
+      field=document.createElement("input");
+      field.id="siteAddress";
+      field.readOnly=true;
+      field.setAttribute("aria-label",t("共有用リンク","Link to share"));
+      field.value=url;
+      trigger.after(field);
+    }
+    field.focus();
+    field.select();
+  }
+}
 async function action(a, id) {
+  if(a==="shareSite")return shareSite();
   if (modeFlight && ["prefs","skip","open","back","logout","erase"].includes(a)) {
     notice(t("切り替え中です", "Switching…"));
     return;

@@ -4,16 +4,20 @@ export function plan(rows){
  for(const {edges} of rows) for(const c of edges)
    available.set(c.id,Math.min(available.get(c.id)??Infinity,Math.max(0,c.cap-c.busy)));
  const order=rows.map((_,i)=>i).sort((a,b)=>rows[b].priority-rows[a].priority);
+ const offered=new Set();
  for(let round=0;round<3;round++){
    const used=new Map(),choice=new Map();
-   function augment(i,visited){
+   // One visible inbox per person. First maximize distinct readers, then
+   // use spare slots where the language/eligibility graph requires it.
+   function augment(i,visited,distinct){
      for(const c of rows[i].edges){
        const id=c.id,owners=used.get(id)??[];
+       if(distinct && (offered.has(id)||c.busy>0))continue;
        if(picks[i].includes(id)||!available.get(id)||visited.has(id))continue;
        visited.add(id);
-       if(owners.length<available.get(id))owners.push(i);
+       if(!owners.length || (!distinct && owners.length<available.get(id)))owners.push(i);
        else {
-         const pos=owners.findIndex(old=>augment(old,visited));
+         const pos=owners.findIndex(old=>augment(old,visited,distinct));
          if(pos===-1)continue;
          owners[pos]=i;
        }
@@ -21,8 +25,11 @@ export function plan(rows){
      }
      return false;
    }
-   for(const i of order)if((rows[i].fan>round && picks[i].length===round))augment(i,new Set());
-   for(const [i,id] of choice){picks[i].push(id);available.set(id,available.get(id)-1)}
+   for(const distinct of [true,false])for(const i of order){
+     if(!choice.has(i) && rows[i].fan>round && picks[i].length===round)
+       augment(i,new Set(),distinct);
+   }
+   for(const [i,id] of choice){offered.add(id);picks[i].push(id);available.set(id,available.get(id)-1)}
  }
  return picks;
 }

@@ -5,7 +5,8 @@ const headroom={enter(){},leave(){},read(){return current}};
 import { database } from "./db.mjs";
 import assert from "node:assert/strict";
 import { randomUUID as id, createHash } from "node:crypto";
-const DB = database(),
+import {checkpoint,migrateSQLite} from "./qa/schema.mjs";
+const DB = migrateSQLite(database(null,checkpoint)),
   q = (s) => DB.raw.prepare(s),
   M = 1e6,
   now = Math.floor(Date.now() / 1000);
@@ -56,42 +57,34 @@ async function call(
   return { ...v, status: r.status };
 }
 const sync = (w) => call(w, "sync/events");
-const prompt={body:"A question",lang:"ja",context:[],tag:"",n:3,kind:"adaptive",priority:1,bounty:0,days:1};
+// A speed boost is a ceiling on a priority placement, not a purchase of
+// extra answers. With no competitors the placement is never billed.
+const prompt={body:"A question",lang:"ja",context:[],tag:"",n:3,kind:"adaptive",
+  priority:1,fee:3,goal:"speed",boostFee:1,bounty:0,days:1};
 current=policy(.95);
-assert.deepEqual((await sync(a)).boostPrices,[0,5,10]);
-q("update market set fee=0,sampled=unixepoch()").run();
-assert.equal((await call(a,"prompt",{...prompt,goal:"speed",boostFee:2})).error,"PRICE_CHANGED");
+assert.deepEqual((await sync(a)).boostPrices,[0,1,1]);
+assert.equal((await call(a,"prompt",{...prompt,boostFee:0})).error,"PRICE_CHANGED");
 assert.equal((await sync(a)).balance,10*M);
 current=policy(.1);
-const cheap={...prompt,goal:"speed",boostFee:2};
-const k1=id(),cheapPost=await call(d,"prompt",cheap,k1);
-assert.equal(cheapPost.status,200);
-assert.equal((await sync(d)).balance,9*M);
+const key=id(),post=await call(a,"prompt",prompt,key);
+assert.equal(post.status,200);
+assert.equal((await sync(a)).balance,7*M);
 current=policy(.96);
-assert.deepEqual(await call(d,"prompt",cheap,k1),cheapPost);
-assert.equal((await sync(d)).balance,9*M);
-assert.equal((await call(d,"prompt",{...prompt,goal:"speed",boostFee:5})).status,200);
-assert.equal((await sync(d)).balance,4*M);
-q("update prompts set closed=1 where u=?").run(d.u);
-console.log("PASS re-quote, cheaper debit, peak fee, replay");
+assert.deepEqual(await call(a,"prompt",prompt,key),post);
+assert.equal((await sync(a)).balance,7*M);
+assert.equal((await call(a,"prompt",{...prompt,goal:"more"})).error,"INVALID_INPUT");
+assert.equal((await call(a,"prompt",{...prompt,goal:"metered"})).error,"INVALID_INPUT");
+assert.equal((await call(a,"prompt",{...prompt,fee:0})).error,"PRICE_CHANGED");
+assert.equal((await sync(a)).balance,7*M);
+assert.equal(q("select count(*) n from movements where p=? and kind='priority_slot'").get(post.id).n,0);
+assert.equal(q("select n from limits where k=?").get("award:"+post.id).n,3);
+console.log("PASS price ceiling, ordinary fee, replay, no charge or extra reward for unused priority");
 current=fixed;
-await sync(a);
-q("update market set fee=0,sampled=unixepoch()").run();
-for(const [goal,priority] of [["speed",1],["more",2]]){
- const key=id(),payload={...prompt,goal,priority,fee:0};
- const sent=await call(a,"prompt",payload,key);
- assert.equal(sent.status,200,JSON.stringify(sent));
- assert.deepEqual(await call(a,"prompt",payload,key),sent);
- assert.equal(q("select goal from boost_goal where p=?").get(sent.id).goal,goal);
-}
-assert.equal((await sync(a)).balance,3*M);
-assert.notEqual((await call(a,"prompt",{...prompt,goal:"more",priority:0})).status,200);
-assert.equal((await sync(a)).balance,3*M);
-console.log("PASS goals, cost, retry, free boost rejection");
-// Leave one eligible unanswered question with its initial invitations
-// already issued. Another question has a first response.
-const getP=g=>q("select p from boost_goal join prompts on prompts.id=p where goal=? and closed=0").get(g).p;
-const pending=getP("speed"),answered=getP("more");
+const pending=post.id;
+const second=await call(a,"prompt",{...prompt,priority:2});
+assert.equal(second.status,200);
+const answered=second.id;
+assert.equal((await sync(a)).balance,4*M);
 q("delete from assignments where p in (?,?)").run(pending,answered);
 for(const [i,w] of [b,c,d].entries())
  q("insert into assignments values(?,?,?,unixepoch(),0)").run(pending,w.u,"B00"+i);

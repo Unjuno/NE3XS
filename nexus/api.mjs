@@ -556,7 +556,10 @@ async function handle(req, env, usage) {
     // inside the authenticated statement, including legacy account data.
     const initialLive=syncRequest && (!env.stream?.rows || (env.stream.emptyInbox &&
       now>=env.stream.until)) &&
-      !watching && !composing && !url.searchParams.has("work") && url.searchParams.get("cursor")==="0";
+      // The protocol defaults an omitted cursor to zero. A plain HTTP
+      // subscriber is eligible for the same authenticated empty snapshot.
+      !watching && !composing && !url.searchParams.has("work") &&
+      (url.searchParams.get("cursor")??"0")==="0";
     const emptyFields=initialLive ? `,case when a.stream_rev=0
       and a.mode in ('ask','answer')
       and not exists(select 1 from prompts where u=a.id)
@@ -577,6 +580,19 @@ async function handle(req, env, usage) {
     // Leave the pulse due for the next read. Keep unserved questions,
     // older prompts and queue recovery on the full path.
     const receiving=syncRequest && !afterReply && !watching && !env.hub && !env.stream?.refill;
+    // A burst of empty HTTP inboxes must not start one global dispatch
+    // sweep per viewer. Only defer one tick when all open roots already
+    // have the complete initial wave and no second-wave answer exists.
+    // Leave seen untouched. A reset, skip, reply or wave deadline bypasses it.
+    const idleTick=receiving && initialLive && !env.stream;
+    const fullWave=idleTick ? ` when a.mode='answer' and a.stream_rev=0
+      and a.seen<=? and a.seen>? and a.seen>unixepoch()-45
+      and exists(select 1 from prompts where closed=0 and expires>unixepoch())
+      and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
+        and (h.kind!='adaptive' or h.created<=unixepoch()-15
+          or exists(select 1 from responses where p=h.id)
+          or not exists(select 1 from assignments i where i.p=h.id and i.skip=0 limit 1 offset 2)))
+      then 2` : "";
     const fastInbox=receiving ? `,case when a.mode='answer' and a.seen<=unixepoch()-5 and a.seen>unixepoch()-10
       and exists(select 1 from assignments i join prompts h on h.id=i.p
         where i.u=a.id and i.skip=0 and i.at>=unixepoch()-9 and h.kind='adaptive'
@@ -585,7 +601,7 @@ async function handle(req, env, usage) {
       and not exists(select 1 from waiting_first where until_ts>unixepoch())
       and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
         and (h.kind!='adaptive' or (h.created<unixepoch()-9 and not exists(select 1 from responses where p=h.id))))
-      then 1 end routed` : "";
+      then 1${fullWave} end routed` : "";
     const routed=afterReply ? `,case when a.mode='answer' and a.seen<=unixepoch()-5 and a.seen>unixepoch()-10
       and coalesce((select v from config where k='gc'),0)>unixepoch()
       and not exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
@@ -634,6 +650,7 @@ async function handle(req, env, usage) {
     const quotaArgs=[
         post?61-units:90,
         ...(sample?[sample.toISOString().slice(0,7)]:[]),
+        ...(idleTick?[now-5,now-10]:[]),
         ...(watchLive ? [watching] : []),
         ...(parent ? [b.p] : []),
         ...(path==="viewed"?[views?JSON.stringify(views):b.r]:[]),
@@ -1091,8 +1108,9 @@ async function handle(req, env, usage) {
   }
   // Drive each capacity check from the responder's inbox, never from every
   // open question. The CROSS JOIN fixes the order for SQLite with cold stats.
-  const busy =
-    "(select count(*) from assignments a cross join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))";
+  const openInbox =
+    "from assignments a cross join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u))";
+  const busy = `(select count(*) ${openInbox})`;
   // Every busy slot requires one non-skipped assignment. A bounded
   // upper bound avoids the prompt/response joins for sparse inboxes.
   const hasRoom = `(case when (select count(*) from (select 1 from assignments where u=users.id and skip=0 limit 10))<min(cap,10) then 1 else ${busy}<cap end)`;
@@ -1103,6 +1121,7 @@ async function handle(req, env, usage) {
     ? "users.id in (select value from json_each(?))" : "seen>="+cutoff;
   const baseEligible = (seen, owner, lang, membership=present(seen)) =>
     `active=1 and mode='answer' and ${membership} and users.id!=${owner} and instr(','||lang||',',','||${lang}||',')>0 and not exists(select 1 from blocks where u=users.id and v=${owner}) and not exists(select 1 from blocks where v=users.id and u=${owner})`;
+  const idle = baseEligible("?", "?", "?") + ` and cap>0 and not exists(select 1 ${openInbox})`;
   const eligible = baseEligible("?", "?", "?") + " and " + hasRoom;
   const matcher=env.hub?.matcher;
   const subset=ids=>matcher?JSON.stringify(ids.filter(id=>liveIds.has(id))):presenceArg();
@@ -1112,7 +1131,7 @@ async function handle(req, env, usage) {
       // count once and stream it into the random shortlist. No pool size cap.
       // Sample eligible users before loading per-person histories. Keep the
       // preferred respondent in the shortlist, then score exactly as before.
-      `with pool as (select users.id,tags,cap,seen,${busy} busy from ` +
+      `with pool as (select users.id,tags,cap,seen,lang,${busy} busy from ` +
         (matcher
           ? "json_each(?) as candidates cross join users on users.id=candidates.value where " +
             baseEligible("?", "?", "?", "1")
@@ -1125,7 +1144,7 @@ async function handle(req, env, usage) {
         (p.preferred ? "(id=?) desc," : "") +
         "random() limit " + (fresh ? 16 : 64) +
         ") " +
-        `select id,tags,cap,seen,live.signals, users.busy,
+        `select id,tags,cap,seen,lang,live.signals, users.busy,
            coalesce(old.rated,0)+coalesce(live.rated,0) count,
            coalesce(old.total,0)+coalesce(live.total,0) total,
            coalesce(old.received,0)+coalesce(live.received,0) received,
@@ -1192,7 +1211,7 @@ async function handle(req, env, usage) {
       let slots = wave - p.occupied;
       let candidates =
         p.initialCandidates ?? (await shortlist(p).all()).results;
-      if(!direct && matcher && (!candidates.length || (p.preferred && !candidates.some(c=>c.id===p.preferred)) || wave===12)){
+      if(matcher && (!candidates.length || (p.preferred && !candidates.some(c=>c.id===p.preferred)) || wave===12)){
         for(const width of [32,64,0]){
           if(width && (width<=matcher.width || width>=liveIds.size || wave===12))continue;
           candidates=(await shortlist(p,false,width).all()).results;
@@ -1217,8 +1236,10 @@ async function handle(req, env, usage) {
         if (!terms.has(t)) terms.set(t, tokenize(t));
         return terms.get(t);
       };
+      const predict=predictor(env.hub);
+      const topics=new Set(p.tag.toLowerCase().split(/[,、 ]+/));
       for (const c of candidates) {
-        const prediction=predictor(env.hub)(c,p,now,parts);
+        const prediction=predict(c,p,now,parts);
         const f=prediction.f;
         c.prob =
           (f?.prob ?? 0.5) *
@@ -1238,10 +1259,7 @@ async function handle(req, env, usage) {
       for (const c of candidates)
         if (
           c.specialty &&
-          !p.tag
-            .toLowerCase()
-            .split(/[,、 ]+/)
-            .includes(c.specialty) &&
+          !topics.has(c.specialty) &&
           specialists.get(c.specialty) <= 2 &&
           c.busy >= c.cap - 1
         )
@@ -1259,6 +1277,7 @@ async function handle(req, env, usage) {
           Number(b.id === p.preferred) - Number(a.id === p.preferred) ||
           b.rank - a.rank,
       );
+      let firstCount=4;
       if(direct && firstPass && !p.preferred){
         const edges=rankedCandidates.slice(0,16);
         const picked=await enqueue(db.routingScope??db,{edges,priority:0,extra:p.extra&&!pressure,fan:pressure?1:capacity.fan,
@@ -1272,7 +1291,11 @@ async function handle(req, env, usage) {
           }});
         if(!picked.length)continue;
         const order=picked.map(id=>edges.find(c=>c.id===id));
-        rankedCandidates.splice(0,rankedCandidates.length,...order);
+        // Keep reserves out of the planned wave, but do not discard them.
+        // A stale plan must be recoverable without the next heartbeat.
+        firstCount=order.length;
+        const reserves=rankedCandidates.filter(c=>!picked.includes(c.id));
+        rankedCandidates.splice(0,rankedCandidates.length,...order,...reserves);
       }
       const sorted = rankedCandidates.slice(
         0,
@@ -1282,40 +1305,32 @@ async function handle(req, env, usage) {
         // Contention fallback: one ordered, guarded INSERT, with no capacity
         // reservation between candidate scoring and commit.
         const signingKey = await routingKey(secret);
-        // Most writes succeed in the first four. If those slots have just
-        // filled, exhaust the remaining shortlist without waiting for a pulse.
-        for (const [from, to] of [
-          [0, 4],
-          [4, 16],
-          [16, 64],
-        ]) {
-          if (from >= rankedCandidates.length) break;
+        const first=rankedCandidates.slice(0,firstCount);
+        // A different worker can fill an idle inbox after planning. Only
+        // require idle on the fast path if we still have fallback capacity.
+        const preferIdle=direct && first.length<rankedCandidates.length && first.every(c=>!c.busy);
+        // Array iterators visit the bounded retries appended on failure.
+        const batches=[first];
+        for(const [attempt,batch] of batches.entries()){
+          const fast=preferIdle && !attempt;
           const ranked = await Promise.all(
-            rankedCandidates
-              .slice(from, to)
-              .map(async (c) => [
-                c.id,
-                await aliasForUser(
-                  c.id,
-                  hex(
-                    await crypto.subtle.sign(
-                      "HMAC",
-                      signingKey,
-                      enc.encode(p.id + ":" + c.id),
-                    ),
-                  ),
-                ),
-              ]),
+            batch.map(async ({id}) => {
+              const digest=await crypto.subtle.sign("HMAC",signingKey,enc.encode(p.id+":"+id));
+              return [id,await aliasForUser(id,hex(digest))];
+            }),
           );
           const assigned = await sql(
             `insert or ignore into assignments
           select ?,users.id,json_extract(c.value,'$[1]'),?,0
           from json_each(?) c cross join users where users.id=json_extract(c.value,'$[0]')
-          and ${eligible}
+          and ${fast?idle:eligible}
           and not exists(select 1 from assignments where p=? and (skip=0 or u=users.id))
           and exists(select 1 from prompts where id=? and ${open}
             and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
-          order by ${busy},c.key limit (case when exists(select 1 from waiting_first where pending<>? and until_ts>unixepoch()) then 1 else ? end) returning p,u`,
+          order by ${fast?"":busy+","}c.key limit (case when exists(
+            select 1 from waiting_first w join prompts q on q.id=w.pending
+            where w.pending<>? and w.until_ts>unixepoch() and instr(?,','||q.lang||',')>0
+          ) then 1 else ? end) returning p,u`,
             p.id,
             now,
             JSON.stringify(ranked),
@@ -1327,13 +1342,28 @@ async function handle(req, env, usage) {
             p.id,
             p.id,
             p.id,
+            ","+first.map(c=>c.lang).join(",")+",",
             // Fill the available parallel slots for a fresh question.
-            direct && !pressure && !from ? capacity.fan : 1,
+            direct && !pressure && !attempt ? capacity.fan : 1,
           ).all();
           if (assigned.results.length) {
             for (const row of assigned.results) {env.hub?.notify(row.u);(env.notices ?? env.feed)?.assigned?.(row.u)}
             break;
           }
+          if(attempt)continue;
+          // A withdrawal can invalidate the entire shortlist. Probe current
+          // supply once, then fall back to the original scored capacity. All
+          // attempts recheck blocks, membership, skips, expiry and ownership.
+          // Concurrent retries can see the same first free inbox. Give the
+          // serialized writer several choices and have it take just one,
+          // ordered by actual load at commit time.
+          const spares=direct ? await all(`select id from users where ${preferIdle?idle:eligible}
+            and not exists(select 1 from assignments where u=users.id and p=?) limit 8`,
+            presenceArg(),p.u,p.lang,p.u,p.u,p.id) : [];
+          if(spares.length)batches.push(spares);
+          const tried=new Set(spares.map(c=>c.id));
+          const remaining=rankedCandidates.slice(preferIdle?0:firstCount).filter(c=>!tried.has(c.id));
+          if(remaining.length)batches.push(remaining);
         }
         continue;
       }
@@ -1543,7 +1573,8 @@ async function handle(req, env, usage) {
     const recentDelivery=waiting && !working && !pressure && me.offerable===0 &&
       !ack && me.seen && delivery?.id===waitFor && delivery.owner===u &&
       Date.now()>=delivery.at && Date.now()-delivery.at<5000;
-    const heartbeat = !recentDelivery && !(me.routed && !me.legacyQueue && !pressure && !ack) &&
+    const routedTick=me.routed===1 || (me.routed===2 && me.emptyKeys);
+    const heartbeat = !recentDelivery && !(routedTick && !me.legacyQueue && !pressure && !ack) &&
       pulseAt <= now - (me.mode === "answer" || waiting || working ? 5 : 15);
     // Only idle ask-mode reads can transfer a checkpoint after auth and quota checks.
     const tagHint=req.headers.get("X-NE3XS-Revision");

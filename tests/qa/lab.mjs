@@ -5,21 +5,15 @@ const project = pathToFileURL(process.cwd() + "/");
 const { fixture } = await import(new URL("tests/fixture85.mjs", project));
 const { api } = await import(new URL("nexus/api.mjs", project));
 const { socket } = await import(new URL("nexus/socket.mjs", project));
-import { readFileSync as read, readdirSync } from "node:fs";
+import { readFileSync as read } from "node:fs";
+import { checkpoint, migrateD1 } from "./schema.mjs";
 import { createServer } from "node:https";
 import { createInterface } from "node:readline";
 const { WebSocketServer } = createRequire(new URL("package.json", project))(
   "ws",
 );
-// The shared test fixture ends at migration 0038. Add the shipped 0039–0043 migrations.
-const { db: DB, mf } = await fixture(38);
-for (const file of readdirSync("drizzle")
-  .filter((n) => /^00(39|4[0-3])_.*sql$/.test(n))
-  .sort())
-  for (const part of read("drizzle/" + file, "utf8").split(
-    "--> statement-breakpoint",
-  ))
-    if (part.trim()) await DB.prepare(part.trim()).run();
+const { db: DB, mf } = await fixture(checkpoint);
+await migrateD1(DB);
 // Store attachment bytes only in this process, never in production object storage.
 const objects = new Map();
 const BUCKET = {

@@ -2,7 +2,8 @@ import {fixture} from './fixture85.mjs';
 import {api} from '../nexus/api.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID as uuid,createHash} from 'node:crypto';
-const {mf,db:DB}=await fixture(38),origin='https://example.org';
+import {checkpoint,migrateD1} from "./qa/schema.mjs";
+const {mf,db:DB}=await fixture(checkpoint),origin='https://example.org';
 const query=(s,...args)=>DB.prepare(s).bind(...args);
 async function user(){
  const id=uuid(),token=uuid();
@@ -14,6 +15,7 @@ async function post(w,path,body,k=uuid(),pause=false){
  return {status:r.status,...await r.json()};
 }
 try{
+ await migrateD1(DB);
  const a=await user(),b=await user();
  const ask=fee=>({body:'test',lang:'ja',tag:'',kind:'adaptive',n:3,priority:0,fee,bounty:0,days:1,context:[]});
  async function race(path,body){

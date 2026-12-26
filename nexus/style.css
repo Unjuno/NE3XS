@@ -2508,6 +2508,7 @@ body[data-mode] #hero h1:before{background:radial-gradient(ellipse closest-side,
   to {opacity:1;transform:none}
 }
 #feed .answerStream .justArrived{animation:replyTint 2.4s ease-out}
+::highlight(reply-suffix){color:transparent;text-shadow:none}
 @media(prefers-reduced-motion:no-preference){
   #feed .answerStream .justArrived{animation:replyLift .45s ease-out,replyTint 2.4s ease-out}
 }
