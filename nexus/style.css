@@ -332,6 +332,9 @@ input {
 }
 output {
   position: fixed;
+  width: max-content;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   left: 50%;
   transform: translateX(-50%);
   bottom: 32px;
@@ -2286,10 +2289,37 @@ body[data-mode].guest.home #workspace #composer[data-ask] textarea{min-height:64
  body[data-mode]:not(.home) header #menu{justify-self:start}
 }
 :root{--art:url(/crystal.png)}
+#passkeyNote:not([hidden]){
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  margin:12px 0 0;font-size:13px;line-height:1.5;text-align:center;color:var(--soft)
+}
+#passkeyNote [data-i]{display:flex;color:var(--violet)}
+#passkeyNote svg{width:15px;height:15px}
+#feed .questionProgress{
+  display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;
+  border-bottom:1px solid var(--line);padding:0 0 10px;line-height:1.5
+}
+#feed .questionProgress>div{display:grid;gap:2px}
+#feed .questionProgress .offerSwitch{margin:0;font-size:13px;gap:7px}
+#feed .questionProgress .offerSwitch>span{flex:none}
+@media(max-width:374px){
+  #feed .questionProgress>div{display:flex;align-items:center;gap:12px}
+  #feed .questionProgress{padding-bottom:3px}
+}
+#feed .questionProgress strong{color:var(--violet);font-size:14px;font-weight:650}
+#feed .questionProgress time{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+#feed :is(#waitHint,.moreWaiting){font-size:13px;line-height:1.65;text-wrap:pretty;color:var(--soft)}
+#feed .moreWaiting{border-top:1px solid var(--line);padding-inline:0}
+#feed .offerSwitch{line-height:1.5}
+#feed:has(.questionProgress) :is(.delivery,.offerSwitch,#waitHint){padding-inline:0}
+@media(max-width:360px),(max-height:450px){
+  #passkeyNote:not([hidden]){font-size:12px;margin-top:8px}
+  #feed .questionProgress{column-gap:10px}
+}
 /* Continuous answer reader. The scroll container owns touch, wheel and inertia. */
-body main.thread #workspace:has(.answerStream){max-width:750px;align-self:flex-start;margin:0 auto;padding-bottom:36px}
-#feed:has(.answerStream) .threadHead{margin:0;min-height:40px}
-#feed:has(.answerStream) .bubble{font-weight:680;letter-spacing:.005em;line-height:1.48;font-size:clamp(21px,2.3vw,26px);border:none;margin:4px 0 14px;padding:0}
+body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px;align-self:flex-start;margin:0 auto;padding-bottom:36px}
+#feed:has(.answerStream,.questionProgress) .threadHead{margin:0;min-height:40px}
+#feed:has(.answerStream,.questionProgress) .bubble{font-weight:680;letter-spacing:.005em;line-height:1.48;font-size:clamp(21px,2.3vw,26px);border:none;margin:4px 0 14px;padding:0}
 #feed .answerStream article.response{margin:0;padding:20px 0 16px;display:block;border:none;scroll-margin-top:48px}
 #feed .answerStream article.response+.response{border-top:1px solid var(--line)}
 #feed .answerStream .replyText,#feed .answerStream .received,#feed .answerStream .wordScore{grid-column:1/-1;min-width:0}
@@ -2308,9 +2338,9 @@ body main.thread #workspace:has(.answerStream){max-width:750px;align-self:flex-s
 #feed .answerStream article.response{overflow-wrap:anywhere}
 #feed .answerStream .received{margin:6px 0 4px}
 @media(max-width:760px){
- body main.thread #workspace:has(.answerStream){padding-inline:19px;padding-bottom:20px}
- #feed:has(.answerStream) .threadHead{margin-inline:-7px}
- #feed:has(.answerStream) .bubble{margin:3px 0 10px}
+ body main.thread #workspace:has(.answerStream,.questionProgress){padding-inline:19px;padding-bottom:20px}
+ #feed:has(.answerStream,.questionProgress) .threadHead{margin-inline:-7px}
+ #feed:has(.answerStream,.questionProgress) .bubble{margin:3px 0 10px}
  #feed .answerStream article.response{display:block;padding:18px 0 10px}
  #feed .answerStream .replyText{margin:9px 0 5px;font-size:17px;line-height:1.72}
  #feed .answerStream .received{margin-left:0}
@@ -2318,8 +2348,9 @@ body main.thread #workspace:has(.answerStream){max-width:750px;align-self:flex-s
  #feed .answerStream .actions [data-a=more]{margin-left:auto}
  #feed .answerStream .actions [data-a=tip]{min-height:44px}
 }
-#feed:has(.answerStream) .bubble{text-wrap:balance}
-#feed .answerStream .replyText{white-space:pre-wrap}
+#feed:has(.answerStream,.questionProgress) .bubble{text-wrap:balance}
+#feed .answerStream .replyText{white-space:pre-wrap;text-wrap:balance}
+#feed .answerStream .replyText:lang(ja){word-break:auto-phrase}
 #feed .answerStream .actions button:focus-visible{outline-offset:1px}
 @media(min-width:761px){
  #feed .answerStream article.response{padding-block:14px}

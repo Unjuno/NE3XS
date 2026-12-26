@@ -78,6 +78,7 @@ const paths = {
   moon: "M20 15A9 9 0 1 1 9 3A9 9 0 0 0 20 15Z",
   send: "M12 21V3M4 11l8-8 8 8",
   x: "M6 6L18 18M18 6L6 18",
+  key: "M15 13a5 5 0 1 0-4-4l-8 8v4h4v-3h3v-3h2l2-2zM17 7h.01",
   wallet: "M4 6H20V20H4V5L17 2V6M20 11H14V15H20",
   settings: "M3 7H9M13 7H21M3 17H13M17 17H21M9 5H13V9H9ZM13 15H17V19H13Z",
   down: "M6 9L12 15L18 9",
@@ -737,7 +738,10 @@ function threadNotice(p,r){
   card.schedule();
 }
 
-function notice(s) {
+// A per-question confirmation must not follow the user to the next screen.
+let noticeQuestion = "";
+function notice(s, forQuestion = "") {
+  noticeQuestion = forQuestion;
   if(/failed to fetch|networkerror|load failed|network request failed|timeout|aborted|unexpected token/i.test(String(s)))
     s=t("通信できませんでした。接続を確認して、もう一度お試しください。","Connection lost. Check your network and try again.");
   let o = $("output");
@@ -1565,7 +1569,7 @@ async function completeAuth(kind) {
 function signin(next = null) {
   intent = next;
   sheet(
-    t("NE3XSに参加", "Join NE3XS"),
+    next?.mode==="ask" ? t("質問を送信", "Send your question") : t("NE3XSに参加", "Join NE3XS"),
     "<p>" +
       t(
         "投稿には無料のパスキー登録が必要です。相手に名前は表示されません。すべてのパスキーを失うと復旧できません。",
@@ -1588,7 +1592,7 @@ function signin(next = null) {
     next?.mode === "ask"
       ? estimate(cfg)
         ? t("登録して確認", "Sign up and review")
-        : t("登録して送信", "Sign up and send")
+        : t("パスキーを作成して送信", "Create passkey and send")
       : t("パスキーを作成", "Create a passkey"),
     () => completeAuth("signup"),
   );
@@ -2340,7 +2344,31 @@ function threadHistory(items, trimmed, expanded = false, id = "", pinned = []) {
     "</details>"
   );
 }
-let waitTimer;
+// The acceptance deadline is the server's expiry, not a prediction of reply time.
+const deadlineFormats = new Map();
+function questionProgress(p, showOffers) {
+  const locale = en ? "en-US" : "ja-JP";
+  if (!deadlineFormats.has(locale)) {
+    deadlineFormats.set(locale, new Intl.DateTimeFormat(locale, {
+      month: en ? "short" : "numeric", day: "numeric", hour: "numeric", minute: "2-digit",
+    }));
+  }
+  const end = new Date(p.expires * 1000);
+  if (!Number.isFinite(end.getTime())) return showOffers ? offerSwitch() : "";
+  const deadline = deadlineFormats.get(locale).format(end);
+  return '<div class="questionProgress"><div><strong role="status" aria-atomic="true"></strong><time datetime="' +
+    end.toISOString() + '">' + e(t(deadline+" まで受付","Open until "+deadline)) + '</time></div>' +
+    (showOffers ? offerSwitch() : "") + '</div>';
+}
+function offerSwitch() {
+  return '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
+    offersOn() + '"><span></span>' + t("待つ間にほかの質問も表示","Show other questions while I wait") + "</button>";
+}
+function historyHint() {
+  return innerWidth <= 760
+    ? t("回答はあとで左上のメニューから読めます。","Read replies later from the top-left menu.")
+    : t("画面を閉じても「最近の質問」から読めます。","You can leave and read replies later under Recent.");
+}
 // The quick form is outside the live feed. Repainting the feed must not
 // replace the focused input, break IME composition or retarget a draft.
 function invitation(q, side = false, paused = false) {
@@ -2563,6 +2591,11 @@ function backToQuestion(keep) {
 }
 let lastFeed, lastHistory, lastSelected;
 function render() {
+  if (noticeQuestion && (!data || active !== noticeQuestion)) {
+    clearTimeout(timer);
+    $("output").hidden = true;
+    noticeQuestion = "";
+  }
   if(!data || scope!==trayOwner)clearCards();
   else for(const [id,card] of cards){
     const item=data.prompts.find(x=>x.id===id);
@@ -2668,6 +2701,12 @@ function render() {
   if(!data && menu.parentElement!==right)right.append(menu);
   if(data && menu.parentElement===right)$("header").prepend(menu);
   if(right.firstElementChild.id==="language")right.append($("#language"),...(!data?[menu]:[]));
+  const note = $("#passkeyNote");
+  note.hidden = !!data || a;
+  if (!note.hidden) {
+    note.lastElementChild.textContent=t("初めて送るときはパスキー登録が必要です","Your first question requires a passkey.");
+    $("#send").setAttribute("aria-describedby","passkeyNote");
+  } else $("#send").removeAttribute("aria-describedby");
   $("#send").ariaLabel = a ? t("回答を送信","Send answer") : t("質問を送信","Send question");
   for (const item of all("#model [data-a=mode]")) {
     const ask=item.dataset.id==="ask";
@@ -2715,7 +2754,12 @@ function render() {
     "名前は非公開です。個人情報は書かないでください。",
     "Your name is hidden. Keep personal information private.",
   );
-  let out = "";
+  // Keep an in-progress reply attached only to its original, still-open question.
+  // The quick form lives outside #feed so a delivery cannot break composition.
+  const writingElsewhere = !a && p && !pausedReply && shortId &&
+    shortScope === scope && featured?.root === p.id && featured.id === shortId &&
+    offersOn() && writing;
+  let out = "", showOffers = false;
   if (!p) deckRows=[];
   if (a && !p) {
     // A new match may change the order of the queue, never the target of
@@ -2737,7 +2781,7 @@ function render() {
       rs = (
         live ? data.replies.filter((r) => r.p === p.id) : p.replies || []
       ).slice().reverse();
-    let closed = !live || p.closed || p.expires < serverSeconds();
+    const closed = !live || p.closed || p.expires <= clock;
     const status = !live
       ? t("端末の履歴", "Local archive")
       : closed
@@ -2794,6 +2838,13 @@ function render() {
     if(a&&p.reward)out+="<small>"+t("回答で +","Reply +")+emp(p.reward)+"</small>";
     out += '<div class="bubble">' + roundCard(p.body) + "</div>" + fileLinks(p);
     deckRows=a?[]:rs;
+    const accepting = !a && p.mine && !closed && p.kind === "adaptive";
+    // Keep the switch above incoming replies. Inserting an answer below it
+    // must not shift a touch target while someone is reaching for it.
+    showOffers = !a && !closed && !pausedReply && p.kind !== "follow" &&
+      (!rs.length || (p.mine && (writingElsewhere || p.created > clock - 300)));
+    if (accepting) out += questionProgress(p, showOffers);
+    else if (showOffers) out += offerSwitch();
     if (!rs.length && !a && !closed) {
       const waiting = p.accepted
         ? t("送信しました", "Sent")
@@ -2817,13 +2868,6 @@ function render() {
         '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
         waiting +
         "</div>";
-      if (!pausedReply && p.kind !== "follow")
-        out +=
-          '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
-          offersOn() +
-          '"><span></span>' +
-          t("他の質問に答える", "Answer other questions") +
-          "</button>";
       const card =
         offersOn() &&
         !pausedReply &&
@@ -2832,21 +2876,7 @@ function render() {
         featured = { id: card.id, root: p.id };
         out += invitation(card, true);
       } else if (!pausedReply) {
-        out +=
-          '<small id="waitHint" hidden>' +
-          t(
-            "この画面を閉じても、回答は履歴から読めます。",
-            "Replies will be in your history.",
-          ) +
-          "</small>";
-        clearTimeout(waitTimer);
-        waitTimer = setTimeout(
-          () => {
-            const hint = $("#waitHint");
-            if (active === p.id && hint) hint.hidden = false;
-          },
-          Math.max(0, 6500 - (serverSeconds() - p.created) * 1000),
-        );
+        out += '<small id="waitHint">' + historyHint() + "</small>";
       }
     }
     if (!a && pausedReply?.root === p.id) {
@@ -2877,18 +2907,13 @@ function render() {
       out += "</article>";
       if(!a)stream.push({id:r.id,html:out});
     }
-    if(!a && rs.length)out=prefix+'<section class="answerStream" aria-label="'+t("回答一覧","Replies")+'"></section>';
+    if (!a && rs.length) {
+      out=prefix+'<section class="answerStream" aria-label="'+t("回答一覧","Replies")+'"></section>';
+      if (accepting)
+        out+='<div class="delivery moreWaiting"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>'+historyHint()+'</div>';
+    }
   }
-  if(!a && p?.mine && deckRows.length && !p.closed && p.expires>clock && p.kind==="adaptive" && data.prompts.some(x=>x.id===p.id))
-    out+='<div class="delivery moreWaiting" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>'+t("次の回答を待っています","Waiting for more answers")+'</div>';
-  // Keep an in-progress reply attached only to its original, still-open question.
-  // The quick form lives outside #feed so a delivery cannot break composition.
-  const writingElsewhere = !a && p && !pausedReply && shortId &&
-    shortScope === scope && featured?.root === p.id && featured.id === shortId &&
-    offersOn() && writing;
-  if (!a && p?.mine && deckRows.length && !pausedReply && !p.closed && p.expires>clock && p.kind!=="follow" && (writingElsewhere || p.created>clock-300)) {
-    out += '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
-      offersOn() + '"><span></span>' + t("他の質問に答える","Answer other questions") + "</button>";
+  if (showOffers && deckRows.length) {
     const original = queue.find(x => x.id === shortId);
     const card = writingElsewhere ? original : selectOffer(shortId);
     if (offersOn() && card) {
@@ -2940,9 +2965,18 @@ function render() {
   const keepCaret = writingElsewhere && deckRows.length &&
     document.activeElement === shortText && !$("#feed .response");
   if(out!==lastFeed){
+    const focusedSwitch = document.activeElement?.matches("#feed .offerSwitch");
     $("#feed").innerHTML=out;
+    if (focusedSwitch) $("#feed .offerSwitch")?.focus({preventScroll:true});
     releaseFiles();
     lastFeed=out;
+  }
+  // Keep the count outside the HTML diff so a new reply never remounts earlier replies.
+  const progress=$("#feed .questionProgress strong");
+  if (progress) {
+    const n=stream.length;
+    const label=n ? t("回答 "+n+"件",n===1 ? "1 reply" : n+" replies") : t("送信済み","Sent");
+    if (progress.textContent!==label) progress.textContent=label;
   }
   const list=$("#feed .answerStream");
   if(list){
@@ -3050,7 +3084,7 @@ function settings() {
         : "") +
       (data
         ? select(
-            t("他の質問に答える", "Answer other questions"),
+            t("待つ間にほかの質問も表示", "Show other questions while I wait"),
             "offers",
             [
               ["on", t("届いた質問を1件表示", "Show one question")],
@@ -3412,8 +3446,8 @@ async function action(a, id) {
   if(a==="guide")return guide();
   if (a === "offers") {
     const saved=setPreference("whileWaiting:" + scope, offersOn() ? "off" : "on");
-    notice((offersOn()?t("他の質問を表示します","Other questions on"):t("自分の質問だけ表示します","My questions only")) +
-      (saved?t("。このブラウザに保存しました"," · saved in this browser"):t("（このページのみ）"," · this page only")));
+    notice((offersOn()?t("ほかの質問が届いたら、この画面に表示します","Other questions will appear here when they arrive"):t("自分の質問だけ表示します","My questions only")) +
+      (saved?t("。このブラウザに保存しました"," · saved in this browser"):t("（このページのみ）"," · this page only")), active);
     render();
     $("[data-a=offers]")?.focus({ preventScroll: true });
     return;

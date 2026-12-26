@@ -5,20 +5,24 @@ OpenSSL and Python Playwright with Chromium. Set CHROME for a custom executable.
   python tests/qa/flow.py /tmp/spend spend
   python tests/qa/flow.py /tmp/chat chat
   python tests/qa/flow.py /tmp/media media
-Only the external QA output directory receives screenshots and metrics.
+  python tests/qa/flow.py /tmp/phone first --record
+  python tests/qa/flow.py /tmp/desktop first --desktop --record
+Recording requires Playwright's FFmpeg. Only the external QA output directory receives screenshots and metrics.
 """
 
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import os, subprocess, json, tempfile, argparse
+import os, subprocess, json, tempfile, argparse, time
 
 root = Path(__file__).resolve().parent
 project = root.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument(
-    "scenario", nargs="?", default="chat", choices=("chat", "spend", "media")
+    "scenario", nargs="?", default="chat", choices=("chat", "spend", "media", "first")
 )
+parser.add_argument("--record", action="store_true", help="Record each context to a separate WebM")
+parser.add_argument("--desktop", action="store_true", help="Use a desktop for the first-time asker")
 args = parser.parse_args()
 out = args.output.resolve()
 out.mkdir(exist_ok=True, parents=True)
@@ -53,11 +57,16 @@ def run():
         )
         pages = []
         errs = []
+        offsets = {}
+        tracks = ("ask", "b", "c", "d")
 
         def page(i, w, h):
             c = b.new_context(
                 ignore_https_errors=True,
                 locale="ja-JP",
+                timezone_id="Asia/Tokyo",
+                record_video_dir=str(out) if args.record else None,
+                record_video_size=dict(width=w,height=h) if args.record else None,
                 viewport=dict(width=w, height=h),
                 has_touch=w < 500,
                 is_mobile=w < 500,
@@ -68,7 +77,9 @@ def run():
                 "**/*",
                 lambda r: r.continue_() if r.request.url.startswith(url) else r.abort(),
             )
+            made = time.monotonic()
             p = c.new_page()
+            offsets[tracks[i]] = (made + time.monotonic()) / 2
             p.set_default_timeout(6500)
             p.on("pageerror", lambda e: errs.append(str(e)))
             d = c.new_cdp_session(p)
@@ -102,6 +113,11 @@ def run():
             p.click("#quick button[type=submit]")
 
         def runflow():
+            if args.scenario == "first":
+                from first_visit import exercise
+                exercise(page, control, out, args.desktop)
+                assert not errs, errs
+                return
             a = page(0, int(os.getenv("W", 390)), int(os.getenv("H", 844)))
             shot(a, "01-home")
             register(a, True)
@@ -285,6 +301,15 @@ def run():
                 print(i, p.inner_text("body")[-160:])
                 p.screenshot(path=str(out / f"fail{i}.png"))
             raise
+        finally:
+            if args.record:
+                (out / "offsets.json").write_text(json.dumps(offsets))
+                for p in pages:
+                    p.context.close()
+                for p, name in zip(pages, offsets):
+                    p.video.save_as(str(out / (name + ".webm")))
+                    p.video.delete()
+            b.close()
 
 
 with tempfile.TemporaryDirectory() as folder:
