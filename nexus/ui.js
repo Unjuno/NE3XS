@@ -34,7 +34,24 @@ const $ = (s) => document.querySelector(s),
     String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";"),
   e = escapeHtml;
 const deviceEnglish=()=>/^en\b/i.test(navigator.language);
-let en = localStorage.locale==="en" || (!["ja","en"].includes(localStorage.locale)&&deviceEnglish()),
+// Use only for preferences, never for identity, tab leases or replica consent.
+const transientPrefs = new Map();
+function preference(key) {
+  if (transientPrefs.has(key)) return transientPrefs.get(key);
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function setPreference(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    transientPrefs.delete(key);
+    return true;
+  } catch {
+    transientPrefs.set(key, value);
+    return false;
+  }
+}
+const savedLocale = preference("locale");
+let en = savedLocale==="en" || (!["ja","en"].includes(savedLocale)&&deviceEnglish()),
   t = (a, b) => (en ? b : a),
   data = null,
   mode = "ask",
@@ -43,7 +60,6 @@ let en = localStorage.locale==="en" || (!["ja","en"].includes(localStorage.local
   busy = false,
   cb,
   archive = [],
-  local,
   scope = "",
   cursor = 0,
   offline = false;
@@ -403,7 +419,7 @@ $("#feed").addEventListener("click",ev=>{
 let featured = null,
   sideRoot = "",
   pausedReply = null;
-const offersOn = () => localStorage.getItem("whileWaiting:" + scope) !== "off";
+const offersOn = () => preference("whileWaiting:" + scope) !== "off";
 const tips=new Set(), paying=new Set();
 let deckRows=[];
 const reader=$("#scroll");
@@ -517,21 +533,30 @@ function historyButtons(hist, a) {
     }
   }
   const menu=$("#menu"), label=$("#histLabel");
+  const labelKey = [a,en,count].join(":");
+  const changedLabel = label.dataset.key !== labelKey;
+  if(changedLabel){
+    label.dataset.key=labelKey;
+    label.textContent=a?"":t("最近の質問","Recent");
+  }
   menu.classList.toggle("hasUnread",!!count);
   if(count){
     menu.ariaLabel=t("履歴と設定、未読"+count+"件","History and settings, "+count+" unread");
-    label.insertAdjacentHTML("beforeend",btn("readAll",t("すべて既読にする","Mark all as read")));
-    if(a)label.insertAdjacentHTML("beforeend",btn("mode",t("未読の回答 "+count+"件",count+" unread replies"),"ask"));
+    if(changedLabel)label.insertAdjacentHTML("beforeend",btn("readAll",t("すべて既読にする","Mark all as read")));
+    if(a && changedLabel)label.insertAdjacentHTML("beforeend",btn("mode",t("未読の回答 "+count+"件",count+" unread replies"),"ask"));
   }
   const askTab = $('#model [data-id="ask"]');
   if (count) {
-    const badge = document.createElement("span");
+    const badge = askTab.querySelector(".unreadCount") || document.createElement("span");
     badge.className = "unreadCount";
     badge.textContent = count > 99 ? "99+" : String(count);
     badge.setAttribute("aria-hidden","true");
-    askTab.append(badge);
+    if(!badge.isConnected)askTab.append(badge);
     askTab.ariaLabel = t("聞く、未読の回答"+count+"件","Ask, "+count+(count===1?" unread reply":" unread replies"));
-  } else askTab.removeAttribute("aria-label");
+  } else {
+    askTab.querySelector(".unreadCount")?.remove();
+    askTab.removeAttribute("aria-label");
+  }
   if (dirty)
     try {
       localStorage.setItem(
@@ -654,6 +679,14 @@ function threadNotice(p,r){
     card.append(open,close);
     cards.set(p.id,card);
     card.dismiss=()=>{clearTimeout(card.timer);card.remove();cards.delete(p.id)};
+    card.schedule=()=>{
+      clearTimeout(card.timer);
+      if(!card.contains(document.activeElement))card.timer=setTimeout(card.dismiss,7800);
+    };
+    card.addEventListener("focusin",()=>clearTimeout(card.timer));
+    card.addEventListener("focusout",()=>{
+      queueMicrotask(()=>{ if(card.isConnected)card.schedule() });
+    });
     close.onclick=card.dismiss;
     open.onclick=async()=>{
       if(scope!==trayOwner || busy || sendingQuick || preparing || modeFlight || composingQuick)return;
@@ -690,15 +723,18 @@ function threadNotice(p,r){
   const title=document.createElement("strong"),preview=document.createElement("span");
   title.textContent=r?t("新しい回答 · ","New reply · ")+p.body:t("届いた質問","New question");
   preview.textContent=(r?r.body:p.body)||t("添付","Attachment");
-  if(localStorage.replyPreview==="off"){
+  if(preference("replyPreview")==="off"){
     title.textContent=r?t("新しい回答","New reply"):t("届いた質問","New question");
     preview.textContent=t("見る →","View →");
   }
   card.firstChild.replaceChildren(title,preview);
-  threadTray.prepend(card);
-  threadTray.scrollTop=0;
-  clearTimeout(card.timer);
-  card.timer=setTimeout(card.dismiss,7800);
+  if(threadTray.firstElementChild!==card){
+    const focused = card.contains(document.activeElement) ? document.activeElement : null;
+    threadTray.prepend(card);
+    focused?.focus({preventScroll:true});
+  }
+  if(!threadTray.contains(document.activeElement))threadTray.scrollTop=0;
+  card.schedule();
 }
 
 function notice(s) {
@@ -743,6 +779,10 @@ const errors = () => ({
     "一時的に利用できません。少し待ってからもう一度お試しください。",
     "Temporarily unavailable. Try again shortly.",
   ),
+  EXPIRED: t("確認の有効期限が切れました。やり直してください。","Verification expired. Try again."),
+  INVALID_INPUT: t("入力内容を確認してください。","Check your input."),
+  EMP_MUTATIONS_PAUSED: t("EMPの取引は一時停止中です。","EMP transactions are temporarily paused."),
+  RATE_LIMIT: t("操作が集中しています。少し待ってからお試しください。","Too many requests. Try again shortly."),
   LOGIN: t("再ログインしてください", "Sign in again"),
 });
 let blockedMonth,
@@ -1165,7 +1205,10 @@ async function api(path, payload, requestKey) {
       group?.channel.postMessage({type:"limit",until:retryReadAt});
       recordLimit("read-backoff",v.retryMs);
     }
-    let err = new Error(errors()[v.error] || v.error);
+    const messages = errors();
+    const message = Object.hasOwn(messages,v.error) ? messages[v.error] :
+      res.status === 429 ? messages.RATE_LIMIT : messages.UNAVAILABLE;
+    const err = new Error(message);
     err.code = v.error;
     if (v.error === "PRICE_CHANGED") setTimeout(() => sync(true), 0);
     throw err;
@@ -1369,7 +1412,9 @@ function leavePolicy() {
 }
 dialog.addEventListener("cancel", ev => { if (leavePolicy()) ev.preventDefault(); });
 $("#x").onclick = () => {
-  if (!leavePolicy()) surface ? dismissPanel() : dialog.close();
+  if (leavePolicy()) return;
+  if (surface) dismissPanel();
+  else dialog.close();
 };
 $("#sheet").onsubmit = async (ev) => {
   ev.preventDefault();
@@ -1408,13 +1453,22 @@ async function auth(kind) {
   });
   if (kind === "erase" && data?.keys.length)
     a.options.allowCredentials = data.keys.map(id => ({type:"public-key",id}));
-  let credential = ["login", "erase"].includes(kind)
-    ? await navigator.credentials.get({
-        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(a.options),
-      })
-    : await navigator.credentials.create({
-        publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(a.options),
-      });
+  let credential;
+  try {
+    credential = ["login", "erase"].includes(kind)
+      ? await navigator.credentials.get({
+          publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(a.options),
+        })
+      : await navigator.credentials.create({
+          publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(a.options),
+        });
+  } catch (error) {
+    if (error.name === "InvalidStateError")
+      throw Error(t("この端末には登録済みのパスキーがあります。別の保存先を選ぶかログインしてください。","A passkey already exists here. Choose another provider or sign in."));
+    if (["AbortError","NotAllowedError"].includes(error.name))
+      throw Error(t("パスキーの確認が完了しませんでした。もう一度お試しください。","Passkey verification did not finish. Try again."));
+    throw Error(t("パスキーを利用できません。端末の設定をご確認ください。","Passkey unavailable. Check your device settings."));
+  }
   const accountScope = scope;
   const finished = await api("finish", {
     credential: credential.toJSON(),
@@ -1434,7 +1488,7 @@ async function auth(kind) {
     try {
       for (const key of ["read:", "portrait:", "whileWaiting:", "rewardHint:"])
         localStorage.removeItem(key + accountScope);
-      const tx = (await dbp).transaction("archive", "readwrite");
+      const tx = (await archiveDB()).transaction("archive", "readwrite");
       tx.objectStore("archive").delete(accountScope);
       await new Promise((resolve, reject) => {
         tx.oncomplete = resolve;
@@ -1657,17 +1711,20 @@ function deepLink() {
   if (a === "privacy" || a === "terms") policy(a);
 }
 window.addEventListener("hashchange", deepLink);
-let dbp = new Promise((resolve, reject) => {
-  let r = indexedDB.open("ne3xs_local_v1", 1);
-  r.onupgradeneeded = () => r.result.createObjectStore("archive");
-  r.onsuccess = () => resolve(r.result);
-  r.onerror = () => reject(r.error);
-});
+let dbp;
+function archiveDB() {
+  return dbp ??= new Promise((resolve, reject) => {
+    const r = indexedDB.open("ne3xs_local_v1", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("archive");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  }).catch(error => { dbp=undefined; throw error; });
+}
 async function cache(save, generation = syncGeneration) {
   if (!scope) return;
   const accountScope = scope,
     saved = archive;
-  let db = await dbp,
+  let db = await archiveDB(),
     store = db
       .transaction("archive", save ? "readwrite" : "readonly")
       .objectStore("archive");
@@ -2041,7 +2098,7 @@ async function sync(force = false, starter) {
         );
       } catch {}
       // Only clear this account's retired device-local profile thumbnail.
-      localStorage.removeItem("portrait:" + scope);
+      try { localStorage.removeItem("portrait:" + scope); } catch {}
       if (!starter) await cache(false, generation).catch(() => {});
       if (generation !== syncGeneration) return;
     }
@@ -2195,36 +2252,35 @@ function price() {
   if(spendLimit && (spendLimit.scope!==scope || spendLimit.base!==base))spendLimit=null;
   const amount=spendLimit?.max??base;
   $("#price").disabled=busy || mode!=="ask" || !data;
-  $("#price").title=t("最大支払額を設定","Set spending limit");
+  $("#price").title=data?t("最大支払額を設定","Set spending limit"):"";
   $("#price").textContent =
     mode !== "ask"
       ? ""
       : amount
         ? (cfg.priority||spendLimit?t("最大","Up to "):"")+amount+" EMP"
         : data?.dailyFree ? t("無料枠","Free turn") : t("初回無料", "First free");
+  if(data && mode==="ask")$("#price").ariaLabel=$("#price").textContent+" · "+$("#price").title;
+  else $("#price").removeAttribute("aria-label");
   const boost=$("#boost");
   boost.hidden = mode !== "ask" || !data;
   boost.disabled = busy;
   boost.setAttribute("aria-pressed", String(!!cfg.priority));
-  boost.innerHTML=icon("boltA")+t("ブースト","Boost")+(cfg.priority?" ✓":"");
+  const boostLabel=t("ブースト","Boost");
+  boost.ariaLabel=boostLabel;
+  const boostState=boostLabel+(cfg.priority?" ✓":"");
+  if(boost.textContent!==boostState)boost.innerHTML=icon("boltA")+boostState;
   boost.title=t("優先配信の成立時のみ","Only when moved ahead")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
   const missing = mode==="ask" && shortage(amount);
   const row = $("#earnRow");
   row.hidden = !missing;
   if(missing){
     $("#shortfall").textContent = missing;
-    $("#earnRule").textContent = t("読まれた先着3人に各1 EMP","1 EMP each for the first three read");
+    $("#earnRule").textContent = t("先に読まれた3人に各1 EMP","Earn 1 EMP if your reply is among the first three read");
     const earn = row.querySelector("button");
     earn.textContent = t("答えて稼ぐ","Answer to earn");
     earn.disabled = busy || preparing || !!modeFlight;
   }
   return amount;
-}
-function timeLeft(expires) {
-  const mins = Math.max(1, Math.ceil((expires - serverSeconds()) / 60));
-  const label =
-    mins >= 60 ? Math.floor(mins / 60) + t("時間", "h") : mins + t("分", "m");
-  return t("残り" + label, label + " left");
 }
 function replyBy(id) {
   return (
@@ -2339,6 +2395,7 @@ function invitation(q, side = false, paused = false) {
 function countText(field,indicator){
   const left=field.maxLength-field.value.length;
   indicator.hidden=field===shortText ? left>500 : !field.value.length;
+  indicator.classList.toggle("nearLimit",left<=100);
   indicator.textContent=left?t("残り"+left,""+left+" left"):t("入力上限です","Limit reached");
 }
 function resizeShort() {
@@ -2390,6 +2447,7 @@ function quickForm() {
 let composingQuick = false;
 shortText.addEventListener("compositionstart",()=>{composingQuick=true});
 shortText.addEventListener("compositionend",()=>{composingQuick=false});
+shortText.addEventListener("blur",()=>{composingQuick=false});
 shortText.oninput = () => {
   memo(shortId,shortText.value);
   quickAt = lastWork = performance.now();
@@ -2405,9 +2463,10 @@ shortText.onkeydown = (ev) => {
   if (
     ev.key === "Enter" &&
     !ev.shiftKey &&
+    !composingQuick &&
     !ev.isComposing &&
     ev.keyCode !== 229 &&
-    (localStorage.shortcut !== "mod" || ev.ctrlKey || ev.metaKey) &&
+    (preference("shortcut") !== "mod" || ev.ctrlKey || ev.metaKey) &&
     innerWidth > 760
   ) {
     ev.preventDefault();
@@ -2559,7 +2618,8 @@ function render() {
   const language = $("#language");
   language.querySelector("span").textContent = en ? "JA" : "EN";
   language.lang = en ? "ja" : "en";
-  language.title = language.ariaLabel = en ? "日本語に切り替える" : "Switch to English";
+  language.title = en ? "日本語に切り替える" : "Switch to English";
+  language.ariaLabel = (en ? "JA · " : "EN · ") + language.title;
   const title="NE3XS";
   if (document.title !== title) document.title = title;
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
@@ -2594,13 +2654,15 @@ function render() {
   $("#account").ariaLabel = data
     ? t("アカウント", "Account")
     : t("ログイン", "Sign in");
-  $("#x").ariaLabel = $("#hide").ariaLabel = t("閉じる", "Close");
+  $("#x").ariaLabel = t("閉じる", "Close");
+  $("#hide").ariaLabel = t("履歴を閉じる", "Close history");
   document.body.classList.toggle("guest", !data);
   if (!data && document.body.classList.contains("open")) closeDrawer();
   $("#menu").ariaLabel = data
     ? t("履歴と設定", "History and settings")
     : t("設定", "Settings");
   $("#menu").innerHTML = icon(data ? "menuLines" : "settings");
+  drawerState();
   const menu=$("#menu"), right=$("header .right");
   if(!data)menu.classList.remove("hasUnread");
   if(!data && menu.parentElement!==right)right.append(menu);
@@ -2609,8 +2671,11 @@ function render() {
   $("#send").ariaLabel = a ? t("回答を送信","Send answer") : t("質問を送信","Send question");
   for (const item of all("#model [data-a=mode]")) {
     const ask=item.dataset.id==="ask";
-    item.innerHTML=icon(ask?"ask":"answer")+(ask?t("聞く","Ask"):t("答える","Answer"));
-    item.firstElementChild.setAttribute("aria-hidden","true");
+    if(item.dataset.locale!==document.documentElement.lang){
+      item.dataset.locale=document.documentElement.lang;
+      item.innerHTML=icon(ask?"ask":"answer")+(ask?t("聞く","Ask"):t("答える","Answer"));
+      item.firstElementChild.setAttribute("aria-hidden","true");
+    }
     item.classList.toggle("active", item.dataset.id === mode);
     item.setAttribute("aria-pressed", String(item.dataset.id === mode));
   }
@@ -2618,9 +2683,6 @@ function render() {
     "質問・回答の切り替え",
     "Switch between ask and answer",
   );
-  $("#histLabel").textContent = a
-    ? ""
-    : t("最近の質問", "Recent");
   const stream=[];
   const ownIds = new Set(mine.map(x=>x.id));
   const hist = a
@@ -2953,7 +3015,7 @@ function reset(keepMedia=false) {
   $("main").inert = false;
 }
 function displayLanguage(locale) {
-  localStorage.locale = locale;
+  setPreference("locale", locale);
   en = locale === "en" || (locale === "auto" && deviceEnglish());
   cfg.lang = replyLanguage(draft.value);
   render();
@@ -2962,7 +3024,7 @@ $("#language").onclick = () => displayLanguage(en ? "ja" : "en");
 function settings() {
   sheet(
     t("設定", "Settings"),
-    '<div class="preferences">' +
+    '<div class="preferences"><small id="prefStatus" role="status" hidden></small>' +
       select(
         t("表示言語", "Display language"),
         "locale",
@@ -2971,10 +3033,10 @@ function settings() {
           ["ja", "日本語"],
           ["en", "English"],
         ],
-        localStorage.locale || "auto",
+        preference("locale") || "auto",
       ) +
       select(t("通知のプレビュー","Notification previews"),"replyPreview",
-        [["on",t("質問と回答を表示","Show questions and replies")],["off",t("本文を隠す","Hide content")]],localStorage.replyPreview||"on") +
+        [["on",t("質問と回答を表示","Show questions and replies")],["off",t("本文を隠す","Hide content")]],preference("replyPreview")||"on") +
       (innerWidth > 760
         ? select(
             t("送信キー", "Send shortcut"),
@@ -2983,12 +3045,12 @@ function settings() {
               ["enter", t("Enter で送信", "Enter to send")],
               ["mod", t("Ctrl / ⌘ + Enter で送信", "Ctrl / ⌘ + Enter to send")],
             ],
-            localStorage.shortcut || "enter",
+            preference("shortcut") || "enter",
           )
         : "") +
       (data
         ? select(
-            t("他の質問に答える（このブラウザに保存）", "Answer other questions (saved in this browser)"),
+            t("他の質問に答える", "Answer other questions"),
             "offers",
             [
               ["on", t("届いた質問を1件表示", "Show one question")],
@@ -3015,13 +3077,20 @@ function settings() {
       "</div>",
     t("完了", "Done"),
     (v) => {
-      if(v.replyPreview){localStorage.replyPreview=v.replyPreview;clearCards()}
-      if (v.shortcut) localStorage.shortcut = v.shortcut;
+      if(v.replyPreview){setPreference("replyPreview", v.replyPreview);clearCards()}
+      if (v.shortcut) setPreference("shortcut", v.shortcut);
       if (data && v.offers)
-        localStorage.setItem("whileWaiting:" + scope, v.offers);
+        setPreference("whileWaiting:" + scope, v.offers);
       displayLanguage(v.locale);
+      preferenceStatus();
     },
   );
+  function preferenceStatus(){
+    const note=$("#prefStatus");
+    note.hidden= !["locale","shortcut","replyPreview","whileWaiting:"+scope].some(key=>transientPrefs.has(key));
+    if(!note.hidden)note.textContent=t("設定を保存できません。変更はこのページでのみ有効です。","Cannot save settings. Changes only apply on this page.");
+  }
+  preferenceStatus();
   if(data && scope) replicaSettings($("#fields"),scope);
   $("#fields").onchange = (ev) => {
     if (!ev.target.matches("select")) return;
@@ -3089,10 +3158,10 @@ function guide() {
   sheet(
     t("NE3XSの使い方", "How it works"),
     '<div class="steps">'+[
-      [t("聞く","Ask"),t("名前は表示されません。EMPは質問やチップに使うポイントです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。","Ask anonymously. EMP are points for questions and tips. Standard questions cost 3 EMP. Below 3 EMP, one is free per rolling 24 hours, including the first. Excludes boosts and extensions.")],
-      [t("答えが届く","Receive replies"),t("届いた回答は順番に読めます。回答が来ないこともあります。報酬は読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。","Read replies in order. Replies are not guaranteed. The first three people read earn 1 EMP each. Extra rewards depend on the asker’s budget.")],
+      [t("聞く","Ask"),t("名前は表示されません。EMPは質問やチップに使うポイントです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。","Others won’t see your name. Use EMP for questions and tips. A question costs 3 EMP. If you have less than 3 EMP, one standard question is free every 24 hours. Boosts and extensions cost extra.")],
+      [t("答えが届く","Receive replies"),t("届いた回答は順番に読めます。回答が来ないこともあります。報酬は読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。","Replies are not guaranteed. The first three people whose replies you read earn 1 EMP each. A larger budget can reward more people.")],
       [t("チップ","Tip"),t("チップは回答ごとに1回、1 EMPを贈れます。","You can tip 1 EMP once per reply.")]
-    ].map(([title,body],i)=>"<section><strong>"+(i+1)+"　"+title+"</strong><p>"+body+"</p></section>").join("")+"</div>"+
+    ].map(([title,body],i)=>'<section><h3><span>'+(i+1)+'</span>'+title+'</h3><p>'+body+'</p></section>').join("")+"</div>"+
       terms(),
     t("閉じる", "Close"),
     () => {},
@@ -3105,17 +3174,29 @@ $("#menu").onclick = () => {
   if (innerWidth <= 760) {
     document.body.classList.add("open");
     $("main").inert = true;
-    $("#hide").focus();
   }
+  drawerState();
+  $("#hide").focus();
 };
+function drawerState(){
+  const menu=$("#menu");
+  if(data){
+    menu.setAttribute("aria-controls","sidebar");
+    menu.setAttribute("aria-expanded",String(innerWidth<=760 ?
+      document.body.classList.contains("open") : !document.body.classList.contains("collapsed")));
+  }else{
+    menu.removeAttribute("aria-controls");
+    menu.removeAttribute("aria-expanded");
+  }
+}
 $("#hide").onclick = () => {
-  document.body.classList.remove("open");
-  $("main").inert = false;
   if (innerWidth > 760) document.body.classList.add("collapsed");
+  closeDrawer();
 };
 function closeDrawer() {
   document.body.classList.remove("open");
   $("main").inert = false;
+  drawerState();
   $("#menu").focus();
 }
 document.addEventListener("keydown", (ev) => {
@@ -3140,6 +3221,7 @@ document.addEventListener(
 );
 matchMedia("(max-width: 760px)").onchange = () => {
   if (document.body.classList.contains("open")) closeDrawer();
+  else drawerState();
 };
 const langs = [
   ["ja", "日本語"],
@@ -3248,20 +3330,24 @@ function amount(action, id) {
 }
 // Paint immediately. Serialize presence writes so rapid taps end on the last choice.
 function parkQuestion() {
-  if (draft.value || bundles.has("question"))
-    parkedAsk = {owner:scope, text:draft.value, config:{...cfg}, retry:retryDraft};
+  if (draft.value || bundles.has("question") || spendLimit || cfg.priority)
+    parkedAsk = {owner:scope, text:draft.value, config:{...cfg}, retry:retryDraft, limit:spendLimit};
+}
+function resumeQuestion() {
+  if (parkedAsk?.owner !== scope) return;
+  draft.value = parkedAsk.text;
+  Object.assign(cfg, parkedAsk.config);
+  retryDraft = parkedAsk.retry ?? null;
+  // price() still invalidates the limit if the base fee changed.
+  spendLimit = parkedAsk.limit ?? null;
+  parkedAsk = null;
 }
 function showMode(target) {
   if (mode === "ask" && !active && target === "answer") parkQuestion();
   sideRoot = "";
   reset((mode==="ask" && target==="answer") || (mode==="answer" && !!active && shortDrafts.has(active)));
   mode = target;
-  if (target === "ask" && parkedAsk?.owner === scope) {
-    draft.value = parkedAsk.text;
-    Object.assign(cfg, parkedAsk.config);
-    retryDraft = parkedAsk.retry;
-    parkedAsk = null;
-  }
+  if (target === "ask") resumeQuestion();
   render();
   reader.scrollTop = 0;
 }
@@ -3283,7 +3369,7 @@ async function changeMode(target) {
       if (!current()) return;
       confirmed = next;
     }
-  } catch (err) {
+  } catch {
     if (current()) {
       if (mode !== confirmed) showMode(confirmed);
       notice(t("切り替えできませんでした。通信を確認してください。","Couldn't switch. Check your connection."));
@@ -3309,21 +3395,25 @@ async function changeMode(target) {
     }
   }
 }
-async function action(a, id, q) {
+async function action(a, id) {
   if (modeFlight && ["prefs","skip","open","back","logout","erase"].includes(a)) {
     notice(t("切り替え中です", "Switching…"));
     return;
   }
   if (sendingQuick) return;
   if(a==="readAll" && data){
+    const focused = $("#histLabel").contains(document.activeElement);
     for(const r of data.replies)if(!r.mine)readReplies.add(r.id);
     try{localStorage.setItem("read:"+scope,JSON.stringify([...readReplies].slice(-600)))}catch{}
-    clearCards();render();return;
+    clearCards();render();
+    if(focused)($("#hist button") || $("#new")).focus({preventScroll:true});
+    return;
   }
   if(a==="guide")return guide();
   if (a === "offers") {
-    localStorage.setItem("whileWaiting:" + scope, offersOn() ? "off" : "on");
-    notice(offersOn()?t("他の質問を表示します。このブラウザに保存しました","Other questions on · saved in this browser"):t("自分の質問だけ表示します。このブラウザに保存しました","My questions only · saved in this browser"));
+    const saved=setPreference("whileWaiting:" + scope, offersOn() ? "off" : "on");
+    notice((offersOn()?t("他の質問を表示します","Other questions on"):t("自分の質問だけ表示します","My questions only")) +
+      (saved?t("。このブラウザに保存しました"," · saved in this browser"):t("（このページのみ）"," · this page only")));
     render();
     $("[data-a=offers]")?.focus({ preventScroll: true });
     return;
@@ -3354,7 +3444,7 @@ async function action(a, id, q) {
     sideRoot &&
     (a === "return" || a === "back" || (a === "mode" && id === "ask"))
   ) {
-    backToQuestion(!!draft.value.trim());
+    backToQuestion(!!draft.value.trim() || bundles.has(active));
     return;
   }
   if (
@@ -3402,6 +3492,7 @@ async function action(a, id, q) {
     return signin(a === "mode" && id === "answer" ? { mode: "answer" } : null);
   if (a === "mode" && id === "ask" && mode === "ask" && data.mode === "ask") {
     reset();
+    resumeQuestion();
     render();
     draft.focus({ preventScroll: true });
     return;
@@ -3420,12 +3511,7 @@ async function action(a, id, q) {
     if(draft.value)memo(composeKey(),"");
     reset();
     active = id;
-    if(!id && mode==="ask" && parkedAsk?.owner===scope){
-      draft.value=parkedAsk.text;
-      Object.assign(cfg,parkedAsk.config);
-      retryDraft=parkedAsk.retry;
-      parkedAsk=null;
-    }
+    if (!id && mode==="ask") resumeQuestion();
     if (shortDrafts.has(id)) {
       draft.value = shortDrafts.get(id).body;
       shortDrafts.delete(id);
@@ -3445,7 +3531,7 @@ async function action(a, id, q) {
       other = current.filter((k) => !langs.some(([c]) => c === k));
     sheet(
       t("回答言語", "Answer languages"),
-      '<div class="preferences">' +
+      '<div class="preferences"><small id="prefStatus" role="status" hidden></small>' +
         "<fieldset><legend>" +
         t("回答できる言語", "Languages you can answer in") +
         "</legend>" +
@@ -3476,7 +3562,7 @@ async function action(a, id, q) {
         "</details>" +
         '<p id="langError" role="alert"></p></div>',
       save(),
-      async (v) => {
+      async () => {
         await api("mode", {
           mode,
           tags: "",
@@ -3516,7 +3602,7 @@ async function action(a, id, q) {
     archive = [];
     readReplies.clear();
     tips.clear();paying.clear();deckRows=[];
-    localStorage.removeItem("read:" + scope);
+    try { localStorage.removeItem("read:" + scope); } catch {}
     await cache(true);
     dialog.close();
     render();
@@ -3635,7 +3721,10 @@ async function action(a, id, q) {
       confirmText(),
       async (v) => {
         await api(a, { p: active, ...(id ? { r: id } : {}), ...v });
-        if (a === "block") sideRoot ? backToQuestion(false) : reset();
+        if (a === "block") {
+          if (sideRoot) backToQuestion(false);
+          else reset();
+        }
         await sync(true);
       },
     );
@@ -3686,7 +3775,7 @@ document.addEventListener("click", async (ev) => {
   }
   el.disabled = true;
   try {
-    await action(el.dataset.a, el.dataset.id, el.dataset.q);
+    await action(el.dataset.a, el.dataset.id);
   } catch (err) {
     notice(err.message);
   } finally {
@@ -3740,13 +3829,18 @@ function updateSend() {
   draft.disabled = limit;
   if(mode==="answer")$("#price").textContent="";
 }
+let composingDraft = false;
+draft.addEventListener("compositionstart",()=>{composingDraft=true});
+draft.addEventListener("compositionend",()=>{composingDraft=false});
+draft.addEventListener("blur",()=>{composingDraft=false});
 draft.onkeydown = (ev) => {
   if (
     ev.key === "Enter" &&
     !ev.shiftKey &&
+    !composingDraft &&
     !ev.isComposing &&
     ev.keyCode !== 229 &&
-    (localStorage.shortcut !== "mod" || ev.ctrlKey || ev.metaKey) &&
+    (preference("shortcut") !== "mod" || ev.ctrlKey || ev.metaKey) &&
     innerWidth > 760
   ) {
     ev.preventDefault();
@@ -3797,6 +3891,7 @@ $("#composer").onsubmit = async (ev) => {
     draft.readOnly = true;
     $("#composer").setAttribute("aria-busy", "true");
     $("#price").disabled=true;
+    $("#price").removeAttribute("aria-label");
     $("#price").textContent = t("送信中…", "Sending…");
     try {
       const owner=scope;
@@ -4281,6 +4376,9 @@ async function replicaSync(account,enabled,join=false){
     return (repaired?t("控えを修復。","Copy repaired. "):"")+t("直近60秒の照合 ","Verified in last 60s ")+res.confirmed+"/3";
   }finally{replicaBusy=false}
 }
+function replicaEnabled(account) {
+  try { return localStorage.getItem("replica:"+account)==="on"; } catch { return false; }
+}
 function replicaSettings(parent,account){
   const area=document.createElement("details");
   const summary=document.createElement("summary"),note=document.createElement("p"),status=document.createElement("p");
@@ -4289,7 +4387,7 @@ function replicaSettings(parent,account){
   status.setAttribute("role","status");
   status.id="replica-status";
   status.dataset.account=account;
-  if(localStorage.getItem("replica:"+account)==="on"){
+  if(replicaEnabled(account)){
     status.textContent=t("照合待ち","Pending verification");
     area.addEventListener("toggle",()=>{if(area.open)queueReplicaAudit(true)});
   }
@@ -4324,7 +4422,7 @@ function showReplicaCount(account,ttl){
 let scheduledAccount,forceAudit=false;
 function queueReplicaAudit(force=false){
   const account=scope;
-  if(!data || !account || localStorage.getItem("replica:"+account)!=="on")return;
+  if(!data || !account || !replicaEnabled(account))return;
   if(!navigator.onLine)return;
   if(scheduledAccount!==account){
     clearTimeout(replicaEvent);
@@ -4337,7 +4435,7 @@ function queueReplicaAudit(force=false){
   replicaEvent=setTimeout(async()=>{
     replicaEvent=null;
     if(scope!==account || !data || document.hidden || !navigator.onLine ||
-        localStorage.getItem("replica:"+account)!=="on")return;
+        !replicaEnabled(account))return;
     if(replicaBusy){queueReplicaAudit();return}
     const forced=forceAudit;
     forceAudit=false;

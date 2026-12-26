@@ -1,5 +1,6 @@
 import { database } from "./db.mjs";
-import worker from "../dist/worker.mjs";
+import { createHash } from "node:crypto";
+import worker from "../dist/server/index.js";
 import assert from "node:assert/strict";
 const DB = database(),
   origin = "https://ne3xs.com";
@@ -12,7 +13,7 @@ const html = await guest.text();
 assert.match(html, /data-guest/);
 assert.match(
   html,
-  /property="og:image" content="https:\/\/ne3xs.com\/share.jpg"/,
+  /property="og:image" content="https:\/\/ne3xs\.com\/share\.jpg(?:\?v=[a-zA-Z0-9_-]+)?"/,
 );
 assert.match(html, /rel="canonical" href="https:\/\/ne3xs.com\/"/);
 assert.equal(guest.headers.get("cache-control"), "no-store");
@@ -21,6 +22,7 @@ assert.doesNotMatch(await user.text(), /data-guest/);
 for (const [path, type] of [
   ["/favicon.ico", "image/x-icon"],
   ["/share.jpg", "image/jpeg"],
+  ["/crystal.png", "image/png"],
   ["/robots.txt", "text/plain"],
   ["/sitemap.xml", "application/xml"],
 ]) {
@@ -36,6 +38,7 @@ for (const [path, type] of [
       await (await fetchPage(path, "GET", "__Host-ne3xs=abcd")).arrayBuffer(),
     ),
   );
+  if (path === "/crystal.png") assert.equal(bytes.readUInt32BE(), 0x89504e47);
   if (path === "/share.jpg") assert.equal(bytes.readUInt16BE(), 0xffd8);
   if (path === "/favicon.ico") assert.equal(bytes.readUInt16LE(2), 1);
   if (path === "/sitemap.xml")
@@ -54,14 +57,19 @@ const code = await (await fetchPage(script)).text();
 assert(!code.includes("/9j/4AAQ"));
 assert.equal((await fetchPage("/missing")).status, 404);
 console.log(
-  "PASS four cacheable public resources, only homepage in sitemap, no dynamic content, preview excluded from client JS",
+  "PASS five cacheable public resources, only homepage in sitemap, no dynamic content, preview excluded from client JS",
 );
-for (const path of [script, "/style.css?v="+script.slice(8,-3)]) {
+const style = html.match(/href="(\/style\.css\?v=[0-9a-f]{64})"/)[1];
+for (const path of [script, style]) {
   const anon=await fetchPage(path), signed=await fetchPage(path,"GET","__Host-ne3xs=abcd");
   assert.equal(anon.status,200);
   assert.match(signed.headers.get("Cache-Control"),/^public, .*immutable/);
   assert.equal(signed.headers.get("Set-Cookie"),null);
-  assert.equal(await anon.text(),await signed.text());
+  const bytes = Buffer.from(await anon.arrayBuffer());
+  assert.deepEqual(bytes, Buffer.from(await signed.arrayBuffer()));
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  assert.equal(path, path === script ? "/client-" + digest + ".js" : "/style.css?v=" + digest);
 }
+assert.doesNotMatch((await fetchPage("/style.css?v=old")).headers.get("Cache-Control"), /immutable/);
 assert.equal((await fetchPage("/api/sync/events")).headers.get("Cache-Control"),"no-store");
 console.log("PASS versioned assets identical; API remains no-store");

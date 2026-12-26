@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import {snapshot} from "../nexus/snapshot.mjs";
 import { notices } from "../nexus/notice.mjs";
 export { Notice } from "../nexus/notice.mjs";
@@ -27,13 +28,25 @@ import { favicon, share } from "../nexus/links.mjs";
 
 // These responses are identical for every request. The image is separate
 // from the browser bundle and is decoded only when a crawler asks for it.
+// Only the three build-time images can enter this cache. Never cache a
+// Response, request, stream, or user attachment across requests.
+const decodedImages = new Map<string, Uint8Array<ArrayBuffer>>();
+function imageBytes(path: string, data: string) {
+  let bytes = decodedImages.get(path);
+  if (!bytes) {
+    bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    decodedImages.set(path, bytes);
+  }
+  return bytes;
+}
+const crystalData = crystal.split(",")[1];
 function publicFile(path: string, head: boolean) {
   function file(type: string, data: string, binary = false) {
     return new Response(
       head
         ? null
         : binary
-          ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+          ? imageBytes(path, data)
           : data,
       {
         headers: {
@@ -48,7 +61,7 @@ function publicFile(path: string, head: boolean) {
       },
     );
   }
-  if (path === "/crystal.png") return file("image/png", crystal.split(",")[1], true);
+  if (path === "/crystal.png") return file("image/png", crystalData, true);
   if (path === "/favicon.ico") return file("image/x-icon", favicon, true);
   if (path === "/share.jpg") return file("image/jpeg", share, true);
   if (path === "/robots.txt")
@@ -79,8 +92,18 @@ const clientSource =
   moduleBody(contextSource, "planContext,levels") +
   js.replace(/^import .*;$/gm, "");
 const shell = html;
+// Version each immutable asset by its own response bytes, so changing one
+// does not evict the other. Store only completed strings across requests.
+async function assetDigest(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
 let bundlePath: string | undefined;
-export default {
+let styleVersion: string | undefined;
+const worker = {
   async fetch(
     request: Request,
     env: Cloudflare.Env,
@@ -96,7 +119,7 @@ export default {
     const observer = Reflect.get(env,"NE3XS_TEST_OBSERVER");
     const source = trace?.DB ?? env.DB;
     const scoped = typeof observer==="function"
-      ? measureBinding(source,channel,(m:any)=>observer(channel,m?.rows_read,m?.rows_written)).DB
+      ? measureBinding(source,channel,(m:{rows_read?:number,rows_written?:number})=>observer(channel,m?.rows_read,m?.rows_written)).DB
       : source;
     const owner=Reflect.get(env,"NE3XS_SYNC_OWNER");
     const pool=channel==="socket" && !trace && !observer && owner?.DB===source && source
@@ -147,20 +170,11 @@ export default {
       FF_EMP_MUTATIONS_PAUSED: Reflect.get(env, "FF_EMP_MUTATIONS_PAUSED"),
     };
     if (path === "/api/live") return socket(request, runtime);
-    if (
-      !bundlePath &&
-      (path === "/" || path.startsWith("/client-") || path === "/style.css")
-    ) {
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(JSON.stringify([clientSource, css])),
-      );
-      bundlePath =
-        "/client-" +
-        Array.from(new Uint8Array(digest), (b) =>
-          b.toString(16).padStart(2, "0"),
-        ).join("") +
-        ".js";
+    if (!bundlePath && (path === "/" || path.startsWith("/client-"))) {
+      bundlePath = "/client-" + (await assetDigest(clientSource)) + ".js";
+    }
+    if (!styleVersion && (path === "/" || path === "/style.css")) {
+      styleVersion = await assetDigest(css);
     }
     const response =
       path === bundlePath
@@ -182,7 +196,7 @@ export default {
                   )
                   .replace(
                     "/style.css",
-                    "/style.css?v=" + bundlePath!.slice(8, -3),
+                    "/style.css?v=" + styleVersion,
                   )
                   .replace("/ui.js", bundlePath!)
                   .replaceAll("NONCE", nonce),
@@ -210,6 +224,10 @@ export default {
                       headers: { "Content-Type": "text/css;charset=utf-8" },
                     })
                   : new Response("Not found", { status: 404 });
+    // Internal socket frames must never cross the HTTP boundary.
+    if (!("headers" in response)) return new Response(null, {
+      status: 500, headers: { "Cache-Control": "no-store" },
+    });
     response.headers.set(
       "Content-Security-Policy",
       `default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' wss://${url.host}; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`,
@@ -226,8 +244,8 @@ export default {
       (request.method === "GET" || request.method === "HEAD") &&
       (path === bundlePath ||
         (path === "/style.css" &&
-          bundlePath &&
-          url.searchParams.get("v") === bundlePath.slice(8, -3)))
+          styleVersion &&
+          url.searchParams.get("v") === styleVersion))
         ? "public, max-age=31536000, immutable"
         : ["/style.css", "/context.mjs", "/ui.js"].includes(path)
           ? "private, max-age=300"
@@ -238,3 +256,4 @@ export default {
     return response;
   },
 };
+export default worker;

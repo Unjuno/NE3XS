@@ -28,11 +28,12 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="NE3XS" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/crystal.png" as="image" />
     <link rel="stylesheet" href="/style.css" />
     <script nonce="NONCE" type="module" src="/ui.js"></script>
   </head>
   <body class="guest">
-    <aside>
+    <aside id="sidebar">
       <div class="brand">
         <svg class="bloomX" viewBox="0 0 40 40" aria-hidden="true" width="34" height="34"><defs><linearGradient id="irisSide" x2="1" y2="1"><stop stop-color="#37dbc7"/><stop offset=".49" stop-color="#8172ff"/><stop offset="1" stop-color="#ef87d9"/></linearGradient></defs><path fill="url(#irisSide)" d="M2 4Q11 1 16 10L20 17 25 9Q30 1 38 4L27 20 38 36Q29 39 24 30L20 23 15 31Q10 39 2 36L13 20Z"/><path fill="white" d="M20 12Q20 20 27 20Q20 20 20 28Q20 20 13 20Q20 20 20 12"/></svg>NE3XS <button id="hide" data-i="panel" aria-label="Close"></button>
       </div>
@@ -64,10 +65,11 @@
           <section id="feed"></section>
           <form id="composer">
             <small id="lease" role="status" aria-live="polite" hidden></small>
-            <textarea rows="2" maxlength="6000"></textarea>
+            <textarea rows="2" maxlength="6000" aria-describedby="remaining"></textarea>
             <div class="clips"></div>
-            <small id="remaining" hidden></small><div class="toolbar">
+            <div class="toolbar">
               <label class="pick"><span data-i="clip" aria-hidden="true"></span><input type="file" multiple accept="image/*,audio/*" /></label>
+              <small id="remaining" hidden></small>
               <button id="games" type="button" aria-haspopup="dialog">遊ぶ</button>
               <button type="button" id="boost" aria-pressed="false"></button
               ><button type="button" class="right" id="price" aria-haspopup="dialog"></button
