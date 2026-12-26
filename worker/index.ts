@@ -17,7 +17,7 @@ function poolFor(owner:object, source:object){
   }
   return cached.pool;
 }
-import { socket } from "../nexus/socket.mjs";
+import { socket, localHints } from "../nexus/socket.mjs";
 import contextSource from "../nexus/context.mjs?raw";
 import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
@@ -148,6 +148,9 @@ const worker = {
       FF_EMP_MUTATIONS_PAUSED: Reflect.get(env, "FF_EMP_MUTATIONS_PAUSED"),
     };
     if (path === "/api/live") return socket(request, runtime);
+    // Wake local socket subscribers for fallback HTTP writes as well.
+    if(request.method==="POST" && !runtime.notices && !runtime.hub && !runtime.feed)
+      Object.assign(runtime,{notices:localHints(db.routingScope ?? db)});
     const response =
       path === bundlePath
         ? new Response(clientSource, {

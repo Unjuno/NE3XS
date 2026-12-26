@@ -322,17 +322,33 @@ export async function socket(req, env) {
 
 // Best-effort, isolate-local wakeups only. No data or authorization is cached.
 const hintScopes=new WeakMap();
-function localHints(scope){
+export function localHints(scope){
   if(hintScopes.has(scope))return hintScopes.get(scope);
   const listeners=new Map();
   function notify(id){
-    for(const wake of listeners.get(id)??[])try{wake()}catch{}
+    // Resolve only the recipient's signal. Never perform socket I/O in
+    // the sender's context. Multiple events before the next read coalesce.
+    for(const signal of listeners.get(id)??[])signal.resolve();
   }
-  const feed={localHint:true,notify,assigned:notify,subscribe(id,wake){
+  const feed={localHint:true,get subscribers(){return listeners.size},notify,assigned:notify,subscribe(id,wake){
     const group=listeners.get(id)??new Set();
     listeners.set(id,group);
-    group.add(wake);
-    return ()=>{group.delete(wake);if(!group.size)listeners.delete(id)};
+    let active=true;
+    const signal={};
+    group.add(signal);
+    function wait(){
+      new Promise(resolve=>{signal.resolve=resolve}).then(()=>{
+        if(!active)return;
+        try{wake();wait()}catch{release()}
+      });
+    }
+    wait();
+    function release(){
+      active=false;
+      group.delete(signal);
+      if(!group.size && listeners.get(id)===group)listeners.delete(id);
+    }
+    return release;
   }};
   hintScopes.set(scope,feed);
   return feed;

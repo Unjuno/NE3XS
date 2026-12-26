@@ -2305,18 +2305,24 @@ body[data-mode].guest.home #workspace #composer[data-ask] textarea{
 #passkeyNote [data-i]{display:flex;color:var(--violet)}
 #passkeyNote svg{width:15px;height:15px}
 #feed .questionProgress{
-  display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;
-  border-bottom:1px solid var(--line);padding:0 0 15px;line-height:1.5
+  display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;
+  background:linear-gradient(90deg,#d1b4ff66,var(--line) 47%,#80ebf247) bottom / 100% 1px no-repeat;
+  padding:0 0 12px;line-height:1.5
 }
-#feed .questionProgress>div{display:grid;gap:2px}
-#feed .questionProgress .offerSwitch{margin:0;font-size:13px;gap:7px}
+#feed .questionProgress>div{display:grid;justify-items:start;gap:3px}
+#feed .questionProgress .offerSwitch{margin:0;font-size:13px;gap:7px;min-height:44px}
 #feed .questionProgress .offerSwitch>span{flex:none}
+@media(max-width:374px),(min-width:761px){
+  #feed .questionProgress>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+}
 @media(max-width:374px){
-  #feed .questionProgress>div{display:flex;align-items:center;gap:12px}
   #feed .questionProgress{padding-bottom:3px}
 }
-#feed .questionProgress strong{color:var(--violet);font-size:14px;font-weight:650}
-#feed .questionProgress time{color:var(--quiet);font-size:13px;font-variant-numeric:tabular-nums}
+#feed .questionProgress strong{
+  font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;
+  color:#deccff;background:#c3a2ff16;padding:2px 8px;border-radius:7px
+}
+#feed .questionProgress time{color:var(--quiet);font-size:13px;font-variant-numeric:tabular-nums;text-wrap:balance}
 #feed :is(#waitHint,.moreWaiting){font-size:13px;line-height:1.65;text-wrap:pretty;color:var(--soft)}
 #feed .moreWaiting{border-top:1px solid var(--hairline);padding-inline:0}
 #feed .delivery{display:flex;align-items:center;gap:12px}
@@ -2329,18 +2335,17 @@ body[data-mode].guest.home #workspace #composer[data-ask] textarea{
 #feed:has(.questionProgress) :is(.delivery,.offerSwitch,#waitHint){padding-inline:0}
 @media(max-width:360px),(max-height:450px){
   #passkeyNote:not([hidden]){font-size:12px;margin-top:8px}
-  #feed .questionProgress{column-gap:10px}
 }
 /* Continuous answer reader. The scroll container owns touch, wheel and inertia. */
 body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px;align-self:flex-start;margin:0 auto;padding-bottom:36px}
 #feed:has(.answerStream,.questionProgress) .threadHead{margin:0;min-height:40px}
 #feed:has(.answerStream,.questionProgress) .bubble{font-weight:680;letter-spacing:.005em;line-height:1.48;font-size:clamp(21px,2.3vw,26px);border:none;margin:4px 0 14px;padding:0}
-#feed .answerStream article.response{margin:0;padding:20px 0 16px;display:block;border:none;scroll-margin-top:48px}
+#feed .answerStream article.response{margin:0;padding:14px 0;display:block;border:none;scroll-margin-top:48px;overflow-wrap:anywhere}
 #feed .answerStream article.response+.response{border-top:1px solid var(--hairline)}
 #feed .answerStream .replyText,#feed .answerStream .received,#feed .answerStream .wordScore{grid-column:1/-1;min-width:0}
-#feed .answerStream .replyText{margin:3px 0 6px;line-height:1.76;font-size:18px;max-width:34em;letter-spacing:.01em;overflow-wrap:anywhere}
+#feed .answerStream .replyText{margin:6px 0;line-height:1.76;font-size:18px;max-width:34em;letter-spacing:.01em;overflow-wrap:anywhere;white-space:pre-wrap;text-wrap:pretty}
 #feed .answerStream .actions{display:flex;align-items:center;gap:0;justify-content:space-between;margin:0}
-#feed .answerStream .actions [data-a=tip]{min-height:44px;margin:4px 4px 4px 0;font-weight:600}
+#feed .answerStream .actions [data-a=tip]{min-height:44px;margin:0 4px 0 0;font-weight:600}
 #feed .answerStream .actions [data-a=tip]:is(:hover,:focus-visible){background:var(--wash);color:var(--ink)}
 #feed .answerStream .actions button{padding:0 8px}
 #feed .answerStream .actions [data-a=more]{margin:0}
@@ -2351,27 +2356,30 @@ body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px
 #feed .answerStream .response:has(.actions>[data-a=more]:only-child) .actions{grid-column:2;grid-row:1}
 #feed .answerStream .actions button[data-a=more]{min-width:44px;min-height:44px;color:var(--quiet)}
 #feed :is(.threadHead,.answerStream) button.more{letter-spacing:1px;font-size:14px}
-#feed .answerStream article.response{overflow-wrap:anywhere}
 #feed .answerStream .received{margin:6px 0 4px}
 @media(max-width:760px){
  body main.thread #workspace:has(.answerStream,.questionProgress){padding-inline:19px;padding-bottom:20px}
  #feed:has(.answerStream,.questionProgress) .threadHead{margin-inline:-7px}
  #feed:has(.answerStream,.questionProgress) .bubble{margin:3px 0 10px}
- #feed .answerStream article.response{display:block;padding:18px 0 10px}
- #feed .answerStream .replyText{margin:9px 0 5px;font-size:17px;line-height:1.72}
+ #feed .answerStream article.response{padding-block:12px}
+ #feed .answerStream .replyText{margin:7px 0;font-size:17px;line-height:1.72}
  #feed .answerStream .received{margin-left:0}
  #feed .answerStream .actions{justify-content:flex-start}
  #feed .answerStream .actions [data-a=more]{margin-left:auto}
- #feed .answerStream .actions [data-a=tip]{min-height:44px}
 }
 #feed:has(.answerStream,.questionProgress) .bubble{text-wrap:balance;line-break:strict}
 #feed:has(.answerStream,.questionProgress) .bubble:lang(ja){word-break:auto-phrase}
-#feed .answerStream .replyText{white-space:pre-wrap;text-wrap:balance}
 #feed .answerStream .replyText:lang(ja){word-break:auto-phrase}
 #feed .answerStream .actions button:focus-visible{outline-offset:1px}
 @media(min-width:761px){
- #feed .answerStream article.response{padding-block:14px}
- #feed .answerStream .replyText{margin-bottom:9px}
+ /* The sidebar already contains New question. Align the remaining menu
+    with the title only when no status or earlier conversation precedes it. */
+ body:not(.collapsed) #feed:has(.questionProgress) .threadHead:has(>[data-a=back]+small:empty+[data-a=more]):has(+.bubble){
+   float:right;margin:-4px 0 0 12px
+ }
+}
+@media(max-height:600px){
+ #feed .answerStream article.response{padding-block:7px}
 }
 body[data-mode] #feed .received{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0;align-items:center}
 #feed .clipRow{display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:thin;min-width:0}
@@ -2527,7 +2535,8 @@ body[data-mode] #sheet .funds{font-weight:800;margin:6px 0}
 .answerStream .replyText:not(:empty){position:relative;padding-inline-start:18px}
 .answerStream .replyText:not(:empty):before{
   content:"";position:absolute;inset-inline-start:1px;top:calc(.5lh - 3.5px);
-  width:7px;height:7px;border-radius:50%;background:var(--voice)
+  width:7px;height:7px;border-radius:50%;background:var(--voice);
+  box-shadow:0 0 10px color-mix(in srgb,var(--voice) 40%,transparent)
 }
 body[data-mode] #sheet .preferences>label{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.5fr);gap:8px;min-height:56px}
 body[data-mode] #sheet .preferences>label select{min-width:0;width:100%}
@@ -2559,6 +2568,9 @@ body[data-mode] #workspace #composer .toolbar #price:disabled{
 body[data-mode] textarea::placeholder{color:var(--soft)}
 body[data-mode] #sheet:has(#age) :is([data-a=login],.policies button){color:#d2baff;text-decoration-color:#d2baff80;text-underline-offset:4px}
 body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{background:#c4a5ff1b;color:#dcc7ff}
+body[data-mode] #feed .answerStream .actions button[data-a=tip]{
+  border-block:6px solid transparent;background-clip:padding-box
+}
 body[data-mode] #workspace #composer .toolbar #send:disabled,body[data-mode] #workspace #quick button[type=submit]:disabled,body[data-mode] #sheet #apply:disabled{background:#30303d;color:#aaaabd}
 body[data-mode] #sheet :is(input,select){background:var(--tint);color:var(--ink);border-color:var(--line)}
 body[data-mode] #sheet .gameList button:hover{background:var(--tint)}
@@ -2600,10 +2612,12 @@ body[data-mode] #model button:has(.unreadCount){gap:6px}
   margin:8px 6px 2px;padding:10px 2px 0;border-top:1px solid var(--line);
   color:var(--ink);font-size:14px;text-align:left
 }
-#earnRow small{display:block;font-size:12px;line-height:1.5;color:var(--soft);margin-top:2px}
+#earnRow small{display:block;font-size:12px;line-height:1.5;color:var(--soft);margin-top:2px;text-wrap:balance}
 body[data-mode] #workspace #earnRow button{
   white-space:nowrap;flex:none;min-height:44px;padding:0 15px;border-radius:999px;
-  background:var(--wash);color:var(--violet);font-size:14px;font-weight:700
+  color:#c3f6f9;font-size:14px;font-weight:650;
+  background:linear-gradient(155deg,#c8fbff1f,transparent 60%),#92e6f012;
+  box-shadow:inset 0 1px #e0ffff3d,inset 0 0 0 1px #baf9ff29
 }
 @media(max-width:440px){
   body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])){flex-wrap:nowrap}
@@ -2612,13 +2626,14 @@ body[data-mode] #workspace #earnRow button{
   body[data-mode] #workspace #composer .toolbar #price:not(:empty){min-width:0;line-height:1.25}
 }
 @media(max-width:365px){
+  body[data-mode] #workspace #earnRow button{padding-inline:10px;font-size:13px}
+  #earnRow:not([hidden]){font-size:13px;margin-inline:0}
   body[data-mode] #workspace #composer .toolbar #boost{font-size:0;gap:0;flex:0 0 44px;justify-content:center}
   body[data-mode] #workspace #composer .toolbar:has(#price:not(:empty)) #boost svg{display:block}
   body[data-mode] #workspace #composer .toolbar #boost[aria-pressed=true] svg{fill:currentColor}
   body[data-mode] #workspace #composer .toolbar #price:not(:empty){text-wrap:balance;padding-inline:5px}
 }
 #hist .unreadDot{color:#caabff}
-body[data-mode] #workspace #earnRow button{background:#372954;color:#dfccff}
 /* Reserve space for the shortfall and keep transient status off the action. */
 @media(max-width:760px){
   body[data-mode].home:not(.guest) main #workspace:has(#earnRow:not([hidden])){

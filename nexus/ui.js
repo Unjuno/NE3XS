@@ -151,7 +151,7 @@ function shortage(cost) {
   if (!data || cost * 1e6 <= data.balance) return "";
   return t(
     "あと" + emp(cost * 1e6 - data.balance) + "必要です",
-    emp(cost * 1e6 - data.balance) + " more needed",
+    "Need " + emp(cost * 1e6 - data.balance) + " more",
   );
 }
 const quick = $("#quick"),
@@ -654,10 +654,12 @@ function historyButtons(hist, a) {
   if (count) {
     const badge = askTab.querySelector(".unreadCount") || document.createElement("span");
     badge.className = "unreadCount";
-    badge.textContent = count > 99 ? "99+" : String(count);
+    // Flex gap is visual only. Separate the count in the text used by voice controls.
+    badge.textContent = count > 99 ? " 99+" : " "+count;
     badge.setAttribute("aria-hidden","true");
     if(!badge.isConnected)askTab.append(badge);
-    askTab.ariaLabel = t("聞く、未読の回答"+count+"件","Ask, "+count+(count===1?" unread reply":" unread replies"));
+    askTab.ariaLabel = t("聞く"+badge.textContent+(count>99?"、未読の回答"+count+"件":"件の未読回答"),
+      "Ask"+badge.textContent+(count>99?", "+count:"")+(count===1?" unread reply":" unread replies"));
   } else {
     askTab.querySelector(".unreadCount")?.remove();
     askTab.removeAttribute("aria-label");
@@ -2389,7 +2391,7 @@ function price() {
   row.hidden = !missing;
   if(missing){
     $("#shortfall").textContent = missing;
-    $("#earnRule").textContent = t("先に読まれた3人に各1 EMP","Earn 1 EMP if your reply is among the first three read");
+    $("#earnRule").textContent = t("先に読まれた3人に各1 EMP","The first 3 replies read earn 1 EMP each");
     const earn = row.querySelector("button");
     earn.textContent = t("答えて稼ぐ","Answer to earn");
     earn.disabled = busy || preparing || !!modeFlight;
@@ -2467,12 +2469,12 @@ function questionProgress(p, showOffers) {
   if (!Number.isFinite(end.getTime())) return showOffers ? offerSwitch() : "";
   const deadline = deadlineFormats.get(locale).format(end);
   return '<div class="questionProgress"><div><strong role="status" aria-atomic="true"></strong><time datetime="' +
-    end.toISOString() + '">' + e(t(deadline+" まで受付","Open until "+deadline)) + '</time></div>' +
+    end.toISOString() + '">' + e(t(deadline+" まで受付","Until "+deadline)) + '</time></div>' +
     (showOffers ? offerSwitch() : "") + '</div>';
 }
 function offerSwitch() {
   return '<button type="button" class="offerSwitch" role="switch" data-a="offers" aria-checked="' +
-    offersOn() + '"><span></span>' + t("待つ間にほかの質問も表示","Show other questions while I wait") + "</button>";
+    offersOn() + '"><span></span>' + t("ほかの質問も表示","Show other questions") + "</button>";
 }
 function historyHint() {
   return innerWidth <= 760

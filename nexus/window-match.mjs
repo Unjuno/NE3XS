@@ -55,35 +55,37 @@ export function automatic(rows,draw=()=>crypto.getRandomValues(new Uint8Array(1)
  return {picks};
 }
 const buckets=new WeakMap();
-export function enqueue(db,row){
- return new Promise((resolve,reject)=>{
-  let group=buckets.get(db);
-  if(!group){
-    group=[];buckets.set(db,group);
-    setTimeout(()=>flush(db,group),4);
-  }
-  group.push({row,resolve,reject});
-  if(group.length>=64)flush(db,group);
- });
-}
-async function flush(db,group){
- if(buckets.get(db)!==group)return;
- buckets.delete(db);
- try{
-   const {picks,jump}=automatic(group.map(x=>x.row));
-   if(jump){
-     const {from,to,id}=jump;
-     // No unrelated first offer should wait for the paid SQL round trip.
-     group.forEach((item,i)=>{if(i!==from && i!==to)item.resolve(picks[i])});
-     // Suppress the original offer only after a successful database commit.
-     // The promoted offer itself was already inserted by promote().
-     try{
-       if(await group[to].row.promote(id,group[from].row.question))picks[from]=[];
-     }catch{console.warn("Priority not confirmed; retaining ordinary plan")}
-     group[from].resolve(picks[from]);
-     group[to].resolve(picks[to]);
-     return;
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// Each request owns its timers and database operations. A timer registered
+// by a different Worker request cannot keep this request alive. Only plain
+// candidate data and the final plan are visible across contexts.
+export async function enqueue(db,{promote,...row}){
+ let group=buckets.get(db);
+ if(!group || Date.now()>=group.cutoff){
+   group={rows:[],cutoff:Date.now()+4};
+   buckets.set(db,group);
+ }
+ const i=group.rows.push(row)-1;
+ if(group.rows.length<64)await sleep(Math.max(0,group.cutoff-Date.now()));
+ if(!group.plan){
+   if(buckets.get(db)===group)buckets.delete(db);
+   group.plan=automatic(group.rows);
+ }
+ const {picks,jump}=group.plan;
+ if(jump && i===jump.to){
+   // The winning bidder alone may perform its conditional, paid write.
+   try{
+     group.promoted=!!await promote(jump.id,group.rows[jump.from].question);
+   } catch {
+     group.promoted=false;
+     console.warn("Priority not confirmed; retaining ordinary plan");
    }
-   group.forEach((item,i)=>item.resolve(picks[i]));
- }catch(err){group.forEach(item=>item.reject(err))}
+ }else if(jump && i===jump.from){
+   // A canceled bidder must not strand a normal offer. The ordinary
+   // insertion also checks for a competing commit inside SQL.
+   for(let attempt=0;group.promoted===undefined && attempt<40;attempt++)
+     await sleep(Math.min(25,2+attempt*2));
+   if(group.promoted)return [];
+ }
+ return picks[i];
 }

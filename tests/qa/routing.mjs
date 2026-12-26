@@ -182,10 +182,11 @@ async function run(db, users, questions) {
   );
   const recipients = delivered.filter((x) => x.prompts.length);
   const replyPhaseMs = ms(elapsed());
-  const received = new Set();
+  const received = new Set(), counts = new Array(questions).fill(0);
   await Promise.all(
     askers.map(async (who, i) => {
       const { replies } = await call("collect", who, "sync/events");
+      counts[i] = replies.length;
       for (const r of replies) {
         assert.equal(r.p, sent[i].id);
         assert(!received.has(r.id), "duplicate visible answer");
@@ -219,6 +220,10 @@ async function run(db, users, questions) {
     recipients: recipients.length,
     answers: received.size,
     unanswered: questions - first.size,
+    within1s: [...first.values()].filter((n) => n <= 1000).length,
+    perQuestion: latency(counts),
+    histogram: counts.reduce((a,n) => {a[n]=(a[n]??0)+1;return a},{}),
+    maxInbox: Math.max(...delivered.map(x=>x.prompts.length)),
     routedMs,
     deliveryMs: latency(recipients.map((x) => x.time)),
     firstReplyMs: latency([...first.values()]),

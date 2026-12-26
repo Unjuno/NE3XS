@@ -161,3 +161,176 @@ test("a failed batch cannot authorize users or replay their quota writes", async
   assert.equal(raw.prepare("select count(*) n from limits").get().n, 0);
   assert.equal(total(), rows.length);
 });
+
+test("parallel upgrades verify each slot, preserve the meter and consume no read quota", async (t) => {
+  pin(t);
+  const { db, raw, session, account, total } = setup(t);
+  const a = account("A"),
+    b = account("B"),
+    disabled = account("disabled", 0);
+  const upgrade = async (token) => {
+    let id;
+    const response = await api(
+      new Request("https://example.test/api/live/check", {
+        headers: { cookie: "__Host-ne3xs=" + token, "X-NE3XS-Client": "1" },
+      }),
+      {
+        DB: db,
+        meterInBatch: true,
+        onActor: (u) => {
+          id = u;
+        },
+      },
+    );
+    return [response.status, id];
+  };
+  const values = await Promise.all(
+    [
+      session(a),
+      session(disabled),
+      session(b),
+      session(b, -1),
+      uuid(),
+      session(a),
+    ].map(upgrade),
+  );
+  assert.deepEqual(values, [
+    [200, a],
+    [401, undefined],
+    [200, b],
+    [401, undefined],
+    [401, undefined],
+    [200, a],
+  ]);
+  assert.equal(total(), 6);
+  assert.equal(raw.prepare("select count(*) n from limits").get().n, 0);
+});
+
+test("same actor, two tabs, two reply parents, no receipt crossover or duplicate writes", async (t) => {
+  const minute = pin(t);
+  const { db, raw, session, account, total } = setup(t);
+  const viewer = account("reader"),
+    other = account("other"),
+    owner = account("owner");
+  const tokens = [session(viewer), session(viewer)];
+  const rows = [0, 1].map((i) => {
+    const p = uuid();
+    raw
+      .prepare(
+        "insert into prompts values(?,?,'post','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+600,0)",
+      )
+      .run(p, owner);
+    raw
+      .prepare("insert into assignments values(?,?,?,unixepoch(),0)")
+      .run(p, viewer, uuid());
+    return { p, key: uuid(), body: "reply " + i };
+  });
+  let grouped = 0;
+  const batch = db.batch;
+  db.batch = (queries) => {
+    const result = batch(queries);
+    if (result[1]?.results[0]?.slot !== undefined) {
+      grouped++;
+      result[1].results.reverse();
+      result[2].results.reverse();
+    }
+    return result;
+  };
+  async function post(token, { p, key, body }) {
+    const origin = "https://example.test";
+    const response = await api(
+      new Request(origin + "/api/reply", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          cookie: "__Host-ne3xs=" + token,
+          "X-NE3XS-Client": "1",
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify({ p, body, ask: 0 }),
+      }),
+      { DB: db, meterInBatch: true },
+    );
+    return { status: response.status, ...(await response.json()) };
+  }
+  const [a, b, c] = await Promise.all([
+    post(tokens[0], rows[0]),
+    post(tokens[1], rows[1]),
+    post(session(other), rows[0]),
+  ]);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.notEqual(a.id, b.id);
+  assert.equal(c.status, 404);
+  const replay = await Promise.all([
+    post(tokens[0], rows[1]),
+    post(tokens[1], rows[0]),
+    post(tokens[0], { ...rows[1], body: "different" }),
+  ]);
+  assert.deepEqual(
+    replay.map((r) => r.id),
+    [b.id, a.id, undefined],
+  );
+  assert.equal(replay[2].error, "KEY_CONFLICT");
+  const limit = viewer + ":w" + minute;
+  raw.prepare("update limits set n=59 where k=?").run(limit);
+  const limited = await Promise.all(
+    tokens.map((token, i) => post(token, rows[i])),
+  );
+  assert.deepEqual(limited.map((r) => r.status).sort(), [200, 429]);
+  assert.equal(raw.prepare("select n from limits where k=?").get(limit).n, 60);
+  assert.equal(raw.prepare("select count(*) n from responses").get().n, 2);
+  for (const [i, id] of [a.id, b.id].entries()) {
+    const row = raw
+      .prepare("select p,u,body from responses where id=?")
+      .get(id);
+    assert.deepEqual(
+      [row.p, row.u, row.body],
+      [rows[i].p, viewer, rows[i].body],
+    );
+  }
+  assert(grouped >= 3);
+  assert.equal(total(), 8);
+});
+
+test("a burst excludes disabled accounts and tolerates an unconfirmed presence refresh", async (t) => {
+  pin(t);
+  const { db, raw, session, account, sync, total } = setup(t);
+  const ids = Array.from({ length: 128 }, (_, i) => account("refresh" + i));
+  const disabled = account("disabled", 0);
+  const auth = [...ids, disabled].map((u) => session(u));
+  raw.exec(
+    "update users set seen=unixepoch()-12; insert or replace into config values('gc',unixepoch()+600)",
+  );
+  const prepare = db.prepare;
+  let touched = 0;
+  db.prepare = (q) => {
+    const stmt = prepare(q);
+    if (q.startsWith("update users not indexed set seen=")) {
+      const all = stmt.all;
+      stmt.all = () => {
+        touched += all().results.length;
+        return { results: [] }; // simulate a lost CAS confirmation, use the fallback path
+      };
+    }
+    return stmt;
+  };
+  const reply = await Promise.all(auth.map((token) => sync(token)));
+  assert.equal(reply.at(-1).status, 401);
+  assert(
+    reply
+      .slice(0, -1)
+      .every((r, i) => r.status === 200 && r.tags === "refresh" + i),
+  );
+  assert.equal(total(), 129);
+  assert(touched > 0);
+  assert.equal(
+    raw
+      .prepare(
+        "select count(*) n from users where seen<unixepoch()-5 and active=0",
+      )
+      .get().n,
+    1,
+  );
+});
