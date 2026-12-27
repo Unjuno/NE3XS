@@ -4,6 +4,12 @@ This file governs all autonomous and assisted implementation, testing, deploymen
 
 ---
 
+## 0. Current owner-directed product baseline (2026-12-27)
+
+Before planning or optimizing, read `docs/PRODUCT_BASELINE-2026-12-27.md`. It records the latest owner-directed product scope and optimization objective, separately from implementation choices. Explicitly reconcile conflicts with legacy specifications before runtime changes; do not silently revive obsolete features, alter economic rules, or weaken any safety, ledger, privacy, budget or release gate. This documentation update alone does not authorize deployment.
+
+---
+
 ## 1. Authority & Source of Truth Hierarchy
 
 When resolving any ambiguity during implementation, follow this strict precedence:
