@@ -1312,9 +1312,9 @@ async function handle(req, env, usage) {
   const shortlist = (p, fresh = false, width=matcher?.width??16) => {
     // Fresh roots and account IDs are independent server-generated UUIDs. Seek
     // from the root ID, wrap once, then shuffle eligible peers before ranking.
-    // Check for enough recent responders on active_users before probing up to
-    // 512 IDs. Stop at 16 eligible peers (64 on later waves). Sparse windows fall back to the
-    // complete time-indexed pool, not a fixed cap on eligible responders.
+    // Stream up to 128 IDs per requested peer for low-density languages.
+    // Dense pools still stop at 16 eligible peers (64 on later waves).
+    // A miss always falls back to the complete time-indexed pool.
     const probe = !liveIds && !matcher && !p.preferred && (fresh || p.kind==="adaptive");
     const widthNeeded=fresh ? 16 : 64;
     const pivot=probe && (fresh ? p.id : uuid());
@@ -1322,7 +1322,7 @@ async function handle(req, env, usage) {
     const seek = probe && `probe as not materialized (
         select * from (select ${columns} from users where id>=? order by id)
         union all
-        select * from (select ${columns} from users where id<? order by id) limit 512
+        select * from (select ${columns} from users where id<? order by id) limit ${128*widthNeeded}
       ), checked as not materialized (
         select id,tags,cap,seen,lang,${busy} busy from probe as users
         where ${baseEligible("?", "?", "?")}
@@ -1376,14 +1376,23 @@ async function handle(req, env, usage) {
     );
   };
   async function dispatch(target = null, firstPass = false, direct = null) {
-    // Filter before LIMIT. Skips release capacity but remain in the exclusion set.
+    // On global sweeps prove absence of supply once per repeated waiting
+    // language in this SQL snapshot. A positive result never grants access:
+    // blocks, quotes, skips and ownership remain prompt-specific.
     const pool = direct
       ? [direct]
       : await all(
           `
       with available_users as not materialized (
         select id,lang from users where mode='answer' and active=1 and ${present()} and ${hasRoom}
-      )
+      ) ${target ? "" : `,
+      repeated as materialized (
+        select q.lang from waiting_first w cross join prompts q on q.id=w.pending
+        where w.until_ts>unixepoch() group by q.lang having count(*)>1
+      ), unavailable as materialized (
+        select lang from repeated where lang is not null and not exists(
+          select 1 from available_users a where instr(','||a.lang||',',','||repeated.lang||',')>0)
+      )`}
       select id,u,kind,tag,lang,length(body)<=140 brief,(select preferred from follow_routes where child=prompts.id) preferred, case when kind!='adaptive' then n
         when created > ?-15 then 3 when created > ?-45 then 6
         when created<=unixepoch()-60 and ${pressure === 0 && !target ? "1" : "0"}=1 and not exists(select 1 from waiting_first where until_ts>unixepoch())
@@ -1394,7 +1403,7 @@ async function handle(req, env, usage) {
           and not exists(select 1 from blocks where (u=spare.id and v=prompts.u) or (v=spare.id and u=prompts.u))
           limit 1 offset 43) then 12 else 10 end as wave,
         (select count(*) from assignments where p=prompts.id and skip=0) as occupied, ${takenAliases}
-      from prompts where ${open} and kind!='follow' ${target ? "and id=?" : ""}
+      from prompts where ${open} and kind!='follow' ${target ? "and id=?" : "and lang not in (select lang from unavailable)"}
         and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))
         and occupied < wave
         and (occupied=0 or not exists(select 1 from composing t join assignments i on i.p=t.p and i.u=t.u and i.skip=0
@@ -2433,7 +2442,7 @@ async function handle(req, env, usage) {
       b.ultra || b.bounty || b.kind!=="adaptive" || (b.goal && b.goal!=="speed")))fail("INVALID_INPUT");
   if(path==="reply" && b.ask)fail("INVALID_INPUT");
   if(path==="tip" && b.amount!==1)fail("INVALID_INPUT");
-  let viewedUser,replyEvent;
+  let viewedUser,refillCheck;
   let result = { ok: true },
     direct = null,
     tx = [];
@@ -2642,12 +2651,17 @@ async function handle(req, env, usage) {
 
     } else if (path === "skip" || path === "reply") {
       if (owner) fail("FORBIDDEN", 403);
-      if (path === "skip")
+      if (path === "skip") {
+        // A skipped root can re-enter waiting_first, but cannot refill this
+        // person's slot. Only check other roots. The receipt precedes the batch.
+        if (me.mode === "answer") refillCheck = tx.length + 1;
         tx.push(
-          sql("update assignments set skip=1 where p=? and u=?", p.id, u),
+          sql(`update assignments set skip=1 where p=? and u=?
+            returning exists(select 1 from waiting_first
+              where until_ts>unixepoch() and pending<>?) pending`, p.id, u, p.id),
           sql("update users set seen=0 where id=? and mode='ask'", u),
         );
-      else {
+      } else {
         result.id = uuid();
 
         tx.push(
@@ -2678,7 +2692,7 @@ async function handle(req, env, usage) {
           // After the guarded response, read the queue flag in the event write.
           sql("insert into user_events(u,p,at) values(?,?,?) returning exists(select 1 from waiting_first where until_ts>unixepoch()) pending",p.u,p.id,now),
         );
-        replyEvent=tx.length; // One receipt will be prepended before batch execution.
+        refillCheck=tx.length; // One receipt will be prepended before batch execution.
         // Same atomic batch as the response. First voice is free, then
         // charge once per new voice. Never queue arrears for unfunded replies.
         if (env.FF_EMP_MUTATIONS_PAUSED!=="true") {
@@ -2783,11 +2797,9 @@ async function handle(req, env, usage) {
       now,
     ),
   );
-  // Check the next unserved question after inserting the reply. Bundle the
-  // read into its transaction so the acknowledgement needs no extra trip.
-  // Avoid compiling the ordered refill query for an empty queue. Recheck
-  // inside the write batch so arrivals during preflight still get dispatched.
-  let next;
+  // Replies and skips both release capacity. Check inside the write batch,
+  // then run the ordered lookup only if a first delivery could be pending.
+  let pending = false;
   const refill = () =>
     sql(
       // Always start with undelivered IDs, even on a database without planner stats.
@@ -2827,7 +2839,7 @@ async function handle(req, env, usage) {
       direct.extra=!!b.priority;
       direct.initialCandidates=saved.at(-1).results;
     }
-    if (path === "reply" && saved[replyEvent]?.results[0]?.pending) next={pending:true};
+    if (refillCheck !== undefined) pending = !!saved[refillCheck]?.results[0]?.pending;
   } catch (e) {
     let saved = await replay();
     if (saved) return saved;
@@ -2844,15 +2856,16 @@ async function handle(req, env, usage) {
     try{env.feed?.notify(replyParent.u)}catch{}
     env.notices?.notify(replyParent.u);
     env.hub?.notify(replyParent.u,result.id);
-    // Refill only a vacant first slot, never run the entire routing sweep on a reply.
+  }
+  if (path === "skip")
+    await dispatch(b.p).catch(() => console.warn("Redispatch deferred"));
+  if (pending) {
     try {
-      if (next?.pending) next = await refill().first();
+      const next = await refill().first();
       if (next) await dispatch(next.id, true);
     } catch {
       console.warn("Queue delivery deferred");
     }
   }
-  if (path === "skip")
-    await dispatch(b.p).catch(() => console.warn("Redispatch deferred"));
   return json(result);
 }

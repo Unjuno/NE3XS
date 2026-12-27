@@ -489,24 +489,12 @@ svg {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.waiting {
-  display: inline-block;
-  color: var(--green);
-  letter-spacing: 3px;
-  animation: pulse 0.85s alternate infinite;
-  margin-right: 5px;
-}
 @keyframes pulse {
   from {
     opacity: 0.38;
   }
   to {
     opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .waiting {
-    animation: none;
   }
 }
 body {
@@ -847,28 +835,7 @@ article {
   mask-image: radial-gradient(ellipse, #000 8%, transparent 70%);
   opacity: 0.17;
 }
-.waiting {
-  display: inline-flex;
-  gap: 4px;
-  animation: none;
-  vertical-align: middle;
-}
-.waiting i {
-  width: 5px;
-  height: 5px;
-  background: currentColor;
-  border-radius: 50%;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .waiting i {
-    animation: searchWave 1.35s ease-in-out infinite;
-  }
-  .waiting i:nth-child(2) {
-    animation-delay: 0.15s;
-  }
-  .waiting i:nth-child(3) {
-    animation-delay: 0.3s;
-  }
   #hero::before {
     animation: pulse 5s ease-in-out alternate infinite;
     opacity: 1;
@@ -877,19 +844,6 @@ article {
       color-mix(in srgb, var(--green) 19%, transparent) 0.85px,
       transparent 1.2px
     );
-  }
-}
-@keyframes searchWave {
-  0%,
-  60%,
-  100% {
-    opacity: 0.3;
-    transform: translateY(0);
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-3px);
-    box-shadow: 0 0 8px var(--jade);
   }
 }
 dialog:has(.preferences) {
@@ -2056,7 +2010,7 @@ dialog .title #x{color:var(--soft)}
   #composer #send:enabled:hover,#quick button:enabled:hover,#sheet .solid:hover{background:var(--action)}
 }
 @media(prefers-reduced-motion:reduce){
-  .waiting i,.incoming,.beacon{animation:none}
+  .incoming,.beacon{animation:none}
   button,#composer{transition:none}
 }
 /* A transient excerpt follows the thumb. Selection commits on release. */
@@ -2151,12 +2105,13 @@ body[data-mode] #feed .received button,body[data-mode] .clips button{background:
 body[data-mode] #feed .replyText{color:var(--ink)}
 body[data-mode] #feed.inbox:has(.inlineOffer){padding:15px 18px 6px;border-radius:24px 24px 0 0;background:var(--paper);box-shadow:0 -4px 18px #14142009;border:1px solid var(--line);border-bottom:none;margin:0}
 body[data-mode] #feed.inbox .inlineOffer{padding:0;border:0;background:none;box-shadow:none;margin:0}
-body[data-mode] #feed.inbox .entryTag h2{font-size:13px;color:var(--soft);font-weight:500}
+body[data-mode] #feed.inbox .entryTag h2{font-size:14px;color:var(--aqua);font-weight:600}
 body[data-mode] #feed.inbox .previewText{font-size:20px;line-height:1.55;font-weight:650;margin:5px 0 20px}
 body.home #workspace #quick:not([hidden]){border-radius:0 0 24px 24px;border-top:0;padding:10px 15px 14px;position:static}
 body.home #quick textarea{background:var(--tint);border-radius:22px;padding:10px 14px;min-height:44px}
-body[data-mode] #feed.inbox .standby{margin:0;min-height:100px;padding:10px}
-body[data-mode] #feed.inbox .beacon{background:var(--wash);color:var(--caret)}
+body[data-mode] #feed.inbox .standby{margin:0;padding:16px 12px 22px;border-radius:24px}
+body[data-mode] #feed.inbox .standby strong{display:block;font-size:16px;line-height:1.55;text-wrap:balance}
+body[data-mode] #feed.inbox .beacon{background:var(--wash);color:var(--caret);border-radius:50%;margin:10px auto 22px}
 body[data-mode] #sheet .solid{background:#0c0c0e;color:white}
 body[data-mode] aside{background:var(--side)}
 body[data-mode] aside .brand > svg{display:none}
@@ -2267,14 +2222,19 @@ body[data-mode].guest.home #workspace #composer[data-ask] textarea{
   color:#deccff;background:#c3a2ff16;padding:2px 8px;border-radius:7px
 }
 #feed .questionProgress time{color:var(--quiet);font-size:13px;font-variant-numeric:tabular-nums;text-wrap:balance}
-#feed :is(#waitHint,.moreWaiting){font-size:13px;line-height:1.65;text-wrap:pretty;color:var(--soft)}
+#feed :is(#waitHint,.moreWaiting){font-size:14px;line-height:1.65;text-wrap:pretty;color:var(--soft)}
 #feed .moreWaiting{border-top:1px solid var(--hairline);padding-inline:0}
-#feed .delivery{display:flex;align-items:center;gap:12px}
-#feed .delivery[role=status]{padding-block:26px 6px;font-size:16px;color:var(--ink);font-weight:550}
-#feed .delivery .waiting{flex:none;gap:5px;margin:0;padding:0}
-#feed .delivery .waiting i:nth-child(2){color:#b0bffa}
-#feed .delivery .waiting i:nth-child(3){color:var(--aqua)}
-#feed:has(.questionProgress) .delivery+#waitHint{padding-inline-start:37px}
+#feed .delivery[role=status]{
+  display:flex;align-items:center;gap:10px;line-height:1.5;text-wrap:balance;
+  padding-block:22px 6px;font-size:16px;color:var(--ink);font-weight:550
+}
+#feed .delivery>span{
+  display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;
+  color:var(--violet);background:#cfb5ff18
+}
+#feed .delivery[data-mark=answer]>span{color:var(--aqua);background:#81e6eb18}
+#feed .delivery+#waitHint{padding-inline-start:44px}
+#feed:has(.questionProgress) .delivery+#waitHint{padding-inline-start:38px}
 #feed .offerSwitch{line-height:1.5}
 #feed:has(.questionProgress) :is(.delivery,.offerSwitch,#waitHint){padding-inline:0}
 @media(max-width:360px),(max-height:450px){
@@ -2388,7 +2348,6 @@ body[data-mode] header #balance[hidden]{display:none}
 #threadTray button:last-child {font-size:19px;min-width:44px;min-height:44px;color:var(--soft)}
 #threadTray :is(strong,span) {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:14px}
 #threadTray strong {font-size:13px;color:var(--notice)}
-.moreWaiting {font-size:13px}
 
 /* Input states and compact suggestions */
 body[data-mode] #workspace #composer .toolbar #send:disabled,
@@ -2697,7 +2656,7 @@ body[data-mode] aside{border-inline-end:1px solid var(--hairline)}
 body[data-mode] aside #new{box-shadow:inset 0 0 0 1px var(--hairline)}
 body[data-mode] aside #hist button.current{box-shadow:inset 2px 0 var(--accent)}
 body[data-mode] #feed .received button[data-slot]{color:var(--ink)}
-body[data-mode] #sheet .funds,.waiting i{color:var(--accent)}
+body[data-mode] #sheet .funds{color:var(--accent)}
 body[data-mode] #sheet :is([data-a=erase],[data-a=remove],[data-a=block]){color:#ff999e}
 body[data-mode] #sheet :is(input,select):focus-visible,
 body[data-mode] button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

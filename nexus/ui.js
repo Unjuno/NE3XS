@@ -2205,6 +2205,7 @@ async function sync(force = false, starter) {
       render();
     } else {
       offline = true;
+      updateRouteStatus();
       connectionFailures++;
       $("#retrySync").hidden=false;
       $("#retrySync").textContent=t("今すぐ再接続","Retry now");
@@ -2349,6 +2350,33 @@ function historyHint() {
   return innerWidth <= 760
     ? t("回答はあとで左上のメニューから読めます。","Read replies later from the top-left menu.")
     : t("画面を閉じても「最近の質問」から読めます。","You can leave and read replies later under Recent.");
+}
+// Keep the status node and adjacent controls mounted across typing updates.
+// An assignment confirms routing, not that anyone has read the question.
+function updateRouteStatus(p) {
+  const status = $("#feed .delivery[role=status], #feed .standby strong");
+  if (!status) return;
+  const reconnect = t("再接続を待っています", "Waiting to reconnect");
+  if (status.parentElement.classList.contains("standby")) {
+    const label = offline ? reconnect : t("質問が届くとここに表示されます", "New questions will appear here");
+    if (status.textContent !== label) status.textContent = label;
+    return;
+  }
+  let label, mark = "route";
+  if (offline) label = reconnect;
+  else if (p.accepted) label = t("配信状況を確認しています", "Checking delivery");
+  else if (p.writing) {
+    mark = "answer";
+    label = t("相手が回答を書いています", "Someone is typing");
+  } else if (p.delivered) {
+    mark = "ask";
+    label = t("配信済み・回答待ちです", "Routed · Waiting for a reply");
+  } else if (p.kind === "follow") {
+    label = t("今は返信を受け付けていません", "Not accepting replies right now");
+  } else label = t("回答できる人を探しています", "Looking for someone to answer");
+  if (status.textContent === label) return;
+  status.dataset.mark = mark;
+  status.innerHTML = '<span aria-hidden="true">' + icon(mark) + '</span>' + e(label);
 }
 // The quick form is outside the live feed. Repainting the feed must not
 // replace the focused input, break IME composition or retarget a draft.
@@ -2831,9 +2859,7 @@ function render() {
         t("届いた質問", "Incoming questions") +
         '</h2></div><div class="standby"><div class="beacon">' +
         icon("answer") +
-        "</div><strong>" +
-        t("質問を待っています", "Listening for questions") +
-        "</strong></div>";
+        '</div><strong role="status"></strong></div>';
   }
   if (p) {
     let live = data.prompts.some((x) => x.id === p.id),
@@ -2905,28 +2931,7 @@ function render() {
     if (accepting) out += questionProgress(p, showOffers);
     else if (showOffers) out += offerSwitch();
     if (!rs.length && !a && !closed) {
-      const waiting = p.accepted
-        ? t("送信しました", "Sent")
-        : p.writing
-          ? t("相手が回答を書いています", "Someone is typing")
-          : p.delivered
-            ? t(
-                "回答を待っています",
-                "Waiting for answers",
-              )
-            : p.kind === "follow"
-              ? t(
-                  "今は返信を受け付けていません",
-                  "Not accepting replies right now",
-                )
-              : t(
-                  "回答できる人を探しています",
-                  "Looking for someone to answer",
-                );
-      out +=
-        '<div class="delivery" role="status"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>' +
-        waiting +
-        "</div>";
+      out += '<div class="delivery" role="status" aria-atomic="true"></div>';
       const card =
         offersOn() &&
         !pausedReply &&
@@ -2948,7 +2953,7 @@ function render() {
       stream={rows:rs,live,award:!!(live && !closed && p.bounty)};
       out+='<section class="answerStream" aria-label="'+t("回答一覧","Replies")+'"></section>';
       if (accepting)
-        out+='<div class="delivery moreWaiting"><span class="waiting" aria-hidden="true"><i></i><i></i><i></i></span>'+historyHint()+'</div>';
+        out+='<div class="delivery moreWaiting">'+historyHint()+'</div>';
     }
   }
   if (showOffers && deckRows.length) {
@@ -2997,6 +3002,7 @@ function render() {
     releaseFiles();
     lastFeed=out;
   }
+  if ((p && !a && !deckRows.length) || (a && !p)) updateRouteStatus(p);
   // Keep the count outside the HTML diff so a new reply never remounts earlier replies.
   const progress=$("#feed .questionProgress strong");
   if (progress) {
@@ -3007,11 +3013,6 @@ function render() {
   const list=$("#feed .answerStream");
   if(list && stream){
     updateAnswers(list,stream);
-    const dots=$("#feed .moreWaiting .waiting");
-    if(dots && dots.dataset.last!==stream.rows.at(-1)?.id){
-      dots.dataset.last=stream.rows.at(-1)?.id;
-      for(const animation of dots.getAnimations({subtree:true}))animation.currentTime=0;
-    }
     trackReader();
   }
   freshAnswers.clear();
@@ -4294,6 +4295,7 @@ window.addEventListener("offline", () => {
   networkEpoch++;
   lostNetwork = true;
   offline = true;
+  updateRouteStatus();
   retryLive = Math.max(retryLive, Date.now() + 60000);
   stopLive();
   $("#note").textContent = t("オフラインです。下書きはこの画面に残ります。", "Offline. Your draft stays here.");
