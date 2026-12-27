@@ -16,7 +16,7 @@ with sync_playwright() as pw:
    if path=='ui.js':
     return r.fulfill(body=pathlib.Path('nexus/ui.js').read_text()+'\nwindow.testRender=render;window.testInbox=()=>data.prompts.filter(p=>!p.mine).map(p=>p.body);',content_type='text/javascript')
    if not path.startswith('api/'):
-    if path in ['','style.css','ui.js','context.mjs','links.mjs','recover.mjs','replica.mjs','socket.mjs']:
+    if path in ['','crystal.png','style.css','ui.js','context.mjs','links.mjs','recover.mjs','replica.mjs','socket.mjs']:
      return r.fulfill(path='nexus/'+(path or 'index.html'),content_type='text/javascript' if path.endswith('mjs') else None)
     return r.abort()
    print(json.dumps(dict(url=req.url,headers={**req.all_headers(),"cf-connecting-ip":nets[req.frame.page]},method=req.method,body=req.post_data)),file=proc.stdin,flush=True)
@@ -57,37 +57,30 @@ with sync_playwright() as pw:
    p.click('article [data-a=open]');p.wait_for_selector('.bubble')
   a=page(0)
   assert a.locator("#model button").all_text_contents()==["聞く","答える"]
-  assert a.inner_text("#games")=="遊ぶ"
-  assert a.evaluate('getComputedStyle(document.body).colorScheme')=='light'
+  assert not a.locator("#games, #playWords, #suggest, [data-game]").count()
+  assert 'dark' in a.evaluate('getComputedStyle(document.body).colorScheme')
   for target,phrase in [("terms","1 EMP"),("privacy","150問")]:
    a.evaluate("key=>location.hash=key",target);a.wait_for_selector("dialog[open] .legal")
    assert phrase in a.inner_text(".legal")
    assert a.eval_on_selector("#fields","el=>el.scrollWidth<=el.clientWidth+1")
    a.click("#x");a.wait_for_selector("dialog",state="hidden")
   if os.getenv('UX_CAPTURE'):a.wait_for_timeout(500);a.screenshot(path=f'/tmp/home{W}.png')
-  frame(a,'01   初めての NE3XS  ·  質問の入力',3)
+  frame(a,'01   初めての NE3XS  ·  質問を書く',3)
   assert a.locator('#model button').count()==2
-  for i in range(3):
-   a.click('#games');a.click(f'[data-game="{i}"]');a.wait_for_selector('#roundTiles');a.click('#apply')
-   assert '✦' in a.input_value('#composer textarea')
-   a.fill('#composer textarea','')
-  a.click('#games');a.click('#suggest');assert a.input_value('#composer textarea')
-  a.fill('#composer textarea','')
   line=a.locator('#composer textarea')
-  line.fill("下書き")
+  assert a.is_disabled('#send')
+  y=line.bounding_box()['y']
+  q='月にひとつ持っていくなら？'
+  line.fill(q)
+  assert a.is_enabled('#send')
   for lang in ("en","ja"):
    a.click("#language")
-   assert a.get_attribute("html","lang")==lang and line.input_value()=="下書き"
+   assert a.get_attribute("html","lang")==lang and line.input_value()==q
    assert not a.is_visible('dialog')
-  line.fill("")
-  print("PASS header language and draft",W)
-  y=line.bounding_box()['y']
-  assert abs(line.bounding_box()['y']-y)<1
-  a.fill('#composer textarea','月にひとつ持っていくなら？');q=a.input_value('#composer textarea')
-  assert q=='月にひとつ持っていくなら？'
+  line.focus()
   assert abs(line.bounding_box()['y']-y)<1 and line.evaluate('el=>document.activeElement===el')
-  print('PASS composer anchor',W)
-  frame(a,'02   文章で質問  ·  送信前に編集できます',2)
+  print("PASS header language and composer anchor",W)
+  frame(a,'02   質問の下書き  ·  送信前に編集できます',2)
   a.click('#send');a.wait_for_selector('#age');frame(a,'02   初回登録  ·  パスキーを使う',2)
   a.click('dialog [data-a=terms]');a.wait_for_selector('.legal')
   a.click('dialog [data-a=privacy]');a.click('#x')
@@ -200,23 +193,23 @@ with sync_playwright() as pw:
   b.click('#model [data-id=answer]');b.wait_for_selector('#feed h2')
   b.locator('article[data-card]').filter(has_text=q2).wait_for(timeout=24000)
   pinned=b.locator('article[data-card]').get_attribute("data-card")
-  a.click("#model [data-id=ask]");a.wait_for_selector("#games");a.click('#games');a.wait_for_selector('[data-game]');frame(a,'05   A  ·  遊ぶからゲームを選択',2)
-  a.click('[data-game="2"]');a.wait_for_selector('#roundTiles')
-  frame(a,'05   続きの一行  ·  物語の始まりを選ぶ',2)
-  a.click('#apply');a.wait_for_selector('dialog',state='hidden')
-  story=a.input_value('#composer textarea')
-  a.click('#send');a.wait_for_selector('.bubble .roundCard')
+  # C has only answered so far and can still ask a free question.
+  q3='家を出る前に必ずすることは？'
+  c.wait_for_selector('#composer textarea')
+  assert not c.locator('#games, [data-game]').count()
+  write(c,q3,'05   C  ·  新しい質問を送信')
+  c.locator('.bubble').filter(has_text=q3).wait_for()
   for retry in range(120):
-   if story in b.evaluate('window.testInbox()'):break
+   if q3 in b.evaluate('window.testInbox()'):break
    b.wait_for_timeout(150)
-  assert story in b.evaluate('window.testInbox()')
+  assert q3 in b.evaluate('window.testInbox()')
   assert b.locator('article[data-card]').get_attribute('data-card')==pinned
   print('PASS new arrival keeps previous skip target',W)
-  receive(b,'続きの一行')
-  line=next(v for k,v in [('影','夕方、影は日焼けして帰ってきた。'),('手紙','封を開けると、今日の僕の返事が入っていた。'),('終電','車掌が「次は地球です」と笑った。')] if k in story)
-  write(b,line,'05   B  ·  物語の続きを書く')
-  a.get_by_text(line,exact=True).first.wait_for(timeout=30000)
-  frame(a,'05   A  ·  二人で作った物語',3)
+  receive(b,q3)
+  line='窓から空を見て、傘がいるか決めます。'
+  write(b,line,'05   B  ·  新しい質問に答える')
+  c.get_by_text(line,exact=True).first.wait_for(timeout=30000)
+  frame(c,'05   C  ·  回答を受信',3)
   for p in [a,b,c,d]:
    p.click('#account');p.click('[data-a=erase]');p.click('#apply')
    p.wait_for_url('**/#deleted');p.wait_for_selector('body.guest')

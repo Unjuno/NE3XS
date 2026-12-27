@@ -68,7 +68,6 @@ const paths = {
   star: "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 18l-5.8 2.9 1.1-6.5-4.7-4.6 6.5-.9Z",
   menuLines:"M3 5h18M3 12h18M3 19h18",
   profileA:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0",
-  playCube:"M12 2 21 7V17L12 22 3 17V7ZM3 7l9 5 9-5M12 12V22M7 13v.5M16 16v.5M18 12v.5M12 7h.2",
   boltA:"M14 2 4 14h7l-1 8 10-12h-7Z",
   panel: "M4 4H20V20H4ZM10 4V20",
   plus: "M12 4V20M4 12H20",
@@ -1729,8 +1728,8 @@ const policyText = {
     ],
     [
       "質問と回答","Questions and replies",
-      "質問は回答できる人に自動で配信されます。相手の名前は表示されません。ゲームのお題も含め、同じ質問に回答できるのは1人1回です。投稿の権利は投稿者に残り、運営に配信・表示・安全対応に必要な利用を許諾します。回答の有無・速さ・正確さは保証しません。",
-      "Questions are matched automatically without showing names. Each person may answer once per question, including game prompts. You retain your rights and allow delivery, display and safety processing. Replies, speed and accuracy are not guaranteed.",
+      "質問は回答できる人に自動で配信されます。相手の名前は表示されません。同じ質問に回答できるのは1人1回です。投稿の権利は投稿者に残り、運営に配信・表示・安全対応に必要な利用を許諾します。回答の有無・速さ・正確さは保証しません。",
+      "Questions are matched automatically without showing names. Each person may answer once per question. You retain your rights and allow delivery, display and safety processing. Replies, speed and accuracy are not guaranteed.",
     ],
     [
       "禁止事項と対処",
@@ -1767,8 +1766,8 @@ const policyText = {
     [
       "共有と保存期間",
       "Sharing and retention",
-      "質問とゲームのお題は配信先に表示します。回答を読めるのは質問者とその回答を書いた人です。旧版で共有した引用は、引用先の相手にも表示されます。新しい質問に過去の回答は自動で付きません。本文は受付期限の24時間後から順次消去します。旧版で引用された部分は、最後の参照先の期限から24時間後まで保持します。",
-      "Matched recipients see questions and game prompts. Each answer is shown to its author and the asker. Recipients of older quotes can also see the quoted text. New questions do not automatically include past answers. Text cleanup begins 24 hours after expiry. Legacy quotes are kept until 24 hours after the last referencing question expires.",
+      "質問は配信先に表示します。回答を読めるのは質問者とその回答を書いた人です。旧版で共有した引用は、引用先の相手にも表示されます。新しい質問に過去の回答は自動で付きません。本文は受付期限の24時間後から順次消去します。旧版で引用された部分は、最後の参照先の期限から24時間後まで保持します。",
+      "Matched recipients see questions. Each answer is shown to its author and the asker. Recipients of older quotes can also see the quoted text. New questions do not automatically include past answers. Text cleanup begins 24 hours after expiry. Legacy quotes are kept until 24 hours after the last referencing question expires.",
     ],
     [
       "配信と集計","Matching and statistics",
@@ -1868,136 +1867,6 @@ let lastWork = -Infinity,
   touched = -Infinity,
   sentPulse = -Infinity,
   editing = "";
-// A round is an ordinary question. Never trust message text to authorize spending.
-const wordDecks=[
- ["月","鏡","郵便局","砂漠","水族館","雲","灯台","駅"],
- ["猫","ロボット","幽霊","探偵","宇宙人","魔女","ペンギン","王様"],
- ["鍵","手紙","プリン","長靴","傘","時計","切符","花束"],
- ["moon","mirror","airport","desert","aquarium","cloud","lighthouse","station"],
- ["cat","robot","ghost","detective","alien","witch","penguin","king"],
- ["key","letter","pudding","boots","umbrella","clock","ticket","flowers"]
-];
-function wordPrompt(words,english){
-  return (english?"Three in one":"三語でひとこと")+" ✦ "+words.join(" / ")+"\n"+
-    (english?"Use all three words in one short story.":"この3語をすべて使って、短い物語を作ってください。");
-}
-function readWords(body){
-  if(!body || body.length>180 || !body.includes(" ✦ "))return null;
-  const english=body.startsWith("Three in one");
-  const words=body.split("\n")[0].split(" ✦ ")[1]?.split(" / ");
-  if(words?.length!==3 || !words.every((w,i)=>wordDecks[i+(english?3:0)].includes(w)))return null;
-  return body===wordPrompt(words,english)?words:null;
-}
-function wordHits(words,text){
-  const parts=text.normalize("NFKC").toLowerCase().split(/[^a-z]+/);
-  return words.filter(w=>/^[a-z]/.test(w)?parts.includes(w):text.normalize("NFKC").includes(w));
-}
-function tiles(words,hits=[]){
-  return '<div class="wordTiles">'+words.map(w=>'<span class="'+(hits.includes(w)?"hit":"")+'">'+(hits.includes(w)?"✓ ":"")+e(w)+'</span>').join("")+'</div>';
-}
-function gameList(){
-  return [
-    {title:t("三語でひとこと","Three in one"),hint:t("3つの言葉を使って物語を作る","Tell a story with three words"),mark:"✦"},
-    {title:t("究極の二択","Pick a side"),hint:t("どちらかを選んで理由を一言","Choose one and say why"),mark:"⇄",
-     items:en?[["Fly","Breathe underwater"],["Visit the past","See the future"],["Talk to animals","Speak every language"]]:
-       [["空を飛べる","海の中で暮らせる"],["過去に戻れる","未来を見られる"],["動物と話せる","世界中の言葉を話せる"]],
-     rule:t("どちらを選ぶ？ 理由も一言添えてください。","Which would you pick? Tell us why.")},
-    {title:t("続きの一行","One more line"),hint:t("物語の続きを一行だけ書く","Continue the story in one line"),mark:"✎",
-     items:en?[["A letter arrived from my future self."],["The last train stopped on the moon."],["My shadow took the day off."]]:
-       [["明日の自分から、手紙が届いた。"],["終電で眠って、目を覚ますと月だった。"],["今朝、影が仕事を休むと言い出した。"]],
-     rule:t("この物語の続きを一行で書いてください。","What happens next? Add just one line.")}
-  ];
-}
-function roundText(game,items){
-  return game.title+" ✦ "+items.join(" / ")+"\n"+game.rule;
-}
-function matchRound(body){
-  if(!body?.includes(" ✦ ")||body.length>180)return;
-  for(const game of gameList().slice(1)){
-    const items=game.items.find(v=>roundText(game,v)===body);
-    if(items)return {game,items};
-  }
-}
-function openGames(){
-  const games=gameList();
-  sheet(t("遊ぶ","Play"),'<div class="gameList">'+games.map((g,i)=>
-    '<button type="button" data-game="'+i+'"><span>'+g.mark+'</span><div><b>'+e(g.title)+'</b><small>'+e(g.hint)+'</small></div>›</button>'
-  ).join("")+'</div><p>'+t("お題を送ると、ほかの人が回答で参加します。通常の質問と同じ配信条件です。","Send a prompt to play through replies. Standard question costs apply.")+'</p>');
-  $("#sheetTitle").tabIndex=-1; $("#sheetTitle").focus({preventScroll:true});
-  for(const button of all("[data-game]"))button.onclick=()=>{
-    const g=games[Number(button.dataset.game)];
-    if(!g.items)return threeWords();
-    let current;
-    sheet(g.title,'<div class="roundCard"><div id="roundTiles"></div><p>'+e(g.rule)+'</p><button type="button" id="redeal">↻ '+t("引き直す","Shuffle")+'</button></div>',t("お題をセット","Use prompt"),()=>{
-      if(busy||mode!=="ask"||draft.value.trim())return;
-      draft.value=roundText(g,current);
-      draft.dispatchEvent(new Event("input"));
-      requestAnimationFrame(()=>draft.focus());
-    });
-    const deal=()=>{
-      const pool=g.items.filter(v=>v!==current);
-      current=pool[Math.floor(Math.random()*pool.length)];
-      $("#roundTiles").innerHTML=tiles(current);
-    };
-    $("#redeal").onclick=deal;
-    deal();
-  };
-}
-function roundCard(body){
-  const round=matchRound(body);
-  if(round)return '<div class="roundCard"><b>✦ '+e(round.game.title)+'</b>'+tiles(round.items)+e(round.game.rule)+'</div>';
-  const words=readWords(body);
-  return words?'<div class="roundCard"><b>✦ '+e(body.split(" ✦ ")[0])+'</b>'+tiles(words)+e(body.split("\n")[1])+'</div>':e(body);
-}
-function wordScore(body,text){
-  const words=readWords(body);
-  if(!words)return "";
-  const hits=wordHits(words,text);
-  return '<small class="wordScore">'+(hits.length===3?"✦ ":"")+hits.length+" / 3 "+t("語","words")+"</small>";
-}
-function trackWords(input,body){
-  const words=readWords(body);
-  let bar=input.parentElement.querySelector(".wordTrack");
-  if(!words){bar?.remove();return}
-  if(!bar){
-    bar=document.createElement("div");
-    bar.className="wordTrack";
-    bar.setAttribute("aria-live","polite");
-    input.before(bar);
-  }
-  const hits=wordHits(words,input.value);
-  bar.innerHTML=tiles(words,hits)+"<b>"+hits.length+"/3</b>";
-}
-
-$("#games").onclick=()=>{
-  if(busy||mode!=="ask"||draft.value.trim())return;
-  openGames();
-};
-function threeWords(){
-  if(busy||draft.value.trim()||mode!=="ask")return;
-  const english=en;
-  let words;
-  const deal=()=>{
-    const prior=words;
-    words=wordDecks.slice(english?3:0,english?6:3).map((deck,i)=>{
-      const choices=deck.filter(w=>w!==prior?.[i]);
-      return choices[Math.floor(Math.random()*choices.length)];
-    });
-    $("#roundTiles").innerHTML=tiles(words);
-  };
-  sheet(t("三語でひとこと","Three in one"),
-    '<div class="roundCard"><b>'+t("お題のカード","Your cards")+'</b><div id="roundTiles"></div><button id="redeal" type="button">↻ '+t("引き直す","Shuffle")+'</button></div><p>'+
-    t("3つの言葉で短い物語を募集します。全部使えたらクリア。好きな作品にはチップを贈れます。","Invite tiny stories using all three words. Tip your favorites.")+
-    '</p><p>'+t("お題は下書きに入ります。通常の質問と同じ配信条件で、ゲーム専用の参加費はありません。","This creates a draft. Standard question costs apply. There is no game entry fee.")+'</p>',
-    t("お題をセット","Use these words"),()=>{
-      if(draft.value.trim()||busy||mode!=="ask")return;
-      draft.value=wordPrompt(words,english);
-      draft.dispatchEvent(new Event("input"));
-      requestAnimationFrame(()=>draft.focus());
-    });
-  deal();
-  $("#redeal").onclick=deal;
-};
 function fitAsk(){
   if(CSS.supports("field-sizing","content"))return;
   draft.style.height="";
@@ -2526,7 +2395,7 @@ function invitation(q, side = false, paused = false) {
     '</div><div class="previewText"' +
     (inline ? ' id="quickQuestion"' : "") +
     ">" +
-    roundCard(q.body) +
+    e(q.body) +
     "</div>" + fileLinks(q) +
     (inline ? "" : '<div class="choices">' + open + skip + "</div>") +
     "</article>"
@@ -2534,13 +2403,18 @@ function invitation(q, side = false, paused = false) {
 }
 function countText(field,indicator){
   const left=field.maxLength-field.value.length;
-  indicator.hidden=field===shortText ? left>500 : !field.value.length;
+  const hidden=field===shortText ? left>500 : !field.value.length;
+  if (indicator.hidden!==hidden) indicator.hidden=hidden;
+  if (hidden) {
+    if (indicator.textContent) indicator.textContent="";
+    return;
+  }
   indicator.classList.toggle("nearLimit",left<=100);
-  indicator.textContent=left?t("残り"+left,""+left+" left"):t("入力上限です","Limit reached");
+  const label=left?t("残り"+left,left+" left"):t("入力上限です","Limit reached");
+  if (indicator.textContent!==label) indicator.textContent=label;
 }
 function resizeShort() {
   countText(shortText,$("#quickRemaining"));
-  trackWords(shortText,promptBy(shortId)?.body);
   if (!quick.hidden && !CSS.supports("field-sizing","content")) {
     const top=shortText.scrollTop;
     shortText.style.height="auto";
@@ -2701,15 +2575,15 @@ function backToQuestion(keep) {
   render();
   $("#scroll").scrollTop = 0;
 }
-function replyContent(p,r){
+function replyContent(r){
   return '<div class="replyText" data-reply="'+e(r.id)+'">'+e(r.body)+"</div>"+
-    fileLinks(r)+wordScore(p.body,r.body);
+    fileLinks(r);
 }
 // Cache only the inputs that affect an attached row. Never retain a whole
 // snapshot. Wallet changes replace controls without interrupting a reveal,
 // text selection or an audio clip in the same article.
 const displayedAnswers=new WeakMap();
-function updateAnswers(list,p,{rows,live,award}){
+function updateAnswers(list,{rows,live,award}){
   const canTip=live && !tipReason(), newCards=[];
   let cursor=list.firstElementChild, byId, changed=false;
   for(const r of rows){
@@ -2729,7 +2603,7 @@ function updateAnswers(list,p,{rows,live,award}){
     let el=byId?byId.get(r.id):cursor;
     const old=displayedAnswers.get(el);
     const tip=!live ? "" : r.tipped||tips.has(r.id) ? "sent" : canTip ? "tip" : "";
-    const same=old && old.en===en && old.question===p.body && old.body===r.body && old.media===r.media;
+    const same=old && old.en===en && old.body===r.body && old.media===r.media;
     if(!same || old.tip!==tip || old.award!==award){
       if(!el){
         el=document.createElement("article");
@@ -2738,14 +2612,14 @@ function updateAnswers(list,p,{rows,live,award}){
       }
       if(!same){
         finishReveal(el);
-        el.innerHTML=replyContent(p,r)+'<div class="row actions"></div>';
+        el.innerHTML=replyContent(r)+'<div class="row actions"></div>';
         changed=true;
       }
       el.lastElementChild.innerHTML=
         (tip==="sent"?'<small>'+t("贈りました","Tip sent")+'</small>':
          tip==="tip"?btn("tip",t("1 EMPを贈る","Tip 1 EMP"),r.id):"")+
         (award?btn("release",t("懸賞を渡す","Award"),r.id):"")+moreBtn(r.id);
-      displayedAnswers.set(el,{en,question:p.body,body:r.body,media:r.media,tip,award});
+      displayedAnswers.set(el,{en,body:r.body,media:r.media,tip,award});
     }
     if(el!==cursor)list.insertBefore(el,cursor);
     cursor=el.nextElementSibling;
@@ -2788,8 +2662,6 @@ function renderControls(a){
   if (document.title !== title) document.title = title;
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
   $("#menu").title=data?t("履歴と設定","History and settings"):t("設定","Settings");
-  $("#games").innerHTML=icon("playCube")+t("遊ぶ","Play");
-  $("#games").ariaLabel=$("#games").title=t("遊ぶ・お題を選ぶ","Play or choose a prompt");
   $("#settings").innerHTML = icon("settings") + t("設定", "Settings");
   $("#account").innerHTML = data
     ? icon("profileA")
@@ -3023,7 +2895,7 @@ function render() {
         ctx.map((x) => "<div>" + e(x) + "</div>").join("") +
         "</details>";
     if(a&&p.reward)out+="<small>"+t("回答で +","Reply +")+emp(p.reward)+"</small>";
-    out += '<div class="bubble">' + roundCard(p.body) + "</div>" + fileLinks(p);
+    out += '<div class="bubble">' + e(p.body) + "</div>" + fileLinks(p);
     deckRows=a?[]:rs;
     const accepting = !a && p.mine && !closed && p.kind === "adaptive";
     // Keep the switch above incoming replies. Inserting an answer below it
@@ -3071,7 +2943,7 @@ function render() {
       if (saved) out += invitation(saved, true, true);
     }
     if(a){
-      for(const r of rs)out+='<article class="response">'+replyContent(p,r)+"</article>";
+      for(const r of rs)out+='<article class="response">'+replyContent(r)+"</article>";
     }else if(rs.length){
       stream={rows:rs,live,award:!!(live && !closed && p.bounty)};
       out+='<section class="answerStream" aria-label="'+t("回答一覧","Replies")+'"></section>';
@@ -3134,7 +3006,7 @@ function render() {
   }
   const list=$("#feed .answerStream");
   if(list && stream){
-    updateAnswers(list,p,stream);
+    updateAnswers(list,stream);
     const dots=$("#feed .moreWaiting .waiting");
     if(dots && dots.dataset.last!==stream.rows.at(-1)?.id){
       dots.dataset.last=stream.rows.at(-1)?.id;
@@ -3978,19 +3850,13 @@ $("#feed").addEventListener(
   },
   { passive: true },
 );
-let cooldownTimer;
 function updateSend() {
   countText(draft,$("#remaining"));
-  $("#games").hidden=mode!=="ask" || !!draft.value.trim();
-  trackWords(draft,mode==="answer"?promptBy(active)?.body:null);
-  clearTimeout(cooldownTimer);
-  const mine =
-    mode === "answer" && active
-      ? data?.replies.filter((r) => r.mine && r.p === active) || []
-      : [];
-  const limit = mine.length>0;
-  showDraftFiles($("#composer"),composeKey());
-  $("#send").disabled = preparing || !!modeFlight || busy || limit || (!draft.value.trim() && !bundles.has(composeKey()));
+  const limit = !!(mode === "answer" && active &&
+    data?.replies.some((r) => r.mine && r.p === active));
+  const key = composeKey();
+  showDraftFiles($("#composer"),key);
+  $("#send").disabled = preparing || !!modeFlight || busy || limit || (!draft.value.trim() && !bundles.has(key));
   draft.disabled = limit;
   if(mode==="answer")$("#price").textContent="";
 }

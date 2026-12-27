@@ -185,7 +185,7 @@ function stageDraw(sql, excluded) {
 export const firstDraw = stageDraw(unifiedRaceSQL,"more");
 export const moreDraw = stageDraw(extraRaceSQL,"speed");
 // Unit of account: one additional distinct respondent, independent of
-// token count, language, and client-side game progress.
+// token count and language.
 export const extraUnit=Object.freeze({price:M,share:800000,limit:5});
 const paidExtras = "(select count(*) from movements where p=prompts.id and kind='utility' and r is not null)";
 const funded = `(${paidExtras}<${extraUnit.limit} and (select available_micro_emp from wallets where user_id=prompts.u)>=${extraUnit.price})`;

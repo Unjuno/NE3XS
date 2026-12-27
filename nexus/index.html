@@ -69,11 +69,10 @@
             <div class="clips"></div>
             <div class="toolbar">
               <label class="pick"><span data-i="clip" aria-hidden="true"></span><input type="file" multiple accept="image/*,audio/*" /></label>
+              <button type="button" id="boost" aria-pressed="false" hidden></button>
               <small id="remaining" hidden></small>
-              <button id="games" type="button" aria-haspopup="dialog">遊ぶ</button>
-              <button type="button" id="boost" aria-pressed="false"></button
-              ><button type="button" class="right" id="price" aria-haspopup="dialog"></button
-              ><button id="send" data-i="send" aria-label="Send"></button>
+              <button type="button" id="price" aria-haspopup="dialog" disabled></button>
+              <button type="submit" id="send" data-i="send" aria-label="Send" disabled></button>
             </div>
             <div id="earnRow" hidden>
               <div><strong id="shortfall"></strong><small id="earnRule"></small></div>

@@ -14,7 +14,7 @@ with sync_playwright() as pw:
    if not req.url.startswith(url):return r.abort()
    path=req.url[len(url):].split('?')[0]
    if not path.startswith('api/'):
-    if path in ['','style.css','ui.js','context.mjs','links.mjs','recover.mjs','replica.mjs','socket.mjs']:
+    if path in ['','crystal.png','style.css','ui.js','context.mjs','links.mjs','recover.mjs','replica.mjs','socket.mjs']:
      return r.fulfill(path='nexus/'+(path or 'index.html'),content_type='text/javascript' if path.endswith('mjs') else None)
     return r.abort()
    print(json.dumps(dict(url=req.url,headers=req.all_headers(),method=req.method,body=req.post_data)),file=proc.stdin,flush=True)
@@ -24,7 +24,7 @@ with sync_playwright() as pw:
   browsers=[]; clips={}
   def page(i):
    b=launch();browsers.append(b)
-   c=b.new_context(viewport=dict(width=W,height=H),has_touch=W<500,is_mobile=W<500,color_scheme='dark' if W<500 else 'light')
+   c=b.new_context(locale='ja-JP',viewport=dict(width=W,height=H),has_touch=W<500,is_mobile=W<500,color_scheme='dark' if W<500 else 'light')
    c.add_init_script('window.WebSocket=undefined')
    c.route('**/*',route)
    p=c.new_page();p.on('pageerror',lambda e: errors.append(str(e)));p.set_default_timeout(18000)
@@ -68,10 +68,13 @@ with sync_playwright() as pw:
    p.click('article [data-a=open]');p.wait_for_selector('.bubble')
   a=page(0)
   a.wait_for_timeout(500);a.screenshot(path=f'/tmp/landing{W}.png')
-  frame(a,'01   初めての NE3XS  ·  質問の入力',3)
-  a.fill('#composer textarea','月にひとつ持っていくなら？');q=a.input_value('#composer textarea')
-  assert q=='月にひとつ持っていくなら？'
-  frame(a,'02   文章で質問  ·  送信前に編集できます',2)
+  frame(a,'01   初めての NE3XS  ·  質問を書く',3)
+  line=a.locator('#composer textarea')
+  assert a.is_disabled('#send')
+  q='月にひとつ持っていくなら？'
+  line.fill(q)
+  assert a.is_enabled('#send')
+  frame(a,'02   質問の下書き  ·  送信前に編集できます',2)
   a.click('#send');a.wait_for_selector('#age');frame(a,'02   初回登録  ·  パスキーを使う',2)
   b=page(1);register(b,'answer')
   c=page(2);register(c,'answer')
@@ -96,17 +99,17 @@ with sync_playwright() as pw:
   d.get_by_text(reply,exact=True).first.wait_for(timeout=35000)
   frame(d,'04   D  ·  A の回答を受信')
   b.click('#model [data-id=answer]');b.wait_for_selector('#feed h2')
-  a.click('#games');a.wait_for_selector('[data-game]');frame(a,'05   A  ·  遊ぶからゲームを選択',2)
-  a.click('[data-game="2"]');a.wait_for_selector('#roundTiles')
-  frame(a,'05   続きの一行  ·  物語の始まりを選ぶ',2)
-  a.click('#apply');a.wait_for_selector('dialog',state='hidden')
-  story=a.input_value('#composer textarea')
-  a.click('#send');a.wait_for_selector('.bubble .roundCard')
-  receive(b,'続きの一行')
-  line=next(v for k,v in [('影','夕方、影は日焼けして帰ってきた。'),('手紙','封を開けると、今日の僕の返事が入っていた。'),('終電','車掌が「次は地球です」と笑った。')] if k in story)
-  write(b,line,'05   B  ·  物語の続きを書く')
-  a.get_by_text(line,exact=True).first.wait_for(timeout=30000)
-  frame(a,'05   A  ·  二人で作った物語',3)
+  # C has only answered so far and can still ask a free question.
+  q3='家を出る前に必ずすることは？'
+  c.wait_for_selector('#composer textarea')
+  assert not c.locator('#games, [data-game]').count()
+  write(c,q3,'05   C  ·  新しい質問を送信')
+  c.locator('.bubble').filter(has_text=q3).wait_for()
+  receive(b,q3)
+  line='窓から空を見て、傘がいるか決めます。'
+  write(b,line,'05   B  ·  新しい質問に答える')
+  c.get_by_text(line,exact=True).first.wait_for(timeout=30000)
+  frame(c,'05   C  ·  回答を受信',3)
   assert not errors,errors
   enc=subprocess.Popen(['ffmpeg','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H+46}','-r','10','-i','-','-c:v','libx264','-threads','2','-preset','veryfast','-pix_fmt','yuv420p','-movflags','faststart',f'/tmp/live{W}.mp4'],stdin=subprocess.PIPE)
   last=None

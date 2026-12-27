@@ -58,11 +58,11 @@ def exercise(browser, width, height, lang, blocked=False):
             assert not issues, (width, state, issues)
 
     check("home")
-    page.click("#games")
-    check("games")
-    page.click('[data-game="0"]')
-    check("word")
-    page.click("#x")
+    expect(page.locator("#games, #playWords, #suggest, [data-game]")).to_have_count(0)
+    expect(page.locator("#composer .pick input[type=file]")).to_have_count(1)
+    expect(page.locator("#boost")).to_be_hidden()
+    expect(page.locator("#price")).to_have_text("初回無料" if lang == "ja" else "First free")
+    expect(send).to_be_in_viewport()
     page.click("#menu")
     check("settings")
     if blocked:
@@ -90,6 +90,13 @@ def exercise(browser, width, height, lang, blocked=False):
         draft.press("Enter")
         draft.dispatch_event("compositionend")
         expect(page.locator("dialog")).not_to_be_visible()
+    draft.fill("雨" * 6000)
+    expect(page.locator("#remaining")).to_contain_text(
+        "入力上限" if lang == "ja" else "Limit reached")
+    check("at limit")
+    draft.fill("")
+    expect(send).to_be_disabled()
+    expect(page.locator("#remaining")).to_be_hidden()
     text = "雨の日に行きたい場所は？" if lang == "ja" else "Where would you go on a rainy day?"
     draft.fill(text)
     check("draft")

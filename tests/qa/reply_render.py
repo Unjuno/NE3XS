@@ -18,6 +18,13 @@ window.drawTest=(rows,balance=0,english=false,tag='普通の質問')=>{
     prompts:[{id:active,body:tag,context:"[]",created:now,expires:now+3600,kind:"adaptive",mine:1}]};
   render();
 };
+window.priceTest=(english)=>{
+  en=english; scope="fixture"; active="";
+  data={local:scope,mode,fee:3,balance:1e12,history:[],prompts:[],replies:[]};
+  cfg.priority=1;
+  spendLimit={scope,base:estimate(cfg),max:1000000};
+  render();
+};
 window.feedTest=(count,repeat=1)=>{
   const rows=Array.from({length:count},(_,index)=>({
     id:"r"+index,p:"question",body:(repeat===1?"誰かの答え <script> & '🌧️' ":
@@ -30,7 +37,7 @@ window.freshTest=rows=>{for(const r of rows)freshAnswers.add(r.id);drawTest(rows
 """
 
 
-def load(browser, source):
+def load(browser, source, legacy_toolbar=False):
     page = browser.new_page(viewport=dict(width=390, height=844), locale="ja-JP")
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -39,6 +46,12 @@ def load(browser, source):
         path = urlparse(request.request.url).path
         if path == "/":
             html = (root / "index.html").read_text()
+            # Only benchmarking: give both variants the same inert element
+            # required by older clients. Normal regressions use the real HTML.
+            if legacy_toolbar:
+                html = html.replace('<button type="button" id="boost"',
+                                    '<button type="button" id="games"></button>'
+                                    '<button type="button" id="boost"')
             return request.fulfill(content_type="text/html", body=html.replace(
                 '<body class="guest">', '<body class="guest" data-guest>'))
         if path == "/ui.js":
@@ -76,8 +89,20 @@ def check(browser):
       drawTest([{...b,body:"new text"}],0,true);
       assert(order()==="r1" && all()[0].querySelector(".replyText").textContent==="new text"
         && all()[0].querySelector(".more").ariaLabel==="Reply actions","new text & locale");
-      drawTest([a,b],0,false,"三語でひとこと ✦ 月 / 猫 / 鍵\\nこの3語をすべて使って、短い物語を作ってください。");
-      assert(all()[1].querySelector(".wordScore"),"word score");
+      // Old posts, including exact legacy templates, must remain literal text.
+      for(const [english,body] of [
+        [false,"三語でひとこと ✦ 月 / 猫 / 鍵\\nこの3語をすべて使って、短い物語を作ってください。"],
+        [false,"究極の二択 ✦ 空を飛べる / 海の中で暮らせる\\nどちらを選ぶ？ 理由も一言添えてください。"],
+        [true,"One more line ✦ My shadow took the day off.\\nWhat happens next? Add just one line."],
+        [true,"Three in one ✦ moon / cat / key\\nUse all three words in one short story."],
+        [false,"<b>質問</b> & '引用'"]
+      ]){
+        drawTest([a,b],0,english,body);
+        const question=document.querySelector("#feed .bubble");
+        assert(question.textContent===body && !question.children.length,"plain question");
+        assert(!document.querySelector(".wordScore,.wordTrack,.roundCard,.wordTiles"),"no score or tiles");
+        assert(all()[1].querySelector(".replyText").textContent===b.body,"preserve answer");
+      }
       drawTest([]);
       assert(!all().length,"empty");
       freshTest([{...d,body:"👩‍💻試験です。"}]);
@@ -109,8 +134,34 @@ def check(browser):
     print("PASS reply stream")
 
 
+def check_toolbar(browser):
+    page, errors = load(browser, (root / "ui.js").read_text())
+    field = page.locator("#composer textarea")
+    for width in (320, 375, 390, 480, 1280):
+        page.set_viewport_size({"width": width, "height": 812})
+        for english in (True, False):
+            page.evaluate("english=>priceTest(english)", english)
+            for length in (0, 3, 6000, 0):
+                field.fill("雨" * length)
+                assert page.evaluate("""()=>{
+                  const toolbar=document.querySelector("#composer .toolbar");
+                  const box=selector=>toolbar.querySelector(selector).getBoundingClientRect();
+                  const button=box("#send"), price=box("#price"), pick=box(".pick");
+                  return toolbar.scrollWidth<=toolbar.clientWidth+1 &&
+                    price.height<=button.height && price.right<=button.left &&
+                    button.right<=innerWidth && Math.abs(button.y-pick.y)<=2 &&
+                    document.querySelector("#price").textContent.includes("1000000 EMP");
+                }"""), (width, english, length)
+    assert not errors, errors
+    page.close()
+    print("PASS narrow toolbar and maximum spend")
+
+
 def measure(browser, previous):
-    pages = [load(browser, src.read_text()) for src in (previous, root / "ui.js")]
+    baseline = previous.read_text()
+    legacy_toolbar = "#games" in baseline
+    pages = [load(browser, source, legacy_toolbar)
+             for source in (baseline, (root / "ui.js").read_text())]
     for size, burst in [(4, False), (104, False), (300, False), (104, True)]:
         values = [[], []]
         for i in range(11):
@@ -137,6 +188,7 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROME"))
     print(browser.version)
     check(browser)
+    check_toolbar(browser)
     if len(sys.argv) > 1:
         measure(browser, Path(sys.argv[1]))
     browser.close()

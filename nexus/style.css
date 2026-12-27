@@ -466,9 +466,6 @@ svg {
   #theme {
     display: none;
   }
-  .toolbar button svg:not(#send svg) {
-    display: none;
-  }
 }
 #how {
   display: flex;
@@ -1500,9 +1497,6 @@ dialog.embedded {
   .segments {
     flex-basis: 100%;
   }
-  .toolbar {
-    flex-wrap: wrap;
-  }
 }
 
 @media (max-width: 760px) {
@@ -1524,9 +1518,6 @@ dialog.embedded {
   }
   #theme {
     display: none;
-  }
-  .toolbar {
-    flex-wrap: wrap;
   }
 }
 #composer {
@@ -1628,7 +1619,7 @@ body.guest #menu {
 #composer:focus-within {
   border-color: var(--soft);
 }
-#composer .toolbar :is(#boost) {
+#composer .toolbar #boost {
   background: transparent;
   color: var(--soft);
   font-size: 13px;
@@ -1637,7 +1628,7 @@ body.guest #menu {
   min-height: 40px;
 }
 #composer .toolbar #boost[aria-pressed="true"],
-#composer .toolbar :is(#boost):hover {
+#composer .toolbar #boost:hover {
   background: var(--tint);
   color: var(--green);
 }
@@ -1665,12 +1656,9 @@ article.solo,
   #hero canvas {
     width: 84px;
   }
-  #composer .toolbar :is(#boost) {
+  #composer .toolbar #boost {
     font-size: 12px;
     padding-inline: 4px;
-  }
-  .toolbar {
-    flex-wrap: wrap;
   }
   #price {
     font-size: 12px;
@@ -1685,7 +1673,7 @@ header button,
 .more,
 .actions button,
 .solo .choices button,
-#composer .toolbar :is(#boost),
+#composer .toolbar #boost,
 #how,
 #apply,
 #new,
@@ -1697,7 +1685,7 @@ footer button,
 #model button,
 header #account,
 .actions button,
-#composer .toolbar :is(#boost),
+#composer .toolbar #boost,
 .solo .choices button {
   font-size: 14px;
 }
@@ -1737,7 +1725,7 @@ article.response {
     font-size: 13px;
     padding-inline: 6px;
   }
-  #composer .toolbar :is(#boost) {
+  #composer .toolbar #boost {
     font-size: 13px;
     padding-inline: 4px;
   }
@@ -1852,25 +1840,12 @@ article.response {
 #composer[data-ask] #send:enabled{background:var(--action);color:var(--ink)}
 #composer[data-ask] #send:enabled:active{transform:scale(.93)}
 #composer[data-ask] #send svg{height:23px;width:23px;stroke-width:1.9}
-#composer[data-ask] .toolbar :is(#boost){border-radius:13px}
+#composer[data-ask] .toolbar #boost{border-radius:13px}
 #composer[data-ask] #price{font-variant-numeric:tabular-nums}
 
 @media (prefers-reduced-motion:reduce){
   #composer[data-ask],#composer[data-ask] #send{transition:none}
 }
-#playWords{margin:10px auto;padding:9px 16px;border:1px solid var(--line);border-radius:22px;color:var(--green);background:var(--paper);font-size:13px;font-weight:600}
-#playWords:hover,#redeal:hover{background:var(--tint)}
-.roundCard{white-space:normal;line-height:1.6;text-align:left;font-size:14px}
-#fields .roundCard{padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--side)}
-.roundCard b,.wordScore,.wordTrack b{color:var(--green)}
-.wordTiles{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
-.wordTiles span{padding:5px 10px;border-radius:9px;border:1px solid var(--line);background:var(--paper);font-weight:600;color:var(--ink)}
-#roundTiles span{flex:1;text-align:center;padding:18px 2px}
-#redeal{font-size:13px;color:var(--green);padding:6px 9px}
-.wordTrack{grid-column:1/-1;flex-basis:100%;display:flex;align-items:center;gap:6px;font-size:12px}
-.wordTrack .hit{background:var(--tint);color:var(--green);border-color:var(--green)}
-.wordScore{display:block;padding:6px 0}
-#quick:has(.wordTrack){flex-wrap:wrap}
 
 /* Aurora Bloom. One palette for the entry screen, inbox and reader. */
 body{
@@ -1927,6 +1902,7 @@ body.guest header #menu{grid-column:1;grid-row:1;justify-self:start}
 body.guest header #model{grid-column:2;grid-row:1;justify-self:center}
 body.guest header .right{grid-column:3;grid-row:1;justify-self:end}
 #note{color:var(--soft);font-size:12px;line-height:1.6;padding:12px var(--edge-x) 18px}
+body.home #scroll{scrollbar-gutter:stable both-edges;scrollbar-width:thin}
 #scroll{overscroll-behavior-y:contain;scroll-padding-block:12px;min-height:0}
 #workspace{min-width:0}
 @media(max-width:760px){
@@ -1985,12 +1961,10 @@ body main #composer:not([hidden]):focus-within,body #quick:not([hidden]):focus-w
   border-color:#8879cc;box-shadow:0 0 0 3px #7767d014,0 6px 20px #25234b06
 }
 #composer .toolbar{display:flex;align-items:center;gap:6px}
-#composer .toolbar #send{margin-left:auto;flex-shrink:0}
-#composer #games,#composer #boost{
+#composer #boost{
   background:none;color:var(--soft);border:0;min-height:44px;min-width:44px;
   font-size:14px;gap:7px;border-radius:12px;white-space:nowrap
 }
-#composer #games:before{content:'✦';color:var(--green);font-size:17px}
 #composer #boost[aria-pressed=true]{background:var(--tint);color:var(--green)}
 #composer #price{min-width:0;overflow-wrap:anywhere;font-size:13px}
 #price:empty{display:none}
@@ -2001,13 +1975,12 @@ body main #composer:not([hidden]):focus-within,body #quick:not([hidden]):focus-w
 #lease:not([hidden]){display:block;color:var(--soft);font-size:13px;line-height:1.6;padding:3px 4px 7px}
 #quick:not([hidden]){position:sticky;bottom:8px;z-index:2}
 #quick textarea{font-size:16px;max-height:min(160px,30dvh);field-sizing:content;flex:1 1 0}
-#quick .wordTrack{order:-1}
 @media(max-width:600px){
   body.guest main #hero:not([hidden]){margin-bottom:16px;gap:10px}
   body.guest main #hero h1{gap:7px;font-size:clamp(23px,6.9vw,29px)}
   body main #composer[data-ask] textarea{font-size:17px;min-height:76px}
   body main #composer:not([hidden]),body #quick:not([hidden]){padding:8px}
-  #composer #games,#composer #boost{padding:6px 8px}
+  #composer #boost{padding:6px 8px}
   #quick textarea{padding-inline:6px}
 }
 @media(max-height:540px){
@@ -2068,25 +2041,15 @@ dialog .title #x{color:var(--soft)}
 #sheet .legal h3{font-size:16px;margin:1.25em 0 .3em}
 #sheet .legal p{margin:0}
 #sheet .consent,#sheet .policies button,#sheet .preferences label{font-size:14px}
-#sheet .policies button,#sheet [data-a=guide],#sheet [data-a=prefs],#redeal{min-height:44px}
+#sheet .policies button,#sheet [data-a=guide],#sheet [data-a=prefs]{min-height:44px}
 #sheet select,#sheet input:not([type=checkbox]){font-size:16px}
 #sheet .solid{border-radius:14px;background:var(--action);font-size:15px;font-weight:600}
-.gameList{display:grid;gap:10px}
-#sheet .gameList button{width:100%;padding:15px;gap:14px;border-radius:16px;background:var(--bg);text-align:left;justify-content:flex-start;color:var(--soft)}
-.gameList button span{display:grid;place-items:center;width:40px;height:40px;border-radius:14px;font-size:23px;background:var(--tint);color:var(--green)}
-.gameList button:nth-child(2) span{background:#32bea523;color:var(--aqua)}
-.gameList button:nth-child(3) span{background:#ef86c721;color:#e9a0d6}
-.gameList button div{flex:1}
-.gameList b{display:block;color:var(--ink);font-size:16px}
-.gameList small,#sheet .gameList + p,#sheet .preferences p{font-size:14px}
-#fields .roundCard{border:0;background:var(--bg)}
-#sheet #redeal{font-size:14px}
+#sheet .preferences p{font-size:14px}
 @media(max-width:430px),(max-height:540px){
   dialog:not(.panel) #sheet{padding:10px 16px 14px}
-  #sheet .gameList button{padding:12px;gap:10px}
 }
 @media(hover:hover){
-  #sheet .gameList button:hover,#composer #games:hover,
+  #composer .pick:not(:has(:disabled)):hover,#quick .pick:not(:has(:disabled)):hover,
   body header :is(#account,#balance):hover,#feed .response .actions button:hover{
     background:var(--tint);color:var(--green)
   }
@@ -2148,7 +2111,7 @@ dialog .title #x{color:var(--soft)}
 #feed .received{margin-block:10px}
 @media(max-width:380px){
   #composer .toolbar{gap:1px}
-  #composer .toolbar button:is(#games,#boost){padding-inline:5px}
+  #composer .toolbar button#boost{padding-inline:5px}
 }
 /* A1: use the same active role for the mode control and the send arrow. */
 
@@ -2178,9 +2141,8 @@ body[data-mode] textarea{caret-color:var(--caret);color:var(--ink)}
 body[data-mode] textarea::placeholder{color:var(--soft)}
 body[data-mode] main #composer[data-ask] textarea{padding:8px 10px 12px;min-height:clamp(90px,14dvh,128px);font-size:19px;line-height:1.6}
 body[data-mode] #composer .toolbar{border-top:1px solid var(--line);gap:5px;padding:9px 0 0}
-body[data-mode] #composer .toolbar :is(#boost,#games,.pick),body[data-mode] #quick .pick{color:var(--ink);font-weight:540;gap:6px}
-body[data-mode] #composer #games:before,body[data-mode] #composer #boost:before{display:none}
-#composer .toolbar :is(#games,#boost) svg{width:20px;height:20px;stroke-width:1.6}
+body[data-mode] #composer .toolbar :is(#boost,.pick),body[data-mode] #quick .pick{color:var(--ink);font-weight:540;gap:6px}
+#composer .toolbar #boost svg{width:20px;height:20px;stroke-width:1.6}
 body[data-mode] #composer .toolbar #boost[aria-pressed=true]{background:var(--wash)}
 body[data-mode] #composer .toolbar #send,body[data-mode] #quick button[type=submit]{display:flex;align-items:center;justify-content:center;background:var(--side);color:var(--accent);border:0;opacity:1;padding:0;box-shadow:none;width:46px;height:46px;flex:none;border-radius:50%}
 body[data-mode] #composer .toolbar #send:disabled,body[data-mode] #quick button[type=submit]:disabled{background:#202024;color:color-mix(in srgb,var(--accent) 74%,gray)}
@@ -2195,7 +2157,7 @@ body.home #workspace #quick:not([hidden]){border-radius:0 0 24px 24px;border-top
 body.home #quick textarea{background:var(--tint);border-radius:22px;padding:10px 14px;min-height:44px}
 body[data-mode] #feed.inbox .standby{margin:0;min-height:100px;padding:10px}
 body[data-mode] #feed.inbox .beacon{background:var(--wash);color:var(--caret)}
-body[data-mode] #sheet .solid,body[data-mode] #sheet .gameList button:hover{background:#0c0c0e;color:white}
+body[data-mode] #sheet .solid{background:#0c0c0e;color:white}
 body[data-mode] aside{background:var(--side)}
 body[data-mode] aside .brand > svg{display:none}
 body[data-mode] aside .brand{letter-spacing:.16em;color:var(--ink);font-weight:700}
@@ -2208,11 +2170,6 @@ body[data-mode] dialog:not(.imageViewer){
 body[data-mode] #sheet :is(p,.consent){text-wrap:pretty;overflow-wrap:anywhere}
 body[data-mode] #sheet .preferences select{overflow:hidden;text-overflow:ellipsis}
 body[data-mode] #sheet .preferences .policies button{color:var(--soft)}
-body[data-mode] #sheet .gameList button{border:1px solid var(--line)}
-body[data-mode] #sheet .gameList button:hover{border-color:#645581}
-body[data-mode] #sheet .gameList button:nth-child(2) span{background:#17343c}
-body[data-mode] #sheet .gameList button:nth-child(3) span{background:#3a263d}
-body[data-mode] #sheet .gameList button:first-child span{background:#332949}
 body[data-mode] #sheet .funds{font-size:30px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 body[data-mode] dialog::backdrop{background:#030309a8}
 body[data-mode] button:focus-visible{outline:2px solid var(--caret);outline-offset:2px}
@@ -2224,7 +2181,7 @@ body[data-mode] button:focus-visible{outline:2px solid var(--caret);outline-offs
  body[data-mode].home main #model{width:96%;margin-bottom:clamp(22px,8dvh,72px)}
  body[data-mode] #composer:not([hidden]){padding:10px}
  body[data-mode] #composer .toolbar{gap:1px}
- body[data-mode] #composer .toolbar :is(#games,#boost){font-size:14px;padding:4px 7px;gap:5px}
+ body[data-mode] #composer .toolbar #boost{font-size:14px;padding:4px 7px;gap:5px}
  body[data-mode]:not(.home) header{flex-wrap:wrap;padding-bottom:7px}
  body[data-mode] header #model{order:5;width:min(96%,325px)}
  body[data-mode] header .right{gap:0}
@@ -2232,8 +2189,7 @@ body[data-mode] button:focus-visible{outline:2px solid var(--caret);outline-offs
  body[data-mode] #note{font-size:12px;padding:8px 10px max(12px,env(safe-area-inset-bottom));text-wrap:balance}
 }
 @media(max-width:365px){
- body[data-mode] #composer .toolbar :is(#games,#boost){padding:2px 4px;font-size:13px}
- #composer .toolbar :is(#games,#boost) svg{display:none}
+ body[data-mode] #composer .toolbar #boost{padding:2px 4px;font-size:13px}
 }
 @media(max-height:580px){
  body[data-mode].home main #hero:not([hidden]){display:none}
@@ -2247,28 +2203,16 @@ body[data-mode] .a1mark{
  mask-composite:intersect;margin-bottom:8px
 }
 body[data-mode] #hero h1:before{content:"";position:absolute;inset:0 0 -5%;z-index:-1;background:radial-gradient(ellipse 80px 64px at calc(50% - 51px) 75%,#f6ebff,transparent),radial-gradient(ellipse 84px 60px at calc(50% + 55px) 75%,#e5fbff,transparent)}
-body[data-mode] #sheet .gameList button span{color:var(--ink);background:var(--tint)}
-body[data-mode] #sheet .gameList button:hover{color:var(--ink);background:var(--tint)}
-body[data-mode] #sheet .gameList button:hover span{color:var(--accent);background:var(--wash)}
 body[data-mode] #workspace #composer:not([hidden]):focus-within,body[data-mode] #workspace #quick:not([hidden]):focus-within{border-color:var(--accent);box-shadow:var(--shadow)}
-body[data-mode] #workspace:has(.clips:not(:empty),.received:not(:empty),.wordTrack:not(:empty)) #hero .a1mark{width:clamp(130px,22dvh,200px)}
-body[data-mode].home main #workspace:has(.clips:not(:empty),.received:not(:empty),.wordTrack:not(:empty)) :is(#hero:not([hidden]),#model){margin-bottom:22px}
-body[data-mode].home main #workspace:has(.clips:not(:empty),.received:not(:empty),.wordTrack:not(:empty)) #hero h1:before{display:none}
+body[data-mode] #workspace:has(.clips:not(:empty),.received:not(:empty)) #hero .a1mark{width:clamp(130px,22dvh,200px)}
+body[data-mode].home main #workspace:has(.clips:not(:empty),.received:not(:empty)) :is(#hero:not([hidden]),#model){margin-bottom:22px}
+body[data-mode].home main #workspace:has(.clips:not(:empty),.received:not(:empty)) #hero h1:before{display:none}
 body[data-mode] #composer .clips button,body[data-mode] #quick .clips button{padding-inline:6px}
 body[data-mode].home main #workspace:has(.received img,.received audio) #hero:not([hidden]){display:none}
-@media(min-width:366px){
- body[data-mode] #composer .toolbar :is(#games,#boost) svg{display:block}
-}
 @media(max-width:760px){
  body[data-mode] main #workspace #composer .clips button{padding-inline:5px}
  body[data-mode] #model button{font-size:20px}
  body[data-mode] header #model button{font-size:15px}
- body[data-mode] #workspace #composer .toolbar #price{max-width:64px;line-height:1.4}
- body[data-mode] #workspace #composer .toolbar:has(#price:not(:empty)) #boost svg{display:none}
- body[data-mode] #workspace #composer .toolbar:has(#price:not(:empty)) #games svg{display:none}
- body[data-mode] #workspace #composer .toolbar{flex-wrap:wrap}
- body[data-mode] #workspace #composer .toolbar #price{margin-left:4px}
- body[data-mode] #workspace #composer .toolbar #send{margin-left:auto}
 }
 @media(max-height:700px){
  body[data-mode].home main #hero .a1mark{width:180px}
@@ -2342,7 +2286,7 @@ body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px
 #feed:has(.answerStream,.questionProgress) .bubble{font-weight:680;letter-spacing:.005em;line-height:1.48;font-size:clamp(21px,2.3vw,26px);border:none;margin:4px 0 14px;padding:0}
 #feed .answerStream article.response{margin:0;padding:14px 0;display:block;border:none;scroll-margin-top:48px;overflow-wrap:anywhere}
 #feed .answerStream article.response+.response{border-top:1px solid var(--hairline)}
-#feed .answerStream .replyText,#feed .answerStream .received,#feed .answerStream .wordScore{grid-column:1/-1;min-width:0}
+#feed .answerStream .replyText,#feed .answerStream .received{grid-column:1/-1;min-width:0}
 #feed .answerStream .replyText{margin:6px 0;line-height:1.76;font-size:18px;max-width:34em;letter-spacing:.01em;overflow-wrap:anywhere;white-space:pre-wrap;text-wrap:pretty}
 #feed .answerStream .actions{display:flex;align-items:center;gap:0;justify-content:space-between;margin:0}
 #feed .answerStream .actions [data-a=tip]{min-height:44px;margin:0 4px 0 0;font-weight:600}
@@ -2496,21 +2440,21 @@ body[data-mode].guest header #account:before{
 body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{
  color:var(--violet);background:var(--wash);border-radius:999px;padding:4px 10px;font-size:13px;line-height:1.45
 }
-body[data-mode] #workspace #composer .toolbar #price{flex:0 1 auto;margin-left:auto;max-width:none;text-align:center}
-body[data-mode] #workspace #composer .toolbar:has(#price:not(:empty)) #games svg{display:block;flex:none}
-body[data-mode] #workspace #composer .toolbar #send{margin-left:0;flex:none}
-body[data-mode] #workspace #composer .toolbar #price:empty{margin-left:auto}
+/* Keep the counter, price and send action together in both modes. */
+body[data-mode] #workspace #composer .toolbar #price{flex:0 1 auto;text-align:center;text-wrap:balance}
+#composer .toolbar #remaining,
+#composer .toolbar #remaining[hidden] + #price,
+#composer .toolbar #remaining[hidden] + #price:empty + #send{margin-inline-start:auto}
 body[data-mode] #composer button#price:enabled{position:relative;text-underline-offset:3px}
 body[data-mode] #composer button#price:enabled::after{content:"";position:absolute;inset:-6px 0}
 body[data-mode] #workspace #composer textarea{max-height:min(26dvh,180px);overflow-y:auto}
 #remaining,#quickRemaining{font-size:12px;color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}
-#remaining:not([hidden]){display:block;padding-inline:3px;line-height:1.3;text-align:start}
+#remaining:not([hidden]){display:block;padding-inline:3px 8px;line-height:1.3;white-space:nowrap}
 #remaining.nearLimit,#quickRemaining.nearLimit{color:#ffbd97;font-weight:600}
 #quickRemaining:not([hidden]){flex:none;font-size:11px}
 @media(max-width:520px){
  body[data-mode] #workspace #composer .toolbar{gap:2px}
  body[data-mode] #workspace #composer .toolbar #price:not(:empty){padding:4px 7px;font-size:12px}
- body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])){flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:no-preference){
  body[data-mode] :is(#apply,#send,#quick button[type=submit]):enabled{transition:background-color .12s,color .12s}
@@ -2543,7 +2487,6 @@ body[data-mode] #sheet .preferences>label select{min-width:0;width:100%}
 body[data-mode] #sheet:has(.preferences){padding-inline:20px}
 body[data-mode] #sheet [data-a=login]{border:0}
 body[data-mode] #sheet .steps p{color:#cbcbd7;text-wrap:pretty}
-body[data-mode] #sheet .gameList button:focus-visible{background:transparent}
 
 body[data-mode]{background:var(--bg)
  }
@@ -2551,17 +2494,17 @@ body[data-mode] :is(main,header,#note){background:var(--bg);color:var(--soft)}
 body[data-mode] :is(main,header),body[data-mode] header :is(#balance,#language,#account,#menu),
  body[data-mode].home main #hero h1,body[data-mode] #feed :is(.replyText,.bubble),
  body[data-mode] #model button{color:var(--ink)}
-body[data-mode] #model,body[data-mode] #sheet .gameList button span,body[data-mode] #quick textarea{background:var(--tint)}
+body[data-mode] #model,body[data-mode] #quick textarea{background:var(--tint)}
 body[data-mode] #sheet #apply:enabled,
  body[data-mode] #workspace #composer .toolbar #send:enabled,body[data-mode] #workspace #quick button[type=submit]:enabled{
  background:var(--primary);color:var(--on-primary);
  box-shadow:inset 0 1px #fff7,0 2px 14px color-mix(in srgb,var(--accent) 13%,transparent)
 }
 body[data-mode] #workspace :is(#composer,#quick):not([hidden]),
- body[data-mode] #retrySync,body[data-mode] #feed.inbox:has(.inlineOffer),body[data-mode] #sheet .gameList button{background:var(--paper);border-color:var(--line);color:var(--ink)}
+ body[data-mode] #retrySync,body[data-mode] #feed.inbox:has(.inlineOffer){background:var(--paper);border-color:var(--line);color:var(--ink)}
 body[data-mode] #composer .toolbar{border-color:var(--hairline)}
 body[data-mode] #workspace #composer .toolbar #price:not(:empty)+#send{margin-inline-start:8px}
-body[data-mode] #workspace #composer .toolbar :is(.pick,#games,#boost):not([aria-pressed=true]){color:#d1d0e0}
+body[data-mode] #workspace #composer .toolbar :is(.pick,#boost):not([aria-pressed=true]){color:#d1d0e0}
 body[data-mode] #workspace #composer .toolbar #price:disabled{
   color:#d6c3ff;background:#c3a2ff12;box-shadow:inset 0 0 0 1px #d6baff1c
 }
@@ -2573,7 +2516,6 @@ body[data-mode] #feed .answerStream .actions button[data-a=tip]{
 }
 body[data-mode] #workspace #composer .toolbar #send:disabled,body[data-mode] #workspace #quick button[type=submit]:disabled,body[data-mode] #sheet #apply:disabled{background:#30303d;color:#aaaabd}
 body[data-mode] #sheet :is(input,select){background:var(--tint);color:var(--ink);border-color:var(--line)}
-body[data-mode] #sheet .gameList button:hover{background:var(--tint)}
 body[data-mode] :is(.a1mark,header .miniBrand){filter:invert(1) hue-rotate(180deg) brightness(1.6);mix-blend-mode:screen}
 body[data-mode] #hero h1:before{background:radial-gradient(ellipse closest-side,#6241a64a,transparent)}
 
@@ -2619,19 +2561,30 @@ body[data-mode] #workspace #earnRow button{
   background:linear-gradient(155deg,#c8fbff1f,transparent 60%),#92e6f012;
   box-shadow:inset 0 1px #e0ffff3d,inset 0 0 0 1px #baf9ff29
 }
-@media(max-width:440px){
-  body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])){flex-wrap:nowrap}
-  body[data-mode] #workspace #composer .toolbar #remaining{font-size:11px;min-width:0;overflow-wrap:anywhere}
-  body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])) :is(#boost,#games) svg{display:none}
-  body[data-mode] #workspace #composer .toolbar #price:not(:empty){min-width:0;line-height:1.25}
+/* On a narrow signed-in composer, share a column instead of squeezing
+   the price between the character count and the send button. */
+@container (max-width: 395px){
+  body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])){
+    display:grid;grid-template-columns:44px auto minmax(0,1fr) 46px;
+    grid-template-rows:auto auto;gap:0 5px
+  }
+  #composer .toolbar :is(.pick,#boost,#send){grid-row:1 / 3}
+  #composer .toolbar #send{grid-column:4}
+  #composer .toolbar #remaining{grid-area:1 / 3;justify-self:end;font-size:11px;padding-inline:0}
+  body[data-mode] #workspace #composer .toolbar #price:not(:empty){
+    grid-area:2 / 3;justify-self:end;line-height:1.25;padding-inline:6px;overflow-wrap:normal
+  }
+  body[data-mode] #workspace #composer .toolbar:has(#boost:not([hidden])) #price:not(:empty)+#send{margin-inline-start:0}
+  body[data-mode] #workspace #composer .toolbar #boost svg{display:none}
+}
+@container (max-width: 290px){
+  body[data-mode] #workspace #composer .toolbar #boost{font-size:0;gap:0;width:44px;justify-content:center}
+  body[data-mode] #workspace #composer .toolbar #boost svg{display:block}
+  body[data-mode] #workspace #composer .toolbar #boost[aria-pressed=true] svg{fill:currentColor}
 }
 @media(max-width:365px){
   body[data-mode] #workspace #earnRow button{padding-inline:10px;font-size:13px}
   #earnRow:not([hidden]){font-size:13px;margin-inline:0}
-  body[data-mode] #workspace #composer .toolbar #boost{font-size:0;gap:0;flex:0 0 44px;justify-content:center}
-  body[data-mode] #workspace #composer .toolbar:has(#price:not(:empty)) #boost svg{display:block}
-  body[data-mode] #workspace #composer .toolbar #boost[aria-pressed=true] svg{fill:currentColor}
-  body[data-mode] #workspace #composer .toolbar #price:not(:empty){text-wrap:balance;padding-inline:5px}
 }
 #hist .unreadDot{color:#caabff}
 /* Reserve space for the shortfall and keep transient status off the action. */
@@ -2744,10 +2697,7 @@ body[data-mode] aside{border-inline-end:1px solid var(--hairline)}
 body[data-mode] aside #new{box-shadow:inset 0 0 0 1px var(--hairline)}
 body[data-mode] aside #hist button.current{box-shadow:inset 2px 0 var(--accent)}
 body[data-mode] #feed .received button[data-slot]{color:var(--ink)}
-body[data-mode] #sheet .gameList button span{color:var(--violet)}
-body[data-mode] #sheet .gameList button:nth-child(2) span{color:var(--aqua)}
-body[data-mode] #sheet .gameList button:nth-child(3) span{color:#e9a0d6}
-body[data-mode] #sheet .funds,.waiting i,.wordTrack .hit{color:var(--accent)}
+body[data-mode] #sheet .funds,.waiting i{color:var(--accent)}
 body[data-mode] #sheet :is([data-a=erase],[data-a=remove],[data-a=block]){color:#ff999e}
 body[data-mode] #sheet :is(input,select):focus-visible,
 body[data-mode] button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

@@ -5,6 +5,7 @@ OpenSSL and Python Playwright with Chromium. Set CHROME for a custom executable.
   python tests/qa/flow.py /tmp/spend spend
   python tests/qa/flow.py /tmp/chat chat
   python tests/qa/flow.py /tmp/media media
+  python tests/qa/flow.py /tmp/legacy legacy
   python tests/qa/flow.py /tmp/phone first --record
   python tests/qa/flow.py /tmp/desktop first --desktop --record
 Recording requires Playwright's FFmpeg. Only the external QA output directory receives screenshots and metrics.
@@ -19,7 +20,7 @@ project = root.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument(
-    "scenario", nargs="?", default="chat", choices=("chat", "spend", "media", "first")
+    "scenario", nargs="?", default="chat", choices=("chat", "spend", "media", "first", "legacy")
 )
 parser.add_argument("--record", action="store_true", help="Record each context to a separate WebM")
 parser.add_argument("--desktop", action="store_true", help="Use a desktop for the first-time asker")
@@ -122,6 +123,10 @@ def run():
             shot(a, "01-home")
             register(a, True)
             shot(a, "02-logged")
+            if not os.getenv("QA_UI"):
+                assert not a.locator("#games, #playWords, #suggest, [data-game]").count()
+            a.wait_for_selector("#boost")
+            a.wait_for_selector("#price:enabled")
             if a.viewport_size["width"] <= 760:
                 a.click("#menu")
                 assert a.get_attribute("#menu", "aria-expanded") == "true"
@@ -184,15 +189,28 @@ def run():
             media = args.scenario == "media"
             shot(x, "03-wait")
             print("wss", control("status"))
-            q = "雨の日、どんな音楽を聴きたい？"
+            legacy = args.scenario == "legacy"
+            q = ("三語でひとこと ✦ 月 / 猫 / 鍵\nこの3語をすべて使って、短い物語を作ってください。"
+                 if legacy else "雨の日、どんな音楽を聴きたい？")
             a.fill("#composer textarea", q)
             a.click("#send")
             for p in (x, y, z):
                 p.locator("#quickQuestion").filter(has_text=q).wait_for(timeout=14000)
+            if legacy:
+                assert a.locator(".bubble").text_content() == q
+                for p in (x, y, z):
+                    assert p.locator("#quickQuestion").text_content() == q
+                    assert not p.locator(".roundCard, .wordTiles, .wordTrack").count()
+                z.click("article [data-a=open]")
+                z.wait_for_selector(".bubble")
+                assert z.locator(".bubble").text_content() == q
+                z.fill("#composer textarea", "月の鍵を探している猫のレコード。")
+                assert not z.locator(".wordTrack").count()
+                assert z.evaluate("document.documentElement.scrollWidth <= innerWidth")
             shot(a, "04-sent")
             shot(x, "05-desktop")
             shot(y, "06-phone")
-            draft = "ボサノバ。部屋が小さなカフェになるから。"
+            draft = "猫が月の鍵を拾った。" if legacy else "ボサノバ。部屋が小さなカフェになるから。"
             x.fill("#quick textarea", "変換中")
             x.dispatch_event("#quick textarea", "compositionstart")
             x.keyboard.press("Enter")
@@ -201,6 +219,8 @@ def run():
             assert control("audit")["answers"] == 0
             x.fill("#quick textarea", "")
             y.fill("#quick textarea", draft)
+            if legacy:
+                assert not y.locator(".wordTrack").count()
             y.eval_on_selector("#quick textarea", "e=>e.setSelectionRange(2,5)")
             assert control("cut 2")
             y.context.set_offline(True)
@@ -258,7 +278,10 @@ def run():
             shot(a, "11-toast")
             toast = a.locator("#threadTray button").first
             toast.focus()
-            send(z, "古いレコードで、少しノイズの混じったジャズを。")
+            if legacy:
+                z.click("#send")
+            else:
+                send(z, "古いレコードで、少しノイズの混じったジャズを。")
             a.locator("#threadTray").filter(has_text="レコード").wait_for()
             assert a.locator("#threadTray>div").count() == 1
             assert toast.evaluate("b => b === document.activeElement")
@@ -269,6 +292,10 @@ def run():
             wait(a, 1200)
             a.locator(".answerStream article").nth(2).scroll_into_view_if_needed()
             wait(a, 1100)
+            if legacy:
+                assert a.locator(".bubble").text_content() == q
+                assert draft in a.locator(".replyText").all_text_contents()
+                assert not a.locator(".roundCard, .wordScore, .wordTiles").count()
             shot(a, "13-stream")
             if a.is_visible("#menu"):
                 a.click("#menu")
