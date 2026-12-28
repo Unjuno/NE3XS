@@ -10,6 +10,13 @@
 // SOAK_SECONDS=86400 CADENCE_MS=5000 ACTIVE_BATCH=128 node tests/qa/pair-scale.mjs . 100000x104
 // A wall-clock soak runs paced reads BEFORE the single posting burst. Each
 // round waits for all replies. A slow round never starts a catch-up storm.
+// MIXED=1 SOAK_SECONDS=10 SOCKET_VIEWS=1 node tests/qa/pair-scale.mjs . 1000x8
+// MIXED starts a single posting burst at the beginning of the first timed
+// round. Periodic sync, dirty notifications and commands share each socket.
+// PIPELINE=4 permits at most four independent cohorts in flight per round.
+// PRIOR_HITS=200000 preloads the current monthly meter (e.g. two HTTP
+// hits per signed-in cold launch). It does not generate HTTP traffic.
+// REAL_KEYS=1 seeds a synthetic credential row per actor, without WebAuthn.
 import { prepare, audit } from "./scale.mjs";
 import { checkpoint } from "./schema.mjs";
 import { database } from "../db.mjs";
@@ -31,6 +38,13 @@ assert(
   Number.isSafeInteger(activeRounds) && activeRounds >= 0 && activeRounds <= 10,
 );
 const soakSeconds = Number(process.env.SOAK_SECONDS ?? 0);
+const pipeline = Number(process.env.PIPELINE ?? 1);
+assert(Number.isSafeInteger(pipeline) && pipeline >= 1 && pipeline <= 8);
+const mixed = process.env.MIXED === "1";
+const priorHits = Number(process.env.PRIOR_HITS ?? 0);
+assert(Number.isSafeInteger(priorHits) && priorHits >= 0);
+const realKeys = process.env.REAL_KEYS === "1";
+assert(!mixed || soakSeconds > 0, "MIXED=1 requires SOAK_SECONDS>0");
 assert(Number.isSafeInteger(soakSeconds) && soakSeconds >= 0);
 assert(!postSync || activeRounds > 0 || soakSeconds > 0);
 const batch = Number(process.env.CONNECT_BATCH ?? 128),
@@ -49,10 +63,14 @@ assert(timeout > soakSeconds && timeout * 1000 <= 2147483647);
 assert(cadenceMs <= 2147483647);
 const info = {
   users,
+  realKeys,
+  priorHits,
   questions,
   batch,
   activeBatch,
+  pipeline,
   soakSeconds,
+  mixed,
   cadenceMs,
   activeRounds,
   socketViews,
@@ -72,7 +90,9 @@ async function exercise(worker, req, env, ctx) {
     questions,
     batch,
     activeBatch,
+    pipeline,
     soakSeconds,
+    mixed,
     cadenceMs,
     quietMs,
     activeRounds,
@@ -134,6 +154,7 @@ async function exercise(worker, req, env, ctx) {
     fail = reject;
   });
   const elapsed = () => Date.now() - start;
+  const collecting = () => stage === "burst" || (mixed && stage === "soak");
   function send(c, route, payload) {
     check(!c.pending, "overlap");
     m.sent++;
@@ -169,6 +190,9 @@ async function exercise(worker, req, env, ctx) {
           frame.full.replies.length === 0,
         "invalid initial state",
       );
+      const pressure = frame.full.pressure;
+      m.initialPressure ??= {};
+      m.initialPressure[pressure] = (m.initialPressure[pressure] || 0) + 1;
       c.v = frame.v;
       return;
     }
@@ -178,8 +202,65 @@ async function exercise(worker, req, env, ctx) {
     c.replies = apply(c.replies, frame.full?.replies ?? frame.r);
     c.v = frame.v;
   }
+  // Process all frames in the mixed interval, including a scheduled read
+  // that races ahead of a hint. Do not count a catch-up read as a hint.
+  async function observe(c) {
+    if (c.i < questions) {
+      for (const r of c.replies ?? []) {
+        check(r.p === c.p, "foreign reply");
+        if (!visible.has(r.id)) last = Date.now();
+        visible.add(r.id);
+        if (!firstVisible.has(r.p)) firstVisible.set(r.p, elapsed());
+      }
+    } else if (c.prompts?.length && !c.replied) {
+      c.replied = true;
+      for (const p of c.prompts)
+        if (!firstDelivery.has(p.id)) firstDelivery.set(p.id, elapsed());
+      const p = c.prompts[0].id;
+      const reply = await send(c, "reply", {
+        p,
+        body: "おすすめです " + c.i,
+        ask: 0,
+      });
+      check(reply.id && !answers.has(reply.id), "duplicate reply");
+      last = Date.now();
+      answers.set(reply.id, p);
+      if (!firstReply.has(p)) firstReply.set(p, elapsed());
+    }
+  }
+  function release(c) {
+    if (c.resume) {
+      // Transfer ownership without exposing a transient idle slot to a hint.
+      const resume = c.resume;
+      c.resume = null;
+      return resume();
+    }
+    c.busy = false;
+    if (c.queued) react(c).catch(fail);
+  }
+  async function scheduled(c, counts) {
+    // Only one round runs at a time. Queue exactly one periodic read behind
+    // any ongoing command or notification. It still needs its own ACK.
+    if (c.busy) {
+      counts.deferred++;
+      await new Promise((resolve) => {
+        c.resume = resolve;
+      });
+    }
+    c.busy = true;
+    try {
+      if (m.routedMs === undefined) counts.startsDuringPosts++;
+      await read(c);
+      counts.acks++;
+      if (m.routedMs === undefined) counts.acksDuringPosts++;
+      if (c.i < questions || (!c.replied && c.prompts?.length))
+        await observe(c);
+    } finally {
+      release(c);
+    }
+  }
   async function react(c) {
-    if (c.busy || c.pending || stage !== "burst" || !c.queued) return;
+    if (c.busy || c.pending || !collecting() || !c.queued) return;
     c.busy = true;
     active++;
     try {
@@ -187,30 +268,11 @@ async function exercise(worker, req, env, ctx) {
         c.queued = false;
         m.read++;
         await read(c);
-        if (c.i < questions) {
-          for (const r of c.replies ?? []) {
-            check(r.p === c.p, "foreign reply");
-            visible.add(r.id);
-            if (!firstVisible.has(r.p)) firstVisible.set(r.p, elapsed());
-          }
-        } else if (c.prompts?.length && !c.replied) {
-          c.replied = true;
-          for (const p of c.prompts)
-            if (!firstDelivery.has(p.id)) firstDelivery.set(p.id, elapsed());
-          const p = c.prompts[0].id;
-          const reply = await send(c, "reply", {
-            p,
-            body: "おすすめです " + c.i,
-            ask: 0,
-          });
-          check(reply.id && !answers.has(reply.id), "duplicate reply");
-          answers.set(reply.id, p);
-          if (!firstReply.has(p)) firstReply.set(p, elapsed());
-        }
+        await observe(c);
       }
     } finally {
       active--;
-      c.busy = false;
+      release(c);
       last = Date.now();
     }
   }
@@ -223,7 +285,7 @@ async function exercise(worker, req, env, ctx) {
         return;
       }
       if (id === "dirty") {
-        if (stage !== "burst") return;
+        if (!collecting()) return;
         c.queued = true;
         c.notified = true;
         m.dirty++;
@@ -311,19 +373,75 @@ async function exercise(worker, req, env, ctx) {
     );
     m.open = clients.reduce((n, c) => n + Number(c.socket.readyState === 1), 0);
     check(m.open === actors.length, "socket count");
+    const askers = clients.slice(0, questions);
+    async function post() {
+      start = last = Date.now();
+      await Promise.all(
+        askers.map(async (c) => {
+          c.busy = true;
+          const p = await send(c, "prompt", {
+            body: "おすすめの本は？ " + c.i,
+            lang: "ja",
+            context: [],
+            tag: "books",
+            kind: "adaptive",
+            n: 3,
+            priority: 0,
+            bounty: 0,
+            days: 1,
+            fee: 0,
+          });
+          check(p.id, "invalid prompt");
+          c.p = p.id;
+          release(c);
+        }),
+      );
+      m.routedMs = elapsed();
+      last = Date.now();
+    }
+    let posting;
+    // Responders start polling immediately while askers are posting.
+    // Rotate only the iteration order, never the set of active clients.
+    const rotated = mixed ? clients.slice(questions).concat(askers) : clients;
     async function round(period = 0) {
-      d1 = tally();
+      const overlap = mixed && period > 0;
+      if (!overlap) d1 = tally();
+      const before = { ...d1 };
+      const counts = {
+        acks: 0,
+        deferred: 0,
+        startsDuringPosts: 0,
+        acksDuringPosts: 0,
+      };
+      let busyMs = 0,
+        maxLaunchLagMs = 0;
       const from = Date.now(),
         prior = m.acked;
+      const pending = new Set();
       for (let i = 0; i < clients.length; i += activeBatch) {
+        if (pending.size >= pipeline) await Promise.race(pending);
         // Space cohorts evenly without delaying already-late batches.
-        const wait =
-          from + Math.floor((period * i) / clients.length) - Date.now();
+        const due = from + Math.floor((period * i) / clients.length);
+        const wait = due - Date.now();
         if (wait > 0) await delay(wait);
-        await Promise.all(clients.slice(i, i + activeBatch).map(read));
+        const launched = Date.now();
+        maxLaunchLagMs = Math.max(maxLaunchLagMs, launched - due);
+        // Count the sum of cohort durations (can exceed wall time).
+        // Never skip a client or start its next round before its ACK.
+        const batchDone = Promise.all(
+          overlap
+            ? rotated.slice(i, i + activeBatch).map((c) => scheduled(c, counts))
+            : clients.slice(i, i + activeBatch).map(read),
+        ).then(() => {
+          busyMs += Date.now() - launched;
+          pending.delete(batchDone);
+        });
+        pending.add(batchDone);
+        batchDone.catch(fail);
       }
+      await Promise.all(pending);
       const ms = Date.now() - from,
-        acks = m.acked - prior;
+        acks = overlap ? counts.acks : m.acked - prior;
       check(acks === actors.length && !d1.missing, "active sync");
       const sample = await env.DB.prepare(
         "select coalesce(sum(mode='answer'),0) recentResponders,count(*) recent from users where active=1 and seen>=unixepoch()-45",
@@ -332,7 +450,19 @@ async function exercise(worker, req, env, ctx) {
       const sizeAfterBytes = sample.meta?.size_after;
       check(Number.isFinite(sizeAfterBytes), "missing D1 size");
       if (!period) console.warn(stage, "confirmed", acks, ms, recent);
-      return { ms, acks, recent, recentResponders, sizeAfterBytes, d1 };
+      const measured = tally();
+      for (const k of Object.keys(measured)) measured[k] = d1[k] - before[k];
+      return {
+        ms,
+        busyMs,
+        maxLaunchLagMs,
+        acks,
+        recent,
+        recentResponders,
+        sizeAfterBytes,
+        ...(overlap ? counts : {}),
+        d1: measured,
+      };
     }
     if (activeRounds || soakSeconds) {
       stage = "active";
@@ -347,12 +477,24 @@ async function exercise(worker, req, env, ctx) {
           targetRounds: Math.ceil((soakSeconds * 1000) / cadenceMs),
           rounds: 0,
           lateRounds: 0,
+          busyMs: 0,
+          maxLaunchLagMs: 0,
+          ...(mixed
+            ? { deferred: 0, startsDuringPosts: 0, acksDuringPosts: 0 }
+            : {}),
           acks: 0,
           minRecent: actors.length,
           minResponders: actors.length - questions,
           peakBytes: 0,
           d1: tally(),
         });
+        if (mixed) {
+          // Includes the gaps between rounds and the tail until quiet.
+          // stats.d1 below is the timed subset, never add the two together.
+          d1 = m.mixedD1 = tally();
+          posting = post();
+          posting.catch(fail);
+        }
         let reportAfter = began + 60000;
         while (Date.now() < end) {
           const from = Date.now(),
@@ -362,6 +504,16 @@ async function exercise(worker, req, env, ctx) {
           times.push(result.ms);
           stats.rounds++;
           stats.acks += result.acks;
+          stats.busyMs += result.busyMs;
+          stats.maxLaunchLagMs = Math.max(
+            stats.maxLaunchLagMs,
+            result.maxLaunchLagMs,
+          );
+          if (mixed) {
+            stats.deferred += result.deferred;
+            stats.startsDuringPosts += result.startsDuringPosts;
+            stats.acksDuringPosts += result.acksDuringPosts;
+          }
           if (result.ms > cadenceMs) stats.lateRounds++;
           stats.minRecent = Math.min(stats.minRecent, result.recent);
           stats.minResponders = Math.min(
@@ -383,6 +535,11 @@ async function exercise(worker, req, env, ctx) {
         stats.missedRounds = Math.max(0, stats.targetRounds - stats.rounds);
         stats.cadenceMet = !stats.lateRounds && !stats.missedRounds;
         stats.ms = summary(times);
+        stats.syncPerSecond = (1000 * stats.acks) / stats.elapsedMs;
+        if (mixed) {
+          stats.d1 = { ...d1 };
+          check(stats.startsDuringPosts > 0, "missed posting overlap");
+        }
       }
     } else {
       await env.DB.batch([
@@ -390,35 +547,24 @@ async function exercise(worker, req, env, ctx) {
         env.DB.prepare("update users set seen=unixepoch()"),
       ]);
     }
-    const askers = clients.slice(0, questions);
     stage = "burst";
-    d1 = m.burstD1 = tally();
-    start = last = Date.now();
-    await Promise.all(
-      askers.map(async (c) => {
-        const p = await send(c, "prompt", {
-          body: "おすすめの本は？ " + c.i,
-          lang: "ja",
-          context: [],
-          tag: "books",
-          kind: "adaptive",
-          n: 3,
-          priority: 0,
-          bounty: 0,
-          days: 1,
-          fee: 0,
-        });
-        check(p.id, "invalid prompt");
-        c.p = p.id;
-        if (c.queued) react(c).catch(fail);
-      }),
-    );
-    m.routedMs = elapsed();
-    last = Date.now();
+    if (mixed) {
+      // Wait for slow commands and dirty notifications even if the
+      // requested interval was shorter than the posting burst.
+      await posting;
+    } else {
+      d1 = m.burstD1 = tally();
+      await post();
+    }
     while (active || Date.now() - last < quietMs) await delay(10);
     m.burstMs = last - start;
     stage = "reconcile";
     check(d1.statements > 0 && !d1.missing, "burst counters");
+    if (mixed)
+      check(
+        clients.every((c) => !c.pending && !c.busy && !c.queued && !c.resume),
+        "pending frames at reconciliation",
+      );
     const counts = new Map(askers.map((c) => [c.p, 0]));
     for (const p of answers.values()) {
       check(counts.has(p), "unknown question");
@@ -440,6 +586,32 @@ async function exercise(worker, req, env, ctx) {
         ).all()
       ).results.map((row) => row.u),
     );
+    // Inspect only after the timed window. A post may have been assigned
+    // to users who are themselves asking and never answer in this model.
+    // No identifiers leave the fixture.
+    if (firstReply.size !== questions) {
+      const byRoot = await env.DB.prepare(
+        `
+        select h.id, count(i.u) slots,
+          sum(case when u.mode='ask' then 1 else 0 end) asking,
+          sum(case when u.mode='answer' then 1 else 0 end) answering,
+          sum(case when u.mode='answer' and exists(
+            select 1 from responses r where r.u=u.id and r.p<>h.id
+          ) then 1 else 0 end) answeredOther
+        from prompts h left join assignments i on i.p=h.id and i.skip=0
+        left join users u on u.id=i.u
+        where not exists(select 1 from responses r where r.p=h.id)
+        group by h.id`,
+      ).all();
+      m.unansweredDetail = byRoot.results.map(({ id, ...counts }) => ({
+        ...counts,
+        seen: firstDelivery.has(id),
+      }));
+      check(
+        m.unansweredDetail.length === questions - firstReply.size,
+        "response tally",
+      );
+    }
     m.assigned = 0;
     m.missedRecipients = 0;
     for (let i = questions; i < clients.length; i++)
@@ -585,6 +757,26 @@ async function seed(db) {
     raw.close();
   }
   const actors = await prepare(db);
+  if (priorHits)
+    await db
+      .prepare("insert into request_meter values(strftime('%Y-%m','now'),?)")
+      .bind(priorHits)
+      .run();
+  if (realKeys) {
+    // Run the real row triggers. The random public data is a size and
+    // revision fixture only; the harness authenticates via test sessions.
+    await db
+      .prepare(
+        "insert into keys(id,u,pub,counter) select lower(hex(randomblob(16))),id,hex(randomblob(80)),0 from users",
+      )
+      .run();
+    const seeded = await db
+      .prepare(
+        "select count(*) n from users u join keys k on k.u=u.id where u.stream_rev=1",
+      )
+      .first();
+    assert.equal(seeded.n, actors.length, "one synthetic credential per actor");
+  }
   if (soakSeconds) {
     // Start cold, with the normal 30-day session lifetime. From the first
     // upgrade onwards all presence changes and GC are owned by the Worker.
@@ -619,7 +811,9 @@ try {
       questions,
       batch,
       activeBatch,
+      pipeline,
       soakSeconds,
+      mixed,
       cadenceMs,
       quietMs,
       activeRounds,
@@ -632,7 +826,8 @@ try {
   if (result.stage === "complete") {
     const emp = await audit(db);
     result.emp = emp;
-    if (socketViews) assert.equal(emp.hits, users, "only upgrades are metered");
+    if (socketViews)
+      assert.equal(emp.hits, users + priorHits, "only upgrades add hits");
     assert.equal(emp.prompts, questions);
     assert.equal(emp.answers, result.metrics.answers);
     assert.equal(emp.rewards, emp.distinctRewards);

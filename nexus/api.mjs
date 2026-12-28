@@ -1,3 +1,4 @@
+import {rememberQuiet,forgetQuiet,coveredEpochs} from "./quiet.mjs";
 import {claimPriority} from "./extra-slot.mjs";
 import {stage,readMedia,sweepMedia} from "./post-media.mjs";
 import {changes as changedRows,merge as mergeRows,snapshot as rowSnapshot,prior,retain} from "./row-delta.mjs";
@@ -11,7 +12,7 @@ import {credit,creditBatch} from "./view-award.mjs";
 // the same server-owned stream and session for at most 15 seconds.
 // Do not attach secrets to serializable checkpoints or cache authorization.
 const aliasesByStream=new WeakMap();
-const markets=new Map(), sampling=new Map(), coveredEpochs=new WeakMap();
+const markets=new Map(), sampling=new Map();
 const QUESTION_EMP = 3;
 import { replica } from "./replica.mjs";
 import { measuredBudget as budget, meterStatement, meter } from "./economy.mjs";
@@ -506,7 +507,7 @@ async function flushSync(db,scope,group,suffix,windows) {
         if(!slot.quiet && burst && result.hits%64===0)slot.result=result;
         else {
           result.firstOnly=!!burst;
-          renew.set(user.id,{slot,result,seen:user.seen});
+          renew.set(user.id,{slot,result,seen:user.seen,rev:user.stream_rev});
         }
       }else slot.result=result;
     }
@@ -514,7 +515,7 @@ async function flushSync(db,scope,group,suffix,windows) {
       try{
         // A new assignment, mode change, reset or pending question forces
         // ordinary routing. Respect the existing global expansion lease.
-        const ids=JSON.stringify([...renew].map(([id,{seen}])=>[id,seen]));
+        const ids=JSON.stringify([...renew].map(([id,{seen,rev}])=>[id,seen,rev]));
         // Only first-wave-only sockets can skip a covered market. A single
         // reader with second-wave capacity requires a completely empty pool.
         // Never use the HTTP expansion lease to defer a socket's first offer.
@@ -524,8 +525,9 @@ async function flushSync(db,scope,group,suffix,windows) {
           ? "and not exists(select 1 from prompts where closed=0 and expires>unixepoch())" : "";
         const updated=await db.prepare(`update users not indexed set seen=?
           where rowid in (select a.rowid from json_each(?) q cross join users a
-            on a.id=json_extract(q.value,'$[0]') and a.seen=json_extract(q.value,'$[1]'))
-          and active=1 and mode='answer' and stream_rev=0 ${drained}
+            on a.id=json_extract(q.value,'$[0]') and a.seen=json_extract(q.value,'$[1]')
+            and a.stream_rev=json_extract(q.value,'$[2]'))
+          and active=1 and mode='answer' ${drained}
           and (select v from config where k='gc')>unixepoch()
           and not exists(select 1 from opinion_queue)
           and not exists(select 1 from waiting_first where until_ts>unixepoch())
@@ -787,7 +789,10 @@ async function handle(req, env, usage) {
       // subscriber is eligible for the same authenticated empty snapshot.
       !watching && !composing && !url.searchParams.has("work") &&
       (url.searchParams.get("cursor")??"0")==="0";
-    const emptyFields=initialLive ? `,case when a.stream_rev=0
+    // Account registration increments the revision once for its key.
+    // Still require an empty history and recheck the revision on renewal.
+    const emptyFields=initialLive ? `,case when (a.stream_rev=0 or
+      (a.stream_rev=1 and exists(select 1 from keys where u=a.id)))
       and a.mode in ('ask','answer')
       and not exists(select 1 from prompts where u=a.id)
       and not exists(select 1 from assignments where u=a.id and skip=0)
@@ -978,6 +983,14 @@ async function handle(req, env, usage) {
     me=grouped ? Object.fromEntries(fields.map((field,i)=>[field,row.values[i]])) :
       shared?.actorData ?? JSON.parse(row.actor_data);
     if(env.socketActor && me.id!==env.socketActor)fail("LOGIN",401);
+    // A frame can miss its group during GC, especially on a slow digest.
+    // Reclaim the same expired key on a singleton's first read of the minute.
+    if(!shared && socketRead && env.socketActor && env.stream.stamp && row.n===1){
+      try{
+        await sql("delete from limits where k=? and expires<unixepoch()",
+          me.id+":r"+(minute-3)).run();
+      }catch{ /* ordinary GC also reclaims expired keys */ }
+    }
     if(shared?.refreshed)me.seen=now;
     // Even when the lease expires mid-window and a normal routing sweep
     // becomes mandatory, avoid repeating the optional market scan per slot.
@@ -1664,15 +1677,27 @@ async function handle(req, env, usage) {
               where mode='answer' and seen>=unixepoch()-45 limit 192)
               where active=1 and lang=? and cap>0 limit 1 offset 127)
             then ${roomy?3:2} else 1 end` : "1";
+          // A waiting asker may have pulled this root during scoring.
+          // If the first wave has only askers, allow a single willing
+          // responder in the remaining space. Never displace an invitation.
+          const askRace=direct && p.kind==="adaptive"
+            ? `when exists(select 1 from assignments where p=? and skip=0) then
+                (select count(*)<3 and max(a.mode!='ask')=0 and count(t.u)=0
+                  from assignments i cross join users a on a.id=i.u
+                  left join composing t on t.p=i.p and t.u=i.u and t.until_ts>unixepoch()
+                    and t.started>unixepoch()-7 and not exists(select 1 from blocks
+                      where (u=t.u and v=?) or (v=t.u and u=?))
+                  where i.p=? and i.skip=0)`
+            : "";
           const assigned = await sql(
             `insert or ignore into assignments
           select ?,users.id,json_extract(c.value,'$[1]'),?,0
           from json_each(?) c cross join users where users.id=json_extract(c.value,'$[0]')
           and ${fast?idle:eligible}
-          and not exists(select 1 from assignments where p=? and (skip=0 or u=users.id))
+          and not exists(select 1 from assignments where p=? and (${askRace?'':'skip=0 or '}u=users.id))
           and exists(select 1 from prompts where id=? and ${open}
             and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
-          order by ${fast?"":busy+","}c.key limit (case when exists(
+          order by ${fast?"":busy+","}c.key limit (case ${askRace} when exists(
             select 1 from waiting_first w join prompts q on q.id=w.pending
             where w.pending<>? and w.until_ts>unixepoch() and instr(?,','||q.lang||',')>0
           ) then ${reserve} else ? end) returning p,u`,
@@ -1686,6 +1711,7 @@ async function handle(req, env, usage) {
             p.u,
             p.id,
             p.id,
+            ...(askRace?[p.id,p.u,p.u,p.id]:[]),
             p.id,
             ","+first.map(c=>c.lang).join(",")+",",
             ...(spare?[p.lang]:[]),
@@ -2526,6 +2552,12 @@ async function handle(req, env, usage) {
         ...prompts.map((p) => (p.expires > now ? p.expires : p.expires + day)),
       );
     }
+    // Keep the existing proof across unchanged replies, replace it on
+    // every new snapshot, including replies after scheduled maintenance.
+    if(env.stream)forgetQuiet(env.stream);
+    if (env.stream && env.socketActor===u && env.feed?.localHint && !env.hub &&
+        !pool && !usage && !watching && !ack && !working && !composing && !raced)
+      rememberQuiet(env.stream,sid,me,state,now);
     if (req.headers.has("X-NE3XS-Revision")) {
       const tag = await hash(
         JSON.stringify({ ...state, serverTime: 0, events: [] }),

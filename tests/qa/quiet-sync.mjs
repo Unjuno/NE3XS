@@ -1,0 +1,442 @@
+// node --test tests/qa/quiet-sync.mjs
+// VIRTUAL_DAY=1 node --test tests/qa/quiet-sync.mjs also advances 24h at 5s intervals.
+// Real socket/API handlers, a local wire adapter and migrated SQLite.
+// External writes deliberately omit the sockets' local notification feed.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomUUID as uuid } from "node:crypto";
+import { api } from "../../nexus/api.mjs";
+import { socket } from "../../nexus/socket.mjs";
+import { database } from "../db.mjs";
+import { checkpoint, migrateSQLite } from "./schema.mjs";
+
+const start = Date.UTC(2026, 11, 28),
+  origin = "https://example.test";
+function fixture(t) {
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const DB = migrateSQLite(database(null, checkpoint));
+  const sql = (q) => DB.raw.prepare(q);
+  DB.raw.function("unixepoch", () => Math.floor(Date.now() / 1000));
+  sql("insert or replace into config values('gc',unixepoch()+900)").run();
+  sql("insert or replace into secrets values('alias',?)").run(uuid());
+
+  const Base = Response,
+    Pair = globalThis.WebSocketPair;
+  t.after(() => {
+    DB.raw.close();
+    globalThis.Response = Base;
+    if (Pair === undefined) delete globalThis.WebSocketPair;
+    else globalThis.WebSocketPair = Pair;
+  });
+  globalThis.Response = class extends Base {
+    constructor(body, options) {
+      if (options?.status === 101) return options;
+      super(body, options);
+    }
+  };
+  globalThis.WebSocketPair = class {
+    client = { events: {}, frames: [], closed: false };
+    server = {
+      accept() {},
+      addEventListener: (event, fn) => {
+        this.client.events[event] = fn;
+      },
+      send: (data) => this.client.frames.push(JSON.parse(data)),
+      close: () => {
+        this.client.closed = true;
+        this.client.events.close?.();
+      },
+    };
+  };
+
+  async function connect(lang = "ja", mode = "answer", keyId) {
+    const id = uuid(),
+      token = uuid(),
+      sid = createHash("sha256").update(token).digest("hex");
+    sql(
+      "insert into users(id,created,age,mode,lang,seen) values(?,unixepoch()-200000,1,?,?,unixepoch())",
+    ).run(id, mode, lang);
+    // Synthetic public data exercises registration triggers, not WebAuthn.
+    if (keyId) sql("insert into keys values(?,?,?,0)").run(keyId, id, uuid());
+    sql("insert into sessions values(?,?,unixepoch()+2592000)").run(sid, id);
+    const headers = { Origin: origin, cookie: "__Host-ne3xs=" + token };
+    const res = await socket(
+      new Request(origin + "/api/live?q=1&ui=simple", {
+        headers: { ...headers, Upgrade: "websocket" },
+      }),
+      { DB, batchUpgrade: true },
+    );
+    assert.equal(res.status, 101);
+    const wire = res.webSocket;
+    let version = 0,
+      seq = 0;
+    async function read(expected = 200) {
+      assert(!wire.closed);
+      const key = ++seq;
+      await wire.events.message({ data: JSON.stringify([key, 0, version]) });
+      const reply = wire.frames.findLast(([n]) => n === key);
+      assert(reply, "missing sync response");
+      const [, status, body] = reply;
+      assert.equal(status, expected, JSON.stringify(body));
+      if (body?.v) version = body.v;
+      return body;
+    }
+    async function external(path, data) {
+      const res = await api(
+        new Request(origin + "/api/" + path, {
+          method: "POST",
+          headers: {
+            ...headers,
+            "X-NE3XS-Client": "1",
+            "Content-Type": "application/json",
+            "Idempotency-Key": uuid(),
+          },
+          body: JSON.stringify(data),
+        }),
+        { DB, meterInBatch: true },
+      );
+      const result = await res.json();
+      assert.equal(res.status, 200, JSON.stringify(result));
+      return result;
+    }
+    return { id, sid, wire, read, external };
+  }
+  const tick = (seconds) => t.mock.timers.setTime(start + seconds * 1000);
+  return { connect, sql, tick };
+}
+
+const round = (actors) => Promise.all(actors.map((c) => c.read()));
+const post = {
+  body: "ちょっと聞いて",
+  context: [],
+  lang: "ja",
+  tag: "",
+  kind: "adaptive",
+  n: 3,
+  priority: 0,
+  bounty: 0,
+  days: 1,
+  fee: 0,
+};
+const rows = (b) => b.full?.prompts ?? b.p ?? [];
+
+test("5s reads retain presence and charge the right per-account minute even on quiet deltas", async (t) => {
+  const { connect, sql, tick } = fixture(t);
+  const actors = await Promise.all(Array.from({ length: 8 }, () => connect()));
+  for (let s = 0; s <= 65; s += 5) {
+    tick(s);
+    const results = await round(actors);
+    for (const b of results) {
+      if (!s) assert.equal(b.full.mode, "answer");
+      assert.deepEqual(rows(b), []);
+    }
+    assert.equal(
+      sql("select count(*) n from users where seen>=unixepoch()-45").get().n,
+      actors.length,
+    );
+  }
+  for (const { id } of actors) {
+    for (const [minute, hits] of [
+      [0, 12],
+      [1, 2],
+    ])
+      assert.equal(
+        sql("select n from limits where k=?").get(
+          id + ":r" + (start / 60000 + minute),
+        ).n,
+        hits,
+      );
+  }
+  assert.equal(
+    sql("select sum(hits) n from request_meter").get().n,
+    actors.length,
+  );
+  assert.equal(sql("select count(*) n from movements").get().n, 0);
+});
+
+test("an offer without a local hint reaches only the eligible socket on its next 5s read", async (t) => {
+  const { connect, tick } = fixture(t);
+  const owner = await connect("ja", "ask");
+  const readers = await Promise.all([connect(), connect("en"), connect("en")]);
+  await round(readers);
+  tick(5);
+  await round(readers);
+  const { id } = await owner.external("prompt", post);
+  assert(readers.every((c) => !c.wire.frames.some(([key]) => key === "dirty")));
+  tick(10);
+  const [match, ...others] = await round(readers);
+  assert.deepEqual(
+    rows(match).map((p) => p.id),
+    [id],
+  );
+  for (const b of others) assert.deepEqual(rows(b), []);
+});
+
+test("a mode reset wakes routing for an unanswered root and leaves ask-mode accounts out", async (t) => {
+  const { connect, tick, sql } = fixture(t);
+  const owner = await connect("ja", "ask"),
+    a = await connect(),
+    b = await connect("en");
+  await round([a, b]);
+  tick(5);
+  await round([a, b]);
+  await a.external("mode", { mode: "ask", lang: ["ja"], tags: "" });
+  const { id } = await owner.external("prompt", post);
+  assert.equal(
+    sql("select count(*) n from assignments where p=?").get(id).n,
+    0,
+  );
+  await b.external("mode", { mode: "answer", lang: ["ja"], tags: "" });
+  tick(10);
+  const [withdrawn, joined] = await round([a, b]);
+  assert.equal((withdrawn.full ?? withdrawn.m).mode, "ask");
+  assert.deepEqual(rows(withdrawn), []);
+  assert.deepEqual(
+    rows(joined).map((p) => p.id),
+    [id],
+  );
+  assert.equal(
+    sql("select count(*) n from waiting_first where pending=?").get(id).n,
+    0,
+  );
+});
+
+test("concurrent logout, reassignment and quota stop leave another reader active", async (t) => {
+  const { connect, tick, sql } = fixture(t);
+  const group = await Promise.all(Array.from({ length: 5 }, () => connect()));
+  const [gone, moved, limited, ok, other] = group;
+  await round(group);
+  tick(5);
+  await round(group);
+  await gone.external("logout", {});
+  sql("update sessions set u=? where id=?").run(other.id, moved.sid);
+  const bucket = (id) => id + ":r" + start / 60000;
+  sql("update limits set n=90 where k=?").run(bucket(limited.id));
+  tick(10);
+  await Promise.all([
+    gone.read(401),
+    moved.read(401),
+    limited.read(429),
+    ok.read(),
+  ]);
+  assert.deepEqual(
+    group.map((c) => c.wire.closed),
+    [true, true, true, false, false],
+  );
+  assert.equal(sql("select n from limits where k=?").get(bucket(ok.id)).n, 3);
+  assert.equal(
+    sql("select n from limits where k=?").get(bucket(limited.id)).n,
+    90,
+  );
+});
+
+test("quiet readers observe the monthly stop on the next budget sample", async (t) => {
+  const { connect, tick, sql } = fixture(t);
+  const group = await Promise.all(Array.from({ length: 4 }, () => connect()));
+  await round(group);
+  tick(55);
+  await round(group);
+  sql("update request_meter set hits=425001").run();
+  tick(60);
+  for (const b of await round(group)) assert.equal((b.full ?? b.m).pressure, 3);
+  assert(group.every((c) => c.wire.closed));
+  assert.equal(sql("select sum(hits) n from request_meter").get().n, 425001);
+});
+
+test("credential changes refresh only the owning reader's keys without a local hint", async (t) => {
+  const { connect, sql, tick } = fixture(t);
+  const [one, two, added] = [uuid(), uuid(), uuid()];
+  const actors = await Promise.all([
+    connect("ja", "answer", one),
+    connect("ja", "answer", two),
+  ]);
+  const init = await round(actors);
+  assert.deepEqual(
+    init.map((b) => b.full.keys),
+    [[one], [two]],
+  );
+  tick(5);
+  await round(actors);
+  sql("insert into keys values(?,?,?,0)").run(added, actors[0].id, uuid());
+  tick(10);
+  const changes = await round(actors);
+  assert.deepEqual(
+    (changes[0].full ?? changes[0].m).keys.sort(),
+    [one, added].sort(),
+  );
+  sql("delete from keys where id=?").run(one);
+  tick(15);
+  const removed = await round(actors);
+  assert.deepEqual((removed[0].full ?? removed[0].m).keys, [added]);
+  const other = JSON.stringify(actors[1].wire.frames);
+  assert(!other.includes(added) && !other.includes(one));
+  assert.equal(
+    sql("select count(*) n from limits where n=4 and k like '%:r%'").get().n,
+    2,
+  );
+});
+
+test("an early empty read cannot delay the five-second sweep for an unassigned root", async (t) => {
+  const { connect, sql, tick } = fixture(t);
+  const owner = await connect("ja", "ask");
+  const reader = await connect("ja", "answer", uuid());
+  const root = uuid();
+  await reader.read();
+  tick(4);
+  assert.deepEqual(rows(await reader.read()), []);
+  // Simulate the gap after a post commits but before its initial dispatch.
+  sql(
+    "insert into prompts values(?,?,'hello','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+3600,0)",
+  ).run(root, owner.id);
+  tick(5);
+  assert.deepEqual(
+    rows(await reader.read()).map((p) => p.id),
+    [root],
+  );
+  assert.equal(
+    sql("select count(*) n from assignments where u=? and p=?").get(
+      reader.id,
+      root,
+    ).n,
+    1,
+  );
+});
+
+if (process.env.VIRTUAL_DAY === "1") {
+  test("eight registered readers keep their original sockets, presence and read quotas for a virtual day", async (t) => {
+    const { connect, sql, tick } = fixture(t);
+    const keys = Array.from({ length: 8 }, () => uuid());
+    const actors = await Promise.all(
+      keys.map((k) => connect("ja", "answer", k)),
+    );
+    const current = sql(
+      "select count(*) n from users where active=1 and seen>=unixepoch()-45",
+    );
+    const limits = sql("select count(*) n from limits where k like '%:r%'");
+    const bucket = sql("select n from limits where k=?");
+    let rounds = 0,
+      peak = 0;
+    for (let s = 0; s <= 86400; s += 5) {
+      tick(s);
+      const frames = await round(actors);
+      rounds++;
+      assert.equal(current.get().n, actors.length, "presence at second " + s);
+      for (const [i, b] of frames.entries()) {
+        if (!s) assert.deepEqual(b.full.keys, [keys[i]]);
+        assert.equal(rows(b).length, 0);
+        actors[i].wire.frames.length = 0;
+      }
+      if (s % 60 === 0) {
+        const minute = (start / 1000 + s) / 60;
+        for (const { id } of actors) {
+          assert.equal(bucket.get(id + ":r" + minute).n, 1);
+          if (s) assert.equal(bucket.get(id + ":r" + (minute - 1)).n, 12);
+        }
+        peak = Math.max(peak, limits.get().n);
+      }
+    }
+    assert.equal(rounds, 17281);
+    assert.equal(peak, 3 * actors.length);
+    assert.equal(
+      sql("select sum(hits) n from request_meter").get().n,
+      actors.length,
+    );
+    assert.equal(sql("select count(*) n from movements").get().n, 0);
+    // Each 900-second lease comes due in this empty market. The last
+    // tick at 24h should advance it, and JST midnight must still count.
+    assert.equal(
+      sql("select v from config where k='gc'").get().v,
+      Date.now() / 1000 + 900,
+    );
+    assert.equal(
+      sql(
+        "select dau from owner_daily where day_jst=date(unixepoch(),'unixepoch','+9 hours')",
+      ).get().dau,
+      actors.length,
+    );
+    assert(actors.every((a) => !a.wire.closed));
+    t.diagnostic(
+      JSON.stringify({
+        actors: actors.length,
+        rounds,
+        frames: rounds * actors.length,
+        peakReadBuckets: peak,
+      }),
+    );
+  });
+}
+
+test("an authenticated reader can return after the 45s lease without crediting idle time", async (t) => {
+  const { connect, sql, tick } = fixture(t);
+  const users = await Promise.all([connect(), connect(), connect()]);
+  await round(users);
+  const present = sql(
+    "select count(*) n from users where active=1 and mode='answer' and seen>=unixepoch()-45",
+  );
+  tick(50);
+  assert.equal(present.get().n, 0);
+  sql("update sessions set expires=unixepoch() where id=?").run(users[1].sid);
+  const [active] = await Promise.all([users[0].read(), users[1].read(401)]);
+  assert.equal(typeof active, "number");
+  assert.equal(present.get().n, 1);
+  assert.equal(
+    sql("select seen from users where id=?").get(users[0].id).seen,
+    Date.now() / 1000,
+  );
+  assert.equal(sql("select count(*) n from movements").get().n, 0);
+  assert.equal(
+    sql("select coalesce(sum(s),0) n from daily_scratch").get().n,
+    0,
+  );
+});
+
+test("a returning reader must sweep unserved work even if the prior lease has expired", async (t) => {
+  const { connect, sql, tick } = fixture(t);
+  const reader = await connect(),
+    owner = await connect("ja", "ask");
+  await reader.read();
+  tick(50);
+  const { id } = await owner.external("prompt", post);
+  assert.equal(
+    sql("select count(*) n from assignments where p=?").get(id).n,
+    0,
+  );
+  assert.deepEqual(
+    rows(await reader.read()).map((p) => p.id),
+    [id],
+  );
+});
+
+test("a rising budget level sends a versioned delta, then normal reads recover metadata and honor the stop", async (t) => {
+  const { connect, sql, tick } = fixture(t);
+  const actors = await Promise.all([connect(), connect()]);
+  const initial = await round(actors);
+  const meter = sql("update request_meter set hits=?");
+  for (const [seconds, hits, pressure] of [
+    [60, 300000, 1],
+    [120, 380000, 2],
+  ]) {
+    meter.run(hits);
+    tick(seconds);
+    const frames = await round(actors);
+    for (const [index, f] of frames.entries()) {
+      assert.equal(f.b, initial[index].v + pressure - 1);
+      assert.equal(f.v, f.b + 1);
+      assert.deepEqual(f.m, { pressure });
+    }
+    tick(seconds + 5);
+    for (const b of await round(actors)) assert.equal(typeof b, "number");
+  }
+  tick(180);
+  meter.run(2);
+  for (const f of await round(actors)) {
+    assert.equal(f.m.pressure, 0);
+    assert.equal(f.m.mode, "answer");
+    assert.equal(f.b, 3);
+  }
+  tick(240);
+  meter.run(425001);
+  for (const f of await round(actors)) assert.equal(f.m.pressure, 3);
+  assert(actors.every((a) => a.wire.closed));
+  assert.equal(sql("select sum(hits) n from request_meter").get().n, 425001);
+});

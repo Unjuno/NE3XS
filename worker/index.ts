@@ -21,7 +21,7 @@ import { socket, localHints } from "../nexus/socket.mjs";
 import contextSource from "../nexus/context.mjs?raw";
 import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
-import clientSource, { version as scriptVersion } from "../nexus/ui.js?raw&ne3xs";
+import clientSource, { app, version as scriptVersion } from "../nexus/ui.js?raw&ne3xs";
 import crystal from "../nexus/crystal.png?inline";
 import css, { version as styleVersion } from "../nexus/style.css?raw&ne3xs";
 import { favicon, share } from "../nexus/links.mjs";
@@ -78,8 +78,39 @@ function publicFile(path: string, head: boolean) {
 }
 // Resolve both immutable paths at build time, including on a cold isolate.
 const bundlePath = "/client-" + scriptVersion + ".js";
-const shell = html.replace("/style.css", "/style.css?v=" + styleVersion)
-  .replace("/ui.js", bundlePath);
+const stylePath = "/style.css?v=" + styleVersion;
+const appPath = "/client-" + app.version + ".js";
+const appSource = app.prefix + clientSource;
+const guest = html.replace("/style.css", stylePath).replace("/ui.js", bundlePath)
+  .replace('<body class="guest">', '<body class="guest" data-guest>');
+
+// Only static bytes go in the module. The original stylesheet and script
+// remain available if loading the combined module fails. Reveal the shell
+// even if recovery stalls, and never retry a module that began executing.
+const signed = html
+  .replace('href="/favicon.ico"', 'href="data:image/x-icon;base64,' + favicon + '"')
+  .replace('<link rel="preload" href="/crystal.png" as="image" />', "")
+  .replace('<link rel="stylesheet" href="/style.css" />', "")
+  .replace('<script nonce="NONCE" type="module" src="/ui.js"></script>', `<script nonce="NONCE" type="module" blocking="render" src="${appPath}"></script>
+    <script nonce="NONCE">{
+      const root=document.documentElement;
+      root.hidden=true;
+      setTimeout(()=>root.hidden=false,5000);
+      document.currentScript.previousElementSibling.onerror=async()=>{
+        try{
+          const r=await fetch("${stylePath}");
+          if(r.ok){
+            const s=document.createElement("style");
+            s.textContent=await r.text();
+            document.head.append(s);
+          }
+        }finally{
+          root.hidden=false;
+          await import("${bundlePath}");
+        }
+      };
+    }</script>`);
+const signedStyles = `'sha256-${app.style}' 'sha256-${app.fallback}'`;
 
 const worker = {
   async fetch(
@@ -149,25 +180,19 @@ const worker = {
     if(request.method==="POST" && !runtime.notices && !runtime.hub && !runtime.feed)
       Object.assign(runtime,{notices:localHints(db.routingScope ?? db)});
     const head=request.method==="HEAD";
+    const cookiePresent = path === "/" && /(?:^|; *)__Host-ne3xs=[a-f0-9-]+/.test(
+      request.headers.get("cookie") || "",
+    );
     const response =
-      path === bundlePath
-        ? new Response(head ? null : clientSource, {
+      path === bundlePath || path === appPath
+        ? new Response(head ? null : path === appPath ? appSource : clientSource, {
             headers: { "Content-Type": "text/javascript;charset=utf-8" },
           })
         : path.startsWith("/api/")
           ? await api(request, runtime)
           : path === "/"
             ? new Response(
-                head ? null : shell
-                  .replace(
-                    '<body class="guest">',
-                    /(?:^|; *)__Host-ne3xs=[a-f0-9-]+/.test(
-                      request.headers.get("cookie") || "",
-                    )
-                      ? '<body class="guest">'
-                      : '<body class="guest" data-guest>',
-                  )
-                  .replaceAll("NONCE", nonce),
+                head ? null : (cookiePresent ? signed : guest).replaceAll("NONCE", nonce),
                 {
                   headers: { "Content-Type": "text/html;charset=utf-8" },
                 },
@@ -198,7 +223,7 @@ const worker = {
     });
     response.headers.set(
       "Content-Security-Policy",
-      `default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' wss://${url.host}; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`,
+      `default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src ${cookiePresent ? signedStyles : "'self'"}; img-src 'self' blob: data:; media-src blob:; connect-src 'self' wss://${url.host}; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`,
     );
     response.headers.set("Strict-Transport-Security", "max-age=31536000");
     response.headers.set("X-Content-Type-Options", "nosniff");
@@ -210,7 +235,7 @@ const worker = {
     response.headers.set(
       "Cache-Control",
       (request.method === "GET" || request.method === "HEAD") &&
-      (path === bundlePath ||
+      (path === bundlePath || path === appPath ||
         (path === "/style.css" &&
           url.searchParams.get("v") === styleVersion))
         ? "public, max-age=31536000, immutable"

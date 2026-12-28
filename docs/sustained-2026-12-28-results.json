@@ -1,0 +1,2928 @@
+{
+  "scope": "Local synthetic accounts, Node 24.24.0, AMD EPYC 9V45. tcp: loopback workerd sockets, ACTIVE_SYNC=1. Others: in-memory workerd WebSocketPairs in one request. No real credentials or humans. Times in ms unless labeled. Status ok is separate from soak.cadenceMet. See SUSTAINED-2026-12-28.md for conditions and limitations.",
+  "base": "9c61cb9f53c5067c75dd85515ee61e731d6bbe32",
+  "trials": {
+    "prior125": {
+      "users": 100000,
+      "questions": 104,
+      "batch": 128,
+      "activeBatch": 512,
+      "soakSeconds": 125,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "postSync": {
+        "ms": 20007,
+        "acks": 100000,
+        "recent": 100000,
+        "recentResponders": 99896,
+        "sizeAfterBytes": 96559104,
+        "d1": {
+          "statements": 10376,
+          "rowsRead": 1965743,
+          "rowsWritten": 299610,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 198177,
+      "build": "base",
+      "held": 100000,
+      "open": 100000,
+      "openAtEnd": 100000,
+      "closed": 0,
+      "ready": 100000,
+      "subscribed": 100000,
+      "registrationMs": 41438,
+      "registrationD1": {
+        "statements": 11574,
+        "rowsRead": 2114701,
+        "rowsWritten": 801465,
+        "missing": 0
+      },
+      "sent": 901141,
+      "acked": 901141,
+      "routedMs": 236,
+      "firstDeliveryMs": {
+        "min": 240,
+        "p50": 310,
+        "p95": 382,
+        "max": 391
+      },
+      "firstReplyMs": {
+        "min": 397,
+        "p50": 496,
+        "p95": 593,
+        "max": 601
+      },
+      "firstVisibleMs": {
+        "min": 604,
+        "p50": 669,
+        "p95": 738,
+        "max": 744
+      },
+      "answers": 311,
+      "visible": 311,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 1,
+          "3": 103
+        },
+        "mean": 2.9903846153846154,
+        "cv": 0.03263309184917113
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 25,
+        "rounds": 7,
+        "lateRounds": 7,
+        "acks": 700000,
+        "minRecent": 100000,
+        "minResponders": 99896,
+        "peakBytes": 94806016,
+        "d1": {
+          "statements": 51529,
+          "rowsRead": 12627959,
+          "rowsWritten": 2407731,
+          "missing": 0
+        },
+        "first": {
+          "ms": 18147,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 76021760,
+          "d1": {
+            "statements": 7638,
+            "rowsRead": 1823696,
+            "rowsWritten": 354144,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 19697,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 94806016,
+          "d1": {
+            "statements": 7806,
+            "rowsRead": 1942434,
+            "rowsWritten": 412979,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 94806016,
+        "elapsedMs": 127370,
+        "missedRounds": 18,
+        "cadenceMet": false,
+        "ms": {
+          "min": 16829,
+          "p50": 18147,
+          "p95": 19697,
+          "max": 19697
+        }
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 100104,
+        "answers": 311,
+        "rewards": 311,
+        "distinctRewards": 311,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 311,
+        "wallets": 311000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 198.701,
+        "userSec": 216.126,
+        "sysSec": 22.585,
+        "maxRssKiB": 4707060
+      }
+    },
+    "race-before": {
+      "users": 512,
+      "questions": 24,
+      "realKeys": true,
+      "batch": 128,
+      "activeBatch": 512,
+      "soakSeconds": 2,
+      "mixed": true,
+      "cadenceMs": 1000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 58,
+        "busyMs": 58,
+        "maxLaunchLagMs": 0,
+        "acks": 512,
+        "recent": 512,
+        "recentResponders": 488,
+        "sizeAfterBytes": 1208320,
+        "d1": {
+          "statements": 65,
+          "rowsRead": 4192,
+          "rowsWritten": 512,
+          "missing": 0
+        }
+      },
+      "status": "incomplete",
+      "elapsedMs": 3748,
+      "build": "base",
+      "held": 512,
+      "open": 512,
+      "openAtEnd": 512,
+      "closed": 0,
+      "ready": 512,
+      "subscribed": 512,
+      "registrationMs": 750,
+      "registrationD1": {
+        "statements": 1696,
+        "rowsRead": 14591,
+        "rowsWritten": 4083,
+        "missing": 0
+      },
+      "sent": 2136,
+      "acked": 2136,
+      "routedMs": 295,
+      "firstDeliveryMs": {
+        "min": 302,
+        "p50": 307.5,
+        "p95": 312,
+        "max": 312
+      },
+      "firstReplyMs": {
+        "min": 315,
+        "p50": 328,
+        "p95": 340,
+        "max": 340
+      },
+      "firstVisibleMs": {
+        "min": 318,
+        "p50": 329,
+        "p95": 341,
+        "max": 341
+      },
+      "answers": 10,
+      "visible": 10,
+      "unanswered": 14,
+      "unansweredDetail": [
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 2,
+          "asking": 2,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        },
+        {
+          "slots": 1,
+          "asking": 1,
+          "answering": 0,
+          "answeredOther": 0,
+          "seen": false
+        }
+      ],
+      "answersPerQuestion": {
+        "histogram": {
+          "0": 14,
+          "1": 10
+        },
+        "mean": 0.4166666666666667,
+        "cv": 1.1832159566199227
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 2,
+        "rounds": 2,
+        "lateRounds": 0,
+        "busyMs": 401,
+        "maxLaunchLagMs": 0,
+        "deferred": 24,
+        "startsDuringPosts": 512,
+        "acksDuringPosts": 511,
+        "acks": 1024,
+        "minRecent": 512,
+        "minResponders": 488,
+        "peakBytes": 1204224,
+        "d1": {
+          "statements": 598,
+          "rowsRead": 19863,
+          "rowsWritten": 2065,
+          "missing": 0
+        },
+        "first": {
+          "ms": 298,
+          "busyMs": 298,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1204224,
+          "deferred": 24,
+          "startsDuringPosts": 512,
+          "acksDuringPosts": 511,
+          "d1": {
+            "statements": 424,
+            "rowsRead": 14421,
+            "rowsWritten": 1312,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 103,
+          "busyMs": 103,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1204224,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 100,
+            "rowsRead": 4417,
+            "rowsWritten": 512,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 1204224,
+        "elapsedMs": 2001,
+        "missedRounds": 0,
+        "cadenceMet": true,
+        "ms": {
+          "min": 103,
+          "p50": 200.5,
+          "p95": 298,
+          "max": 298
+        },
+        "syncPerSecond": 511.744127936032
+      },
+      "emp": {
+        "prompts": 24,
+        "hits": 512,
+        "answers": 10,
+        "rewards": 10,
+        "distinctRewards": 10,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 34,
+        "wallets": 10000000,
+        "low": 0,
+        "mismatches": 0
+      }
+    },
+    "latest-1": {
+      "users": 512,
+      "questions": 24,
+      "realKeys": true,
+      "priorHits": 0,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 2,
+      "mixed": true,
+      "cadenceMs": 1000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 86,
+        "busyMs": 86,
+        "maxLaunchLagMs": 0,
+        "acks": 512,
+        "recent": 512,
+        "recentResponders": 488,
+        "sizeAfterBytes": 1269760,
+        "d1": {
+          "statements": 77,
+          "rowsRead": 3171,
+          "rowsWritten": 512,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 3945,
+      "build": "candidate",
+      "held": 512,
+      "open": 512,
+      "openAtEnd": 512,
+      "closed": 0,
+      "ready": 512,
+      "subscribed": 512,
+      "initialPressure": {
+        "0": 512
+      },
+      "registrationMs": 444,
+      "registrationD1": {
+        "statements": 162,
+        "rowsRead": 12687,
+        "rowsWritten": 4083,
+        "missing": 0
+      },
+      "sent": 2192,
+      "acked": 2192,
+      "routedMs": 381,
+      "firstDeliveryMs": {
+        "min": 391,
+        "p50": 404.5,
+        "p95": 418,
+        "max": 419
+      },
+      "firstReplyMs": {
+        "min": 425,
+        "p50": 465,
+        "p95": 499,
+        "max": 502
+      },
+      "firstVisibleMs": {
+        "min": 430,
+        "p50": 466.5,
+        "p95": 500,
+        "max": 504
+      },
+      "answers": 24,
+      "visible": 24,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "1": 24
+        },
+        "mean": 1,
+        "cv": 0
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 2,
+        "rounds": 2,
+        "lateRounds": 0,
+        "busyMs": 499,
+        "maxLaunchLagMs": 0,
+        "deferred": 24,
+        "startsDuringPosts": 512,
+        "acksDuringPosts": 511,
+        "acks": 1024,
+        "minRecent": 512,
+        "minResponders": 488,
+        "peakBytes": 1249280,
+        "d1": {
+          "statements": 616,
+          "rowsRead": 18131,
+          "rowsWritten": 2514,
+          "missing": 0
+        },
+        "first": {
+          "ms": 385,
+          "busyMs": 385,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1232896,
+          "deferred": 24,
+          "startsDuringPosts": 512,
+          "acksDuringPosts": 511,
+          "d1": {
+            "statements": 367,
+            "rowsRead": 12257,
+            "rowsWritten": 1424,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 114,
+          "busyMs": 114,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1249280,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 77,
+            "rowsRead": 3331,
+            "rowsWritten": 512,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 1249280,
+        "elapsedMs": 2001,
+        "missedRounds": 0,
+        "cadenceMet": true,
+        "ms": {
+          "min": 114,
+          "p50": 249.5,
+          "p95": 385,
+          "max": 385
+        },
+        "syncPerSecond": 511.744127936032
+      },
+      "emp": {
+        "prompts": 24,
+        "hits": 512,
+        "answers": 24,
+        "rewards": 24,
+        "distinctRewards": 24,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 48,
+        "wallets": 24000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 4.449,
+        "userSec": 2.772,
+        "sysSec": 0.884,
+        "maxRssKiB": 215024
+      }
+    },
+    "latest-2": {
+      "users": 512,
+      "questions": 24,
+      "realKeys": true,
+      "priorHits": 0,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 2,
+      "mixed": true,
+      "cadenceMs": 1000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 82,
+        "busyMs": 82,
+        "maxLaunchLagMs": 0,
+        "acks": 512,
+        "recent": 512,
+        "recentResponders": 488,
+        "sizeAfterBytes": 1318912,
+        "d1": {
+          "statements": 81,
+          "rowsRead": 4151,
+          "rowsWritten": 1000,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 3434,
+      "build": "candidate",
+      "held": 512,
+      "open": 512,
+      "openAtEnd": 512,
+      "closed": 0,
+      "ready": 512,
+      "subscribed": 512,
+      "initialPressure": {
+        "0": 512
+      },
+      "registrationMs": 275,
+      "registrationD1": {
+        "statements": 128,
+        "rowsRead": 12619,
+        "rowsWritten": 4083,
+        "missing": 0
+      },
+      "sent": 2192,
+      "acked": 2192,
+      "routedMs": 206,
+      "firstDeliveryMs": {
+        "min": 214,
+        "p50": 226.5,
+        "p95": 236,
+        "max": 237
+      },
+      "firstReplyMs": {
+        "min": 242,
+        "p50": 275,
+        "p95": 302,
+        "max": 308
+      },
+      "firstVisibleMs": {
+        "min": 245,
+        "p50": 276.5,
+        "p95": 305,
+        "max": 312
+      },
+      "answers": 24,
+      "visible": 24,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "1": 24
+        },
+        "mean": 1,
+        "cv": 0
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 2,
+        "rounds": 2,
+        "lateRounds": 0,
+        "busyMs": 295,
+        "maxLaunchLagMs": 0,
+        "deferred": 24,
+        "startsDuringPosts": 512,
+        "acksDuringPosts": 511,
+        "acks": 1024,
+        "minRecent": 512,
+        "minResponders": 488,
+        "peakBytes": 1232896,
+        "d1": {
+          "statements": 616,
+          "rowsRead": 18017,
+          "rowsWritten": 2514,
+          "missing": 0
+        },
+        "first": {
+          "ms": 210,
+          "busyMs": 210,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1216512,
+          "deferred": 24,
+          "startsDuringPosts": 512,
+          "acksDuringPosts": 511,
+          "d1": {
+            "statements": 365,
+            "rowsRead": 12149,
+            "rowsWritten": 1424,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 85,
+          "busyMs": 85,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1232896,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 78,
+            "rowsRead": 3324,
+            "rowsWritten": 512,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 1232896,
+        "elapsedMs": 2001,
+        "missedRounds": 0,
+        "cadenceMet": true,
+        "ms": {
+          "min": 85,
+          "p50": 147.5,
+          "p95": 210,
+          "max": 210
+        },
+        "syncPerSecond": 511.744127936032
+      },
+      "emp": {
+        "prompts": 24,
+        "hits": 512,
+        "answers": 24,
+        "rewards": 24,
+        "distinctRewards": 24,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 48,
+        "wallets": 24000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 3.912,
+        "userSec": 2.466,
+        "sysSec": 0.379,
+        "maxRssKiB": 215964
+      }
+    },
+    "latest-3": {
+      "users": 512,
+      "questions": 24,
+      "realKeys": true,
+      "priorHits": 0,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 2,
+      "mixed": true,
+      "cadenceMs": 1000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 101,
+        "busyMs": 101,
+        "maxLaunchLagMs": 0,
+        "acks": 512,
+        "recent": 512,
+        "recentResponders": 488,
+        "sizeAfterBytes": 1257472,
+        "d1": {
+          "statements": 77,
+          "rowsRead": 3171,
+          "rowsWritten": 512,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 3437,
+      "build": "candidate",
+      "held": 512,
+      "open": 512,
+      "openAtEnd": 512,
+      "closed": 0,
+      "ready": 512,
+      "subscribed": 512,
+      "initialPressure": {
+        "0": 512
+      },
+      "registrationMs": 232,
+      "registrationD1": {
+        "statements": 154,
+        "rowsRead": 12680,
+        "rowsWritten": 4083,
+        "missing": 0
+      },
+      "sent": 2192,
+      "acked": 2192,
+      "routedMs": 289,
+      "firstDeliveryMs": {
+        "min": 298,
+        "p50": 312.5,
+        "p95": 326,
+        "max": 327
+      },
+      "firstReplyMs": {
+        "min": 337,
+        "p50": 378.5,
+        "p95": 413,
+        "max": 416
+      },
+      "firstVisibleMs": {
+        "min": 342,
+        "p50": 380,
+        "p95": 415,
+        "max": 418
+      },
+      "answers": 24,
+      "visible": 24,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "1": 24
+        },
+        "mean": 1,
+        "cv": 0
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 2,
+        "rounds": 2,
+        "lateRounds": 0,
+        "busyMs": 388,
+        "maxLaunchLagMs": 0,
+        "deferred": 24,
+        "startsDuringPosts": 512,
+        "acksDuringPosts": 511,
+        "acks": 1024,
+        "minRecent": 512,
+        "minResponders": 488,
+        "peakBytes": 1232896,
+        "d1": {
+          "statements": 620,
+          "rowsRead": 18133,
+          "rowsWritten": 2514,
+          "missing": 0
+        },
+        "first": {
+          "ms": 292,
+          "busyMs": 292,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1216512,
+          "deferred": 24,
+          "startsDuringPosts": 512,
+          "acksDuringPosts": 511,
+          "d1": {
+            "statements": 371,
+            "rowsRead": 12261,
+            "rowsWritten": 1424,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 96,
+          "busyMs": 96,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 488,
+          "sizeAfterBytes": 1232896,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 77,
+            "rowsRead": 3342,
+            "rowsWritten": 512,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 1232896,
+        "elapsedMs": 2001,
+        "missedRounds": 0,
+        "cadenceMet": true,
+        "ms": {
+          "min": 96,
+          "p50": 194,
+          "p95": 292,
+          "max": 292
+        },
+        "syncPerSecond": 511.744127936032
+      },
+      "emp": {
+        "prompts": 24,
+        "hits": 512,
+        "answers": 24,
+        "rewards": 24,
+        "distinctRewards": 24,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 48,
+        "wallets": 24000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 3.947,
+        "userSec": 2.479,
+        "sysSec": 0.49,
+        "maxRssKiB": 216216
+      }
+    },
+    "mixb": {
+      "users": 100000,
+      "questions": 104,
+      "realKeys": true,
+      "batch": 128,
+      "activeBatch": 512,
+      "soakSeconds": 30,
+      "mixed": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 10001,
+        "busyMs": 10000,
+        "maxLaunchLagMs": 9987,
+        "acks": 100000,
+        "recent": 100000,
+        "recentResponders": 99896,
+        "sizeAfterBytes": 123236352,
+        "d1": {
+          "statements": 2287,
+          "rowsRead": 1430636,
+          "rowsWritten": 299792,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 95464,
+      "build": "first mixed",
+      "held": 100000,
+      "open": 100000,
+      "openAtEnd": 100000,
+      "closed": 0,
+      "ready": 100000,
+      "subscribed": 100000,
+      "registrationMs": 46236,
+      "registrationD1": {
+        "statements": 11621,
+        "rowsRead": 2414697,
+        "rowsWritten": 801466,
+        "missing": 0
+      },
+      "sent": 501242,
+      "acked": 501242,
+      "routedMs": 464,
+      "firstDeliveryMs": {
+        "min": 1254,
+        "p50": 1339,
+        "p95": 1408,
+        "max": 1413
+      },
+      "firstReplyMs": {
+        "min": 1479,
+        "p50": 1573,
+        "p95": 1676,
+        "max": 1683
+      },
+      "firstVisibleMs": {
+        "min": 1845,
+        "p50": 1960.5,
+        "p95": 2050,
+        "max": 2058
+      },
+      "answers": 310,
+      "visible": 310,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 2,
+          "3": 102
+        },
+        "mean": 2.980769230769231,
+        "cv": 0.04607373179705067
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 6,
+        "rounds": 3,
+        "lateRounds": 3,
+        "busyMs": 31954,
+        "maxLaunchLagMs": 10776,
+        "deferred": 0,
+        "startsDuringPosts": 512,
+        "acksDuringPosts": 0,
+        "acks": 300000,
+        "minRecent": 100000,
+        "minResponders": 99896,
+        "peakBytes": 122982400,
+        "d1": {
+          "statements": 14701,
+          "rowsRead": 4208304,
+          "rowsWritten": 837994,
+          "missing": 0
+        },
+        "first": {
+          "ms": 15890,
+          "busyMs": 15889,
+          "maxLaunchLagMs": 10776,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 110342144,
+          "deferred": 0,
+          "startsDuringPosts": 512,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 9886,
+            "rowsRead": 1900265,
+            "rowsWritten": 339178,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 7604,
+          "busyMs": 7603,
+          "maxLaunchLagMs": 2471,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 122982400,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 2097,
+            "rowsRead": 905678,
+            "rowsWritten": 162784,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 122982400,
+        "elapsedMs": 31987,
+        "missedRounds": 3,
+        "cadenceMet": false,
+        "ms": {
+          "min": 7604,
+          "p50": 8462,
+          "p95": 15890,
+          "max": 15890
+        },
+        "syncPerSecond": 9378.810141620033
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 100000,
+        "answers": 310,
+        "rewards": 310,
+        "distinctRewards": 310,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 310,
+        "wallets": 310000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 1,
+        "wall": 96.651,
+        "userSec": 91.81,
+        "sysSec": 20.684,
+        "maxRssKiB": 4846188
+      }
+    },
+    "mixpipe": {
+      "users": 100000,
+      "questions": 104,
+      "realKeys": true,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 4,
+      "soakSeconds": 30,
+      "mixed": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 10916,
+        "busyMs": 43551,
+        "maxLaunchLagMs": 10864,
+        "acks": 100000,
+        "recent": 100000,
+        "recentResponders": 99896,
+        "sizeAfterBytes": 126943232,
+        "d1": {
+          "statements": 2006,
+          "rowsRead": 1219708,
+          "rowsWritten": 273250,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 103402,
+      "build": "first mixed, pipeline 4",
+      "held": 100000,
+      "open": 100000,
+      "openAtEnd": 100000,
+      "closed": 0,
+      "ready": 100000,
+      "subscribed": 100000,
+      "registrationMs": 47738,
+      "registrationD1": {
+        "statements": 11574,
+        "rowsRead": 2414773,
+        "rowsWritten": 801464,
+        "missing": 0
+      },
+      "sent": 501245,
+      "acked": 501245,
+      "routedMs": 529,
+      "firstDeliveryMs": {
+        "min": 1502,
+        "p50": 1609.5,
+        "p95": 1727,
+        "max": 1734
+      },
+      "firstReplyMs": {
+        "min": 3993,
+        "p50": 4070.5,
+        "p95": 4177,
+        "max": 4190
+      },
+      "firstVisibleMs": {
+        "min": 4373,
+        "p50": 4456,
+        "p95": 4562,
+        "max": 4585
+      },
+      "answers": 311,
+      "visible": 311,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 1,
+          "3": 103
+        },
+        "mean": 2.9903846153846154,
+        "cv": 0.032633091849171125
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 6,
+        "rounds": 3,
+        "lateRounds": 3,
+        "busyMs": 137715,
+        "maxLaunchLagMs": 12682,
+        "deferred": 0,
+        "startsDuringPosts": 2048,
+        "acksDuringPosts": 0,
+        "acks": 300000,
+        "minRecent": 100000,
+        "minResponders": 99896,
+        "peakBytes": 120733696,
+        "d1": {
+          "statements": 21778,
+          "rowsRead": 4329985,
+          "rowsWritten": 832812,
+          "missing": 0
+        },
+        "first": {
+          "ms": 17872,
+          "busyMs": 71071,
+          "maxLaunchLagMs": 12682,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 113848320,
+          "deferred": 0,
+          "startsDuringPosts": 2048,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 17372,
+            "rowsRead": 2124686,
+            "rowsWritten": 378384,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 8967,
+          "busyMs": 34981,
+          "maxLaunchLagMs": 3778,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 120733696,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 2613,
+            "rowsRead": 1394169,
+            "rowsWritten": 312430,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 120733696,
+        "elapsedMs": 35052,
+        "missedRounds": 3,
+        "cadenceMet": false,
+        "ms": {
+          "min": 8107,
+          "p50": 8967,
+          "p95": 17872,
+          "max": 17872
+        },
+        "syncPerSecond": 8558.712769599451
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 100000,
+        "answers": 311,
+        "rewards": 311,
+        "distinctRewards": 311,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 311,
+        "wallets": 311000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 1,
+        "wall": 104.249,
+        "userSec": 96.132,
+        "sysSec": 23.555,
+        "maxRssKiB": 4773752
+      }
+    },
+    "cold": {
+      "users": 100000,
+      "questions": 104,
+      "realKeys": true,
+      "priorHits": 200000,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 65,
+      "mixed": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 78994,
+        "busyMs": 78991,
+        "maxLaunchLagMs": 78836,
+        "acks": 100000,
+        "recent": 47776,
+        "recentResponders": 47776,
+        "sizeAfterBytes": 129634304,
+        "d1": {
+          "statements": 231019,
+          "rowsRead": 3317888,
+          "rowsWritten": 538766,
+          "missing": 0
+        }
+      },
+      "status": "incomplete",
+      "elapsedMs": 218579,
+      "build": "before stale return",
+      "held": 100000,
+      "open": 100000,
+      "openAtEnd": 100000,
+      "closed": 0,
+      "ready": 100000,
+      "subscribed": 100000,
+      "initialPressure": {
+        "0": 28718,
+        "1": 60689,
+        "2": 10593
+      },
+      "registrationMs": 52622,
+      "registrationD1": {
+        "statements": 13352,
+        "rowsRead": 2278922,
+        "rowsWritten": 801464,
+        "missing": 0
+      },
+      "sent": 301245,
+      "acked": 301245,
+      "routedMs": 483,
+      "firstDeliveryMs": {
+        "min": 1338,
+        "p50": 1591,
+        "p95": 1685,
+        "max": 1699
+      },
+      "firstReplyMs": {
+        "min": 1494,
+        "p50": 1936,
+        "p95": 2188,
+        "max": 2210
+      },
+      "firstVisibleMs": {
+        "min": 1857,
+        "p50": 3007,
+        "p95": 3109,
+        "max": 3121
+      },
+      "answers": 311,
+      "visible": 311,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 1,
+          "3": 103
+        },
+        "mean": 2.9903846153846154,
+        "cv": 0.032633091849171125
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 13,
+        "rounds": 1,
+        "lateRounds": 1,
+        "busyMs": 79887,
+        "maxLaunchLagMs": 74693,
+        "deferred": 0,
+        "startsDuringPosts": 512,
+        "acksDuringPosts": 0,
+        "acks": 100000,
+        "minRecent": 46240,
+        "minResponders": 46136,
+        "peakBytes": 121868288,
+        "d1": {
+          "statements": 233981,
+          "rowsRead": 3636274,
+          "rowsWritten": 512792,
+          "missing": 0
+        },
+        "first": {
+          "ms": 79889,
+          "busyMs": 79887,
+          "maxLaunchLagMs": 74693,
+          "acks": 100000,
+          "recent": 46240,
+          "recentResponders": 46136,
+          "sizeAfterBytes": 121868288,
+          "deferred": 0,
+          "startsDuringPosts": 512,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 233981,
+            "rowsRead": 3636274,
+            "rowsWritten": 512792,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 79889,
+          "busyMs": 79887,
+          "maxLaunchLagMs": 74693,
+          "acks": 100000,
+          "recent": 46240,
+          "recentResponders": 46136,
+          "sizeAfterBytes": 121868288,
+          "deferred": 0,
+          "startsDuringPosts": 512,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 233981,
+            "rowsRead": 3636274,
+            "rowsWritten": 512792,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 121868288,
+        "elapsedMs": 79897,
+        "missedRounds": 12,
+        "cadenceMet": false,
+        "ms": {
+          "min": 79889,
+          "p50": 79889,
+          "p95": 79889,
+          "max": 79889
+        },
+        "syncPerSecond": 1251.6114497415422
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 300000,
+        "answers": 311,
+        "rewards": 311,
+        "distinctRewards": 311,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 312,
+        "wallets": 311000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 1,
+        "wall": 219.11,
+        "userSec": 224.688,
+        "sysSec": 27.34,
+        "maxRssKiB": 5135804
+      }
+    },
+    "cold2": {
+      "users": 100000,
+      "questions": 104,
+      "realKeys": true,
+      "priorHits": 200000,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 65,
+      "mixed": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 9088,
+        "busyMs": 9086,
+        "maxLaunchLagMs": 9080,
+        "acks": 100000,
+        "recent": 100000,
+        "recentResponders": 99896,
+        "sizeAfterBytes": 135208960,
+        "d1": {
+          "statements": 2720,
+          "rowsRead": 1541941,
+          "rowsWritten": 412832,
+          "missing": 0
+        }
+      },
+      "status": "incomplete",
+      "elapsedMs": 164729,
+      "build": "before pressure delta",
+      "held": 100000,
+      "open": 100000,
+      "openAtEnd": 100000,
+      "closed": 0,
+      "ready": 100000,
+      "subscribed": 100000,
+      "initialPressure": {
+        "0": 28672,
+        "1": 60666,
+        "2": 10662
+      },
+      "registrationMs": 45569,
+      "registrationD1": {
+        "statements": 13630,
+        "rowsRead": 2279071,
+        "rowsWritten": 801465,
+        "missing": 0
+      },
+      "sent": 501245,
+      "acked": 501245,
+      "routedMs": 289,
+      "firstDeliveryMs": {
+        "min": 327,
+        "p50": 1283.5,
+        "p95": 1376,
+        "max": 1385
+      },
+      "firstReplyMs": {
+        "min": 1235,
+        "p50": 1454.5,
+        "p95": 1575,
+        "max": 1586
+      },
+      "firstVisibleMs": {
+        "min": 1419,
+        "p50": 1737.5,
+        "p95": 1830,
+        "max": 1838
+      },
+      "answers": 311,
+      "visible": 311,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 1,
+          "3": 103
+        },
+        "mean": 2.9903846153846154,
+        "cv": 0.032633091849171125
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 13,
+        "rounds": 3,
+        "lateRounds": 3,
+        "busyMs": 103323,
+        "maxLaunchLagMs": 75654,
+        "deferred": 1,
+        "startsDuringPosts": 1024,
+        "acksDuringPosts": 512,
+        "acks": 300000,
+        "minRecent": 49312,
+        "minResponders": 49208,
+        "peakBytes": 126840832,
+        "d1": {
+          "statements": 204519,
+          "rowsRead": 5769063,
+          "rowsWritten": 1081780,
+          "missing": 0
+        },
+        "first": {
+          "ms": 12338,
+          "busyMs": 12336,
+          "maxLaunchLagMs": 7191,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 109608960,
+          "deferred": 1,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "d1": {
+            "statements": 8229,
+            "rowsRead": 1535060,
+            "rowsWritten": 322131,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 80796,
+          "busyMs": 80793,
+          "maxLaunchLagMs": 75654,
+          "acks": 100000,
+          "recent": 49312,
+          "recentResponders": 49208,
+          "sizeAfterBytes": 126840832,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 193537,
+            "rowsRead": 2816089,
+            "rowsWritten": 388277,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 126840832,
+        "elapsedMs": 103358,
+        "missedRounds": 10,
+        "cadenceMet": false,
+        "ms": {
+          "min": 10197,
+          "p50": 12338,
+          "p95": 80796,
+          "max": 80796
+        },
+        "syncPerSecond": 2902.5329437489117
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 300000,
+        "answers": 311,
+        "rewards": 311,
+        "distinctRewards": 311,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 311,
+        "wallets": 311000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 1,
+        "wall": 165.268,
+        "userSec": 165.733,
+        "sysSec": 22.708,
+        "maxRssKiB": 4845320
+      }
+    },
+    "cold3": {
+      "users": 100000,
+      "questions": 104,
+      "realKeys": true,
+      "priorHits": 200000,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 185,
+      "mixed": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 8311,
+        "busyMs": 8308,
+        "maxLaunchLagMs": 8295,
+        "acks": 100000,
+        "recent": 100000,
+        "recentResponders": 99896,
+        "sizeAfterBytes": 135409664,
+        "d1": {
+          "statements": 1878,
+          "rowsRead": 605162,
+          "rowsWritten": 122578,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 253960,
+      "build": "candidate",
+      "held": 100000,
+      "open": 100000,
+      "openAtEnd": 100000,
+      "closed": 0,
+      "ready": 100000,
+      "subscribed": 100000,
+      "initialPressure": {
+        "0": 28636,
+        "1": 60580,
+        "2": 10784
+      },
+      "registrationMs": 51758,
+      "registrationD1": {
+        "statements": 13504,
+        "rowsRead": 2278808,
+        "rowsWritten": 801468,
+        "missing": 0
+      },
+      "sent": 2601242,
+      "acked": 2601242,
+      "routedMs": 395,
+      "firstDeliveryMs": {
+        "min": 456,
+        "p50": 1194.5,
+        "p95": 1345,
+        "max": 1358
+      },
+      "firstReplyMs": {
+        "min": 1157,
+        "p50": 1449,
+        "p95": 1576,
+        "max": 1588
+      },
+      "firstVisibleMs": {
+        "min": 1403,
+        "p50": 1784.5,
+        "p95": 1856,
+        "max": 1867
+      },
+      "answers": 310,
+      "visible": 310,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 2,
+          "3": 102
+        },
+        "mean": 2.980769230769231,
+        "cv": 0.04607373179705065
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 37,
+        "rounds": 24,
+        "lateRounds": 24,
+        "busyMs": 185618,
+        "maxLaunchLagMs": 6198,
+        "deferred": 0,
+        "startsDuringPosts": 1024,
+        "acksDuringPosts": 512,
+        "acks": 2400000,
+        "minRecent": 100000,
+        "minResponders": 99896,
+        "peakBytes": 135196672,
+        "d1": {
+          "statements": 54155,
+          "rowsRead": 24178206,
+          "rowsWritten": 5467843,
+          "missing": 0
+        },
+        "first": {
+          "ms": 11298,
+          "busyMs": 11295,
+          "maxLaunchLagMs": 6198,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 112369664,
+          "deferred": 0,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "d1": {
+            "statements": 8067,
+            "rowsRead": 1579063,
+            "rowsWritten": 358453,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 7301,
+          "busyMs": 7299,
+          "maxLaunchLagMs": 2174,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 135159808,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 1973,
+            "rowsRead": 1236596,
+            "rowsWritten": 277214,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 135159808,
+        "elapsedMs": 185920,
+        "missedRounds": 13,
+        "cadenceMet": false,
+        "ms": {
+          "min": 6209,
+          "p50": 7613,
+          "p95": 9980,
+          "max": 11298
+        },
+        "syncPerSecond": 12908.777969018933
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 300000,
+        "answers": 310,
+        "rewards": 310,
+        "distinctRewards": 310,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 311,
+        "wallets": 310000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 1,
+        "wall": 254.577,
+        "userSec": 246.981,
+        "sysSec": 42.144,
+        "maxRssKiB": 5245740
+      }
+    },
+    "comp": {
+      "users": 100000,
+      "questions": 104,
+      "realKeys": false,
+      "priorHits": 0,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 125,
+      "mixed": false,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": false,
+      "postSync": {
+        "ms": 8357,
+        "busyMs": 8355,
+        "maxLaunchLagMs": 8347,
+        "acks": 100000,
+        "recent": 100000,
+        "recentResponders": 99896,
+        "sizeAfterBytes": 96948224,
+        "d1": {
+          "statements": 2618,
+          "rowsRead": 1582868,
+          "rowsWritten": 434228,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 197188,
+      "build": "candidate",
+      "held": 100000,
+      "open": 100000,
+      "openAtEnd": 100000,
+      "closed": 0,
+      "ready": 100000,
+      "subscribed": 100000,
+      "initialPressure": {
+        "0": 100000
+      },
+      "registrationMs": 45528,
+      "registrationD1": {
+        "statements": 11557,
+        "rowsRead": 2114839,
+        "rowsWritten": 801464,
+        "missing": 0
+      },
+      "sent": 2101141,
+      "acked": 2101141,
+      "routedMs": 248,
+      "firstDeliveryMs": {
+        "min": 252,
+        "p50": 336,
+        "p95": 463,
+        "max": 469
+      },
+      "firstReplyMs": {
+        "min": 476,
+        "p50": 557.5,
+        "p95": 649,
+        "max": 656
+      },
+      "firstVisibleMs": {
+        "min": 661,
+        "p50": 736.5,
+        "p95": 790,
+        "max": 795
+      },
+      "answers": 311,
+      "visible": 311,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 1,
+          "3": 103
+        },
+        "mean": 2.9903846153846154,
+        "cv": 0.032633091849171125
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 25,
+        "rounds": 19,
+        "lateRounds": 19,
+        "busyMs": 131971,
+        "maxLaunchLagMs": 4416,
+        "acks": 1900000,
+        "minRecent": 100000,
+        "minResponders": 99896,
+        "peakBytes": 95096832,
+        "d1": {
+          "statements": 20372,
+          "rowsRead": 18051072,
+          "rowsWritten": 4155147,
+          "missing": 0
+        },
+        "first": {
+          "ms": 7017,
+          "busyMs": 7016,
+          "maxLaunchLagMs": 2015,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 69427200,
+          "d1": {
+            "statements": 1252,
+            "rowsRead": 1258682,
+            "rowsWritten": 289217,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 7432,
+          "busyMs": 7429,
+          "maxLaunchLagMs": 2433,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99896,
+          "sizeAfterBytes": 95096832,
+          "d1": {
+            "statements": 1304,
+            "rowsRead": 1345317,
+            "rowsWritten": 342934,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 95096832,
+        "elapsedMs": 132181,
+        "missedRounds": 6,
+        "cadenceMet": false,
+        "ms": {
+          "min": 5706,
+          "p50": 6843,
+          "p95": 9416,
+          "max": 9416
+        },
+        "syncPerSecond": 14374.229276522345
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 100104,
+        "answers": 311,
+        "rewards": 311,
+        "distinctRewards": 311,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 311,
+        "wallets": 311000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 1,
+        "wall": 198.345,
+        "userSec": 187.165,
+        "sysSec": 36.611,
+        "maxRssKiB": 5093792
+      }
+    },
+    "press2": {
+      "users": 4096,
+      "questions": 24,
+      "realKeys": true,
+      "priorHits": 395000,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 5,
+      "mixed": true,
+      "cadenceMs": 1000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": {
+        "ms": 463,
+        "busyMs": 463,
+        "maxLaunchLagMs": 427,
+        "acks": 4096,
+        "recent": 4096,
+        "recentResponders": 4072,
+        "sizeAfterBytes": 5038080,
+        "d1": {
+          "statements": 109,
+          "rowsRead": 21112,
+          "rowsWritten": 4096,
+          "missing": 0
+        }
+      },
+      "status": "ok",
+      "elapsedMs": 10342,
+      "build": "candidate",
+      "held": 4096,
+      "open": 4096,
+      "openAtEnd": 4096,
+      "closed": 0,
+      "ready": 4096,
+      "subscribed": 4096,
+      "initialPressure": {
+        "2": 4096
+      },
+      "registrationMs": 2648,
+      "registrationD1": {
+        "statements": 677,
+        "rowsRead": 91245,
+        "rowsWritten": 32812,
+        "missing": 0
+      },
+      "sent": 28816,
+      "acked": 28816,
+      "routedMs": 247,
+      "firstDeliveryMs": {
+        "min": 260,
+        "p50": 301.5,
+        "p95": 314,
+        "max": 315
+      },
+      "firstReplyMs": {
+        "min": 320,
+        "p50": 402.5,
+        "p95": 463,
+        "max": 469
+      },
+      "firstVisibleMs": {
+        "min": 328,
+        "p50": 406.5,
+        "p95": 465,
+        "max": 470
+      },
+      "answers": 24,
+      "visible": 24,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "1": 24
+        },
+        "mean": 1,
+        "cv": 0
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "soak": {
+        "targetRounds": 5,
+        "rounds": 5,
+        "lateRounds": 0,
+        "busyMs": 1988,
+        "maxLaunchLagMs": 125,
+        "deferred": 2,
+        "startsDuringPosts": 1024,
+        "acksDuringPosts": 512,
+        "acks": 20480,
+        "minRecent": 4096,
+        "minResponders": 4072,
+        "peakBytes": 5013504,
+        "d1": {
+          "statements": 974,
+          "rowsRead": 121265,
+          "rowsWritten": 21943,
+          "missing": 0
+        },
+        "first": {
+          "ms": 931,
+          "busyMs": 695,
+          "maxLaunchLagMs": 125,
+          "acks": 4096,
+          "recent": 4096,
+          "recentResponders": 4072,
+          "sizeAfterBytes": 5013504,
+          "deferred": 2,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "d1": {
+            "statements": 597,
+            "rowsRead": 35524,
+            "rowsWritten": 5559,
+            "missing": 0
+          }
+        },
+        "last": {
+          "ms": 928,
+          "busyMs": 306,
+          "maxLaunchLagMs": 0,
+          "acks": 4096,
+          "recent": 4096,
+          "recentResponders": 4072,
+          "sizeAfterBytes": 5013504,
+          "deferred": 0,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "d1": {
+            "statements": 101,
+            "rowsRead": 20914,
+            "rowsWritten": 4096,
+            "missing": 0
+          }
+        },
+        "sizeAfterBytes": 5013504,
+        "elapsedMs": 5001,
+        "missedRounds": 0,
+        "cadenceMet": true,
+        "ms": {
+          "min": 922,
+          "p50": 928,
+          "p95": 943,
+          "max": 943
+        },
+        "syncPerSecond": 4095.1809638072386
+      },
+      "emp": {
+        "prompts": 24,
+        "hits": 399096,
+        "answers": 24,
+        "rewards": 24,
+        "distinctRewards": 24,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 45,
+        "wallets": 24000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 10.943,
+        "userSec": 7.36,
+        "sysSec": 1.655,
+        "maxRssKiB": 437680
+      }
+    },
+    "tcp-old-1": {
+      "users": 10000,
+      "questions": 104,
+      "batch": 64,
+      "status": "ok",
+      "elapsedMs": 14223.6,
+      "build": "base",
+      "connected": 10000,
+      "unexpectedClose": 0,
+      "ready": 10000,
+      "sends": 21067,
+      "acks": 21067,
+      "activeAcks": 10000,
+      "activeMs": 1769.7,
+      "recent": 10000,
+      "activeD1": {
+        "statements": 507,
+        "rowsRead": 102187,
+        "rowsWritten": 12866,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "routedMs": 249.1,
+      "firstDeliveryMs": {
+        "min": 191.8,
+        "p50": 273.6,
+        "p95": 332.5,
+        "max": 344.6
+      },
+      "firstReplyMs": {
+        "min": 259.7,
+        "p50": 370.8,
+        "p95": 462.3,
+        "max": 462.4
+      },
+      "firstVisibleMs": {
+        "min": 389.9,
+        "p50": 510.2,
+        "p95": 542.1,
+        "max": 542.5
+      },
+      "answers": 289,
+      "visible": 289,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "1": 7,
+          "2": 9,
+          "3": 88
+        },
+        "mean": 2.7788461538461537,
+        "cv": 0.1993452002883609
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "emp": {
+        "prompts": 104,
+        "hits": 10104,
+        "answers": 289,
+        "rewards": 289,
+        "distinctRewards": 289,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 292,
+        "wallets": 289000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 14.858,
+        "userSec": 13.334,
+        "sysSec": 3.151,
+        "maxRssKiB": 1252792
+      }
+    },
+    "tcp-new-1": {
+      "users": 10000,
+      "questions": 104,
+      "batch": 64,
+      "status": "ok",
+      "elapsedMs": 12982.4,
+      "build": "candidate",
+      "connected": 10000,
+      "unexpectedClose": 0,
+      "ready": 10000,
+      "sends": 21123,
+      "acks": 21123,
+      "activeAcks": 10000,
+      "activeMs": 1154.1,
+      "recent": 10000,
+      "activeD1": {
+        "statements": 196,
+        "rowsRead": 51238,
+        "rowsWritten": 10000,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "routedMs": 187.4,
+      "firstDeliveryMs": {
+        "min": 157.3,
+        "p50": 205.9,
+        "p95": 290.6,
+        "max": 325.5
+      },
+      "firstReplyMs": {
+        "min": 199.7,
+        "p50": 309.8,
+        "p95": 386.6,
+        "max": 403.5
+      },
+      "firstVisibleMs": {
+        "min": 344.5,
+        "p50": 444.9,
+        "p95": 492.4,
+        "max": 495
+      },
+      "answers": 308,
+      "visible": 308,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 4,
+          "3": 100
+        },
+        "mean": 2.9615384615384617,
+        "cv": 0.06493506493506496
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "emp": {
+        "prompts": 104,
+        "hits": 10104,
+        "answers": 308,
+        "rewards": 308,
+        "distinctRewards": 308,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 309,
+        "wallets": 308000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 14.11,
+        "userSec": 13.128,
+        "sysSec": 2.919,
+        "maxRssKiB": 1253620
+      }
+    },
+    "tcp-old-2": {
+      "users": 10000,
+      "questions": 104,
+      "batch": 64,
+      "status": "ok",
+      "elapsedMs": 13340.3,
+      "build": "base",
+      "connected": 10000,
+      "unexpectedClose": 0,
+      "ready": 10000,
+      "sends": 21119,
+      "acks": 21119,
+      "activeAcks": 10000,
+      "activeMs": 1511.9,
+      "recent": 10000,
+      "activeD1": {
+        "statements": 1033,
+        "rowsRead": 91639,
+        "rowsWritten": 10000,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "routedMs": 268.7,
+      "firstDeliveryMs": {
+        "min": 244.4,
+        "p50": 297,
+        "p95": 334.9,
+        "max": 396.2
+      },
+      "firstReplyMs": {
+        "min": 288.7,
+        "p50": 371.4,
+        "p95": 423.5,
+        "max": 541.9
+      },
+      "firstVisibleMs": {
+        "min": 409.2,
+        "p50": 525.2,
+        "p95": 573.3,
+        "max": 577.6
+      },
+      "answers": 306,
+      "visible": 306,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 6,
+          "3": 98
+        },
+        "mean": 2.9423076923076925,
+        "cv": 0.07924415459465456
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "emp": {
+        "prompts": 104,
+        "hits": 10104,
+        "answers": 306,
+        "rewards": 306,
+        "distinctRewards": 306,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 306,
+        "wallets": 306000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 14.435,
+        "userSec": 12.959,
+        "sysSec": 3.027,
+        "maxRssKiB": 1254356
+      }
+    },
+    "tcp-new-2": {
+      "users": 10000,
+      "questions": 104,
+      "batch": 64,
+      "status": "ok",
+      "elapsedMs": 13360.9,
+      "build": "candidate",
+      "connected": 10000,
+      "unexpectedClose": 0,
+      "ready": 10000,
+      "sends": 21121,
+      "acks": 21121,
+      "activeAcks": 10000,
+      "activeMs": 898.3,
+      "recent": 10000,
+      "activeD1": {
+        "statements": 186,
+        "rowsRead": 51218,
+        "rowsWritten": 10000,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "routedMs": 320.2,
+      "firstDeliveryMs": {
+        "min": 290,
+        "p50": 336.3,
+        "p95": 410.7,
+        "max": 452.9
+      },
+      "firstReplyMs": {
+        "min": 330.2,
+        "p50": 422.1,
+        "p95": 508.2,
+        "max": 526
+      },
+      "firstVisibleMs": {
+        "min": 440.3,
+        "p50": 578.4,
+        "p95": 634.1,
+        "max": 635
+      },
+      "answers": 307,
+      "visible": 307,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 5,
+          "3": 99
+        },
+        "mean": 2.951923076923077,
+        "cv": 0.07247099498790546
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "emp": {
+        "prompts": 104,
+        "hits": 10104,
+        "answers": 307,
+        "rewards": 307,
+        "distinctRewards": 307,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 309,
+        "wallets": 307000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 13.975,
+        "userSec": 12.687,
+        "sysSec": 3.076,
+        "maxRssKiB": 1271448
+      }
+    },
+    "tcp-old-3": {
+      "users": 10000,
+      "questions": 104,
+      "batch": 64,
+      "status": "ok",
+      "elapsedMs": 12972.3,
+      "build": "base",
+      "connected": 10000,
+      "unexpectedClose": 0,
+      "ready": 10000,
+      "sends": 21134,
+      "acks": 21134,
+      "activeAcks": 10000,
+      "activeMs": 1887.6,
+      "recent": 10000,
+      "activeD1": {
+        "statements": 1551,
+        "rowsRead": 92625,
+        "rowsWritten": 10000,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "routedMs": 234,
+      "firstDeliveryMs": {
+        "min": 210.1,
+        "p50": 274.2,
+        "p95": 361,
+        "max": 362.9
+      },
+      "firstReplyMs": {
+        "min": 265.1,
+        "p50": 400.6,
+        "p95": 488.5,
+        "max": 489.6
+      },
+      "firstVisibleMs": {
+        "min": 413.5,
+        "p50": 566.8,
+        "p95": 599.7,
+        "max": 606.2
+      },
+      "answers": 310,
+      "visible": 310,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 2,
+          "3": 102
+        },
+        "mean": 2.980769230769231,
+        "cv": 0.04607373179705066
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "emp": {
+        "prompts": 104,
+        "hits": 10104,
+        "answers": 310,
+        "rewards": 310,
+        "distinctRewards": 310,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 310,
+        "wallets": 310000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 13.671,
+        "userSec": 12.583,
+        "sysSec": 2.795,
+        "maxRssKiB": 1265860
+      }
+    },
+    "tcp-new-3": {
+      "users": 10000,
+      "questions": 104,
+      "batch": 64,
+      "status": "ok",
+      "elapsedMs": 12110.3,
+      "build": "candidate",
+      "connected": 10000,
+      "unexpectedClose": 0,
+      "ready": 10000,
+      "sends": 21118,
+      "acks": 21118,
+      "activeAcks": 10000,
+      "activeMs": 899.3,
+      "recent": 10000,
+      "activeD1": {
+        "statements": 168,
+        "rowsRead": 51124,
+        "rowsWritten": 10000,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "routedMs": 189.8,
+      "firstDeliveryMs": {
+        "min": 165.2,
+        "p50": 205.9,
+        "p95": 266.2,
+        "max": 275.9
+      },
+      "firstReplyMs": {
+        "min": 209,
+        "p50": 287.5,
+        "p95": 358,
+        "max": 372.7
+      },
+      "firstVisibleMs": {
+        "min": 342.8,
+        "p50": 420,
+        "p95": 462.1,
+        "max": 462.8
+      },
+      "answers": 305,
+      "visible": 305,
+      "unanswered": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "2": 7,
+          "3": 97
+        },
+        "mean": 2.9326923076923075,
+        "cv": 0.08543484734947795
+      },
+      "missedAskers": 0,
+      "missedRecipients": 0,
+      "missedVisible": 0,
+      "emp": {
+        "prompts": 104,
+        "hits": 10104,
+        "answers": 305,
+        "rewards": 305,
+        "distinctRewards": 305,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 307,
+        "wallets": 305000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "resources": {
+        "exit": 0,
+        "wall": 12.729,
+        "userSec": 11.316,
+        "sysSec": 2.688,
+        "maxRssKiB": 1250696
+      }
+    }
+  },
+  "stopped": {
+    "exit": -15,
+    "reason": "QA memory headroom guard 1346712 KiB"
+  },
+  "virtualDay": {
+    "actors": 8,
+    "stepSeconds": 5,
+    "elapsedVirtualSeconds": 86400,
+    "rounds": 17281,
+    "frames": 138248,
+    "peakReadBuckets": 24,
+    "hits": 8,
+    "closed": 0,
+    "movements": 0
+  },
+  "regression": {
+    "focused": 125,
+    "standalone": 30,
+    "virtualSuiteIncludingDay": 11,
+    "packedLaunchHits": 3,
+    "packedLaunchHtmlGzip": 4856,
+    "packedModuleGzip": 126622
+  },
+  "budget": {
+    "scope": "24h modeled demand at constant D1 size, unchanged application budget, no UTC month rollover. Negative spare means excess demand. No provider cost or capacity assertion. Only quota page deltas are local SQLite measurements.",
+    "actors": 100000,
+    "date": "2026-12-28T00:00:00.000Z",
+    "daySeconds": 86400,
+    "prior": 0,
+    "observedBytes": 135409664,
+    "legacyWithoutOtherLoadOrStorage": {
+      "oldPeriodSeconds": 1205,
+      "oldWaves": 72,
+      "oldStopWave": 5,
+      "firstStopSeconds": 4820
+    },
+    "headroom": [
+      {
+        "bytes": 0,
+        "firstStoppedHit": 425001,
+        "availableHits": 425000,
+        "spareAfterUpgrades": 325000,
+        "spareAfterCachedLaunch": 225000,
+        "spareAfterHttpFirstLaunch": 125000,
+        "spareAfterBundledColdLaunch": 125000
+      },
+      {
+        "bytes": 67108864,
+        "firstStoppedHit": 371876,
+        "availableHits": 371875,
+        "spareAfterUpgrades": 271875,
+        "spareAfterCachedLaunch": 171875,
+        "spareAfterHttpFirstLaunch": 71875,
+        "spareAfterBundledColdLaunch": 71875
+      },
+      {
+        "bytes": 134217728,
+        "firstStoppedHit": 318751,
+        "availableHits": 318750,
+        "spareAfterUpgrades": 218750,
+        "spareAfterCachedLaunch": 118750,
+        "spareAfterHttpFirstLaunch": 18750,
+        "spareAfterBundledColdLaunch": 18750
+      },
+      {
+        "bytes": 135409664,
+        "firstStoppedHit": 317807,
+        "availableHits": 317806,
+        "spareAfterUpgrades": 217806,
+        "spareAfterCachedLaunch": 117806,
+        "spareAfterHttpFirstLaunch": 17806,
+        "spareAfterBundledColdLaunch": 17806
+      },
+      {
+        "bytes": 167772160,
+        "firstStoppedHit": 292188,
+        "availableHits": 292187,
+        "spareAfterUpgrades": 192187,
+        "spareAfterCachedLaunch": 92187,
+        "spareAfterHttpFirstLaunch": -7813,
+        "spareAfterBundledColdLaunch": -7813
+      },
+      {
+        "bytes": 268435456,
+        "firstStoppedHit": 212501,
+        "availableHits": 212500,
+        "spareAfterUpgrades": 112500,
+        "spareAfterCachedLaunch": 12500,
+        "spareAfterHttpFirstLaunch": -87500,
+        "spareAfterBundledColdLaunch": -87500
+      },
+      {
+        "bytes": 402653184,
+        "firstStoppedHit": 106251,
+        "availableHits": 106250,
+        "spareAfterUpgrades": 6250,
+        "spareAfterCachedLaunch": -93750,
+        "spareAfterHttpFirstLaunch": -193750,
+        "spareAfterBundledColdLaunch": -193750
+      },
+      {
+        "bytes": 419430400,
+        "firstStoppedHit": 92969,
+        "availableHits": 92968,
+        "spareAfterUpgrades": -7032,
+        "spareAfterCachedLaunch": -107032,
+        "spareAfterHttpFirstLaunch": -207032,
+        "spareAfterBundledColdLaunch": -207032
+      },
+      {
+        "bytes": 536870912,
+        "firstStoppedHit": 0,
+        "availableHits": 0,
+        "spareAfterUpgrades": -100000,
+        "spareAfterCachedLaunch": -200000,
+        "spareAfterHttpFirstLaunch": -300000,
+        "spareAfterBundledColdLaunch": -300000
+      }
+    ],
+    "storageLimits": [
+      {
+        "hits": 200000,
+        "maxBytes": 284225776
+      },
+      {
+        "hits": 300000,
+        "maxBytes": 157903209
+      },
+      {
+        "hits": 320000,
+        "maxBytes": 132638695
+      }
+    ],
+    "day": [
+      {
+        "name": "legacy 20 min, upgrades only",
+        "upgrades": 7200000,
+        "http": 0,
+        "demand": 7200000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -6882194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "stable sockets, upgrades only",
+        "upgrades": 100000,
+        "http": 0,
+        "demand": 100000,
+        "pressure": 0,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 217806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "cached signed-in page, fast WS first sync",
+        "upgrades": 100000,
+        "http": 100000,
+        "demand": 200000,
+        "pressure": 0,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 117806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "cached, 10% slow upgrades with HTTP first sync",
+        "upgrades": 100000,
+        "http": 110000,
+        "demand": 210000,
+        "pressure": 1,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 107806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "cached, all slow or previous HTTP-first sync",
+        "upgrades": 100000,
+        "http": 200000,
+        "demand": 300000,
+        "pressure": 2,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 17806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "cached + 10% reconnects, 1 HTTP recovery each",
+        "upgrades": 110000,
+        "http": 110000,
+        "demand": 220000,
+        "pressure": 1,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 97806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "cached + all reconnect once, 1 HTTP recovery each",
+        "upgrades": 200000,
+        "http": 200000,
+        "demand": 400000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -82194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "pre-bundle cold, CSS and JS only",
+        "upgrades": 100000,
+        "http": 300000,
+        "demand": 400000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -82194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "pre-bundle cold, CSS, JS, crystal and favicon",
+        "upgrades": 100000,
+        "http": 500000,
+        "demand": 600000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -282194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "bundled cold, fast WS first sync",
+        "upgrades": 100000,
+        "http": 200000,
+        "demand": 300000,
+        "pressure": 2,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 17806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "bundled cold, 10% slow upgrades",
+        "upgrades": 100000,
+        "http": 210000,
+        "demand": 310000,
+        "pressure": 2,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 7806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "bundled cold, 10% slow upgrades + 10% one attachment GET",
+        "upgrades": 100000,
+        "http": 220000,
+        "demand": 320000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -2194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "bundled cold, 10% reconnects with one HTTP recovery each",
+        "upgrades": 110000,
+        "http": 210000,
+        "demand": 320000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -2194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "bundled cold, 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+        "upgrades": 110000,
+        "http": 230000,
+        "demand": 340000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -22194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "bundled cold, all slow upgrades",
+        "upgrades": 100000,
+        "http": 300000,
+        "demand": 400000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -82194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "cached, 2 single HTTP view receipts each",
+        "upgrades": 100000,
+        "http": 300000,
+        "demand": 400000,
+        "pressure": 3,
+        "pressureIfFirstOfMonth": 3,
+        "spareHits": -82194,
+        "wouldHitStop": true
+      },
+      {
+        "name": "cached, 2 view receipts each on open WS",
+        "upgrades": 100000,
+        "http": 100000,
+        "demand": 200000,
+        "pressure": 0,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 117806,
+        "wouldHitStop": false
+      },
+      {
+        "name": "cached, 2 receipts each, 10% HTTP fallback",
+        "upgrades": 100000,
+        "http": 120000,
+        "demand": 220000,
+        "pressure": 1,
+        "pressureIfFirstOfMonth": 2,
+        "spareHits": 97806,
+        "wouldHitStop": false
+      }
+    ],
+    "withoutRollover": {
+      "cachedFastLaunch": 200000,
+      "remaining": 117806,
+      "launchesAfterFirst": 0
+    },
+    "periodic": [
+      {
+        "intervalSeconds": 5,
+        "framesPerSecondMean": 20000,
+        "framesPerDay": 1728000000,
+        "monthlyHitsAddedByFrames": 0
+      },
+      {
+        "intervalSeconds": 30,
+        "framesPerSecondMean": 3333.3333333333335,
+        "framesPerDay": 288000000,
+        "monthlyHitsAddedByFrames": 0
+      }
+    ],
+    "quotaFootprint": {
+      "sample": 2048,
+      "pageSize": 4096,
+      "measurements": [
+        {
+          "retainedMinutes": 1,
+          "measuredBytes": 266240,
+          "projectedBytesFor100k": 13000000
+        },
+        {
+          "retainedMinutes": 3,
+          "measuredBytes": 802816,
+          "projectedBytesFor100k": 39200000
+        },
+        {
+          "retainedMinutes": 15,
+          "measuredBytes": 3936256,
+          "projectedBytesFor100k": 192200000
+        },
+        {
+          "retainedMinutes": 18,
+          "measuredBytes": 4759552,
+          "projectedBytesFor100k": 232400000
+        }
+      ]
+    }
+  }
+}

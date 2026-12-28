@@ -11,7 +11,13 @@ async function fingerprint(value) {
 export function encoder(compact=false) {
   let previous,
     version = 0;
-  return async function (snapshot, base) {
+  return async function (snapshot, base, pressure) {
+    if (pressure !== undefined) {
+      if (!previous || base!==version || previous.hashes.size)
+        throw Error("missing empty checkpoint");
+      previous.meta=null;
+      return {t:Date.now(),m:{pressure},v:++version,b:base};
+    }
     const { serverTime, events, prompts, replies, ...meta } = snapshot;
     const rows = [...prompts, ...replies];
     // For large unchanged histories do one digest instead of hundreds.
@@ -61,6 +67,7 @@ export function encoder(compact=false) {
   };
 }
 import { measuredBudget as budget } from "./economy.mjs";
+import { quietRead } from "./quiet.mjs";
 import { api } from "./api.mjs";
 // Same authentication, revocation, visibility checks and rate limits as HTTPS.
 // Only idempotent chat commands. Reuse the original cookie, origin and client IP.
@@ -151,7 +158,7 @@ export async function socket(req, env) {
   server.accept();
   // A successful authenticated read renews eligibility for unsolicited
   // answer bodies. An idle hub can still wake a reader with a data-free hint.
-  let unwatch,resend,closed=false, announced=false,pushUntil=0;
+  let queued=false,unwatch,resend,closed=false, announced=false,pushUntil=0;
   if(env.hub){
     const cleanup=()=>{closed=true;unwatch?.();};
     server.addEventListener("close",cleanup);
@@ -204,7 +211,7 @@ export async function socket(req, env) {
   const compact=url.searchParams.get('q')==='1';
   const channel=env.notices ?? env.feed;
   if(!env.hub && channel?.subscribe){
-    let release,owner,queued=false;
+    let release,owner;
     const clear=()=>{release?.();release=null;owner=null;queued=false};
     const dispose=()=>{closed=true;clear()};
     server.addEventListener("close",dispose);
@@ -267,6 +274,22 @@ export async function socket(req, env) {
       if (incremental) locked = reading = true;
       pending++;
       counted = true;
+      if(incremental && base>0 && base===sentVersion && !queued &&
+         path==="sync/events?cursor=0" && env.feed?.localHint && !env.hub && !env.syncPool){
+        const ack=await quietRead(env,stream,Date.now()-checked>=60000);
+        if(ack){
+          let message = Date.now();
+          if(typeof ack==="object"){
+            if(ack.checked<checked || env.pressure>=3)throw Error("stale budget sample");
+            checked=ack.checked;
+            env.pressure=ack.pressure;
+            message=await diff(null,base,ack.pressure);
+            sentVersion=message.v;
+          }else if(typeof ack==="number")checked=Math.max(checked,ack);
+          server.send(JSON.stringify([key,200,message]));
+          return;
+        }
+      }
       let runtime = env;
       if(Date.now()-checked>=60000){
         if(write){

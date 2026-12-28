@@ -2,6 +2,7 @@ import vinext from "vinext";
 import { defineConfig, type Plugin } from "vite";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { transform } from "esbuild";
 import hostingConfig from "./.openai/hosting.json";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
@@ -12,6 +13,15 @@ import { connectorPreview } from "./scripts/vite/connector-preview-plugin.mjs";
 // These are standalone browser resources served from the Worker. The URL
 // must hash the exact response, including any minification and UTF-8 text.
 function browserAssets(minify: boolean): Plugin {
+  const compile = async (file: string, css: boolean) =>
+    (await transform(await readFile(file, "utf8"), {
+      loader: css ? "css" : "js",
+      format: css ? undefined : "esm",
+      charset: "utf8",
+      minify,
+      sourcefile: file,
+    })).code;
+  const hash = (text: string) => createHash("sha256").update(text);
   return {
     name: "ne3xs-client",
     enforce: "pre",
@@ -20,15 +30,29 @@ function browserAssets(minify: boolean): Plugin {
       const file = id.slice(0, -"?raw&ne3xs".length);
       this.addWatchFile(file);
       const css = file.endsWith(".css");
-      const { code } = await transform(await readFile(file, "utf8"), {
-        loader: css ? "css" : "js",
-        format: css ? undefined : "esm",
-        charset: "utf8",
-        minify,
-        sourcefile: file,
-      });
-      const version = createHash("sha256").update(code).digest("hex");
-      return `export default ${JSON.stringify(code)}; export const version = "${version}";`;
+      const code = await compile(file, css);
+      const version = hash(code).digest("hex");
+      const source = `export default ${JSON.stringify(code)}; export const version = "${version}";`;
+      if (css) return source;
+
+      // Signed-in users can load the script, style and crystal in one cached
+      // module. Only build inputs can contribute to the style hashes.
+      const style = join(dirname(file), "style.css");
+      const image = join(dirname(file), "crystal.png");
+      this.addWatchFile(style);
+      this.addWatchFile(image);
+      const sheet = await compile(style, true);
+      const png = (await readFile(image)).toString("base64");
+      const packed = sheet.replaceAll("/crystal.png", "data:image/png;base64," + png);
+      if (packed === sheet) throw Error("Missing crystal in signed-in stylesheet");
+      const prefix = `{const s=document.createElement("style");s.textContent=${JSON.stringify(packed)};document.head.append(s);document.documentElement.hidden=false;}\n`;
+      const app = {
+        prefix,
+        version: hash(prefix + code).digest("hex"),
+        style: hash(packed).digest("base64"),
+        fallback: hash(sheet).digest("base64"),
+      };
+      return source + `export const app = ${JSON.stringify(app)};`;
     },
   };
 }

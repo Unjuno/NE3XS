@@ -32,6 +32,22 @@ function firstStop(bytes) {
 
 assert.equal(firstStop(0), 425001);
 assert.equal(firstStop(512 * MiB), 0);
+// Fixed cumulative monthly hit counts, independent of the optional prior.
+// Find the largest whole byte for which the application still allows reads.
+function maxBytesBeforeStop(hits) {
+  let lo = 0,
+    hi = 512 * MiB;
+  while (lo + 1 < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (budget(hits, mid, date) < 3) lo = mid;
+    else hi = mid;
+  }
+  assert(budget(hits, lo, date) < 3);
+  assert.equal(budget(hits, lo + 1, date), 3);
+  assert(firstStop(lo) > hits && firstStop(lo + 1) <= hits);
+  return { hits, maxBytes: lo };
+}
+const storageLimits = [200_000, 300_000, 320_000].map(maxBytesBeforeStop);
 const storage = [
   ...new Set(
     [0, 64, 128, 160, 256, 384, 400, 512]
@@ -49,6 +65,7 @@ const headroom = storage.map((bytes) => {
     spareAfterUpgrades: availableHits - actors,
     spareAfterCachedLaunch: availableHits - 2 * actors,
     spareAfterHttpFirstLaunch: availableHits - 3 * actors,
+    spareAfterBundledColdLaunch: availableHits - 3 * actors,
   };
 });
 for (let i = 1; i < headroom.length; i++)
@@ -65,7 +82,10 @@ assert.equal(oldStopWave, 5);
 
 // worker/index.ts charges a monthly hit for every upgrade and conventional
 // HTTP request (including assets). A signed-in page loads / and opens live.
-// Assume a successful upgrade within 180 ms and cached CSS/JS unless stated.
+// Assume a valid session and a successful upgrade within 180 ms. A cold
+// signed-in launch also fetches one module containing JS, CSS and the crystal.
+// A slow upgrade costs one extra initial HTTP sync. One attachment GET
+// means one slot. No registration, upload or retry unless stated.
 // Frames still require authentication and per-minute limits.
 function scenario(name, upgrades, http) {
   const demand = upgrades + http;
@@ -98,8 +118,26 @@ const day = [
     2 * actors,
     2 * actors,
   ),
-  scenario("cold including CSS and JS, excluding images", actors, 3 * actors),
-  scenario("cold with CSS, JS, crystal and favicon", actors, 5 * actors),
+  scenario("pre-bundle cold, CSS and JS only", actors, 3 * actors),
+  scenario("pre-bundle cold, CSS, JS, crystal and favicon", actors, 5 * actors),
+  scenario("bundled cold, fast WS first sync", actors, 2 * actors),
+  scenario("bundled cold, 10% slow upgrades", actors, 210_000),
+  scenario(
+    "bundled cold, 10% slow upgrades + 10% one attachment GET",
+    actors,
+    220_000,
+  ),
+  scenario(
+    "bundled cold, 10% reconnects with one HTTP recovery each",
+    110_000,
+    210_000,
+  ),
+  scenario(
+    "bundled cold, 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+    110_000,
+    230_000,
+  ),
+  scenario("bundled cold, all slow upgrades", actors, 3 * actors),
   scenario("cached, 2 single HTTP view receipts each", actors, 3 * actors),
   scenario("cached, 2 view receipts each on open WS", actors, actors),
   scenario("cached, 2 receipts each, 10% HTTP fallback", actors, 120_000),
@@ -180,6 +218,7 @@ console.log(
       firstStopSeconds: (oldStopWave - 1) * oldPeriodSeconds,
     },
     headroom,
+    storageLimits,
     day,
     // Whole HTTP requests or upgrades only. Frame traffic and D1 still
     // consume resources. A signed-in cached launch is not repeated daily.
