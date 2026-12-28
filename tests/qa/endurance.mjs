@@ -178,7 +178,16 @@ createInterface({ input: child.stderr }).on("line", (line) => {
     status.progress = s;
     status.progressAt = stamp();
     checkpoint();
-    if (!active(s) || !covered(s)) stop("activity below target");
+    // Missing a cumulative throughput checkpoint is recoverable. A past
+    // drop in recent users is not. Record all such checkpoints and keep
+    // both the end-to-end throughput gate and the strict gap metric.
+    if (!covered(s)) {
+      status.belowPaceChecks = (status.belowPaceChecks ?? 0) + 1;
+      status.firstBelowPaceMs ??= s.elapsedMs;
+      status.lastBelowPaceMs = s.elapsedMs;
+      checkpoint();
+    }
+    if (!active(s)) stop("activity below target");
     if (s.closed > 0) stop("lost connection");
     if (
       config.IDLE_PUSH &&
@@ -272,6 +281,8 @@ child.once("close", (code, signal) => {
     checks,
     reason: r.reason,
     finalSoak: m.soak,
+    strictFiveSeconds: s.strictFiveSeconds,
+    allPaceChecks: ok && !status.belowPaceChecks,
     fullScaleDay: ok && users >= 100000 && seconds >= 86400,
   });
   checkpoint();

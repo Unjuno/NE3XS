@@ -1142,5 +1142,85 @@
         "verifiedDownloads": 5
       }
     }
+  },
+  "dayInitial": {
+    "state": "stopped",
+    "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+    "began": "2026-12-28T08:46:39.240Z",
+    "profile": "100000x199",
+    "config": {
+      "SOAK_SECONDS": 86400,
+      "POST_WAVES": 96,
+      "PRIOR_HITS": 120000,
+      "IDLE_PUSH": 1,
+      "CADENCE_MS": 5000,
+      "CONNECT_BATCH": 128,
+      "ACTIVE_BATCH": 512,
+      "PIPELINE": 1,
+      "RESERVE_MIB": 880
+    },
+    "node": "v24.24.0",
+    "workerSha256": "6b9b0f7392995548ad7dd8808f9386c49f83f7abd3b3e6af7a334222e3d3aa9c",
+    "driverSha256": "983963e3ab6d1806adf0da42ec30278f92430a3bba724fc8b6e13c4092fb2e52",
+    "minAvailableMiB": 2180,
+    "availableMiB": 2321,
+    "updated": "2026-12-28T08:49:38.385Z",
+    "wallMs": 179145,
+    "ready": 100000,
+    "progress": {
+      "maxPresenceBoundSec": 40,
+      "targetRounds": 17280,
+      "rounds": 12,
+      "lateRounds": 0,
+      "proofs": 820381,
+      "acks": 243400,
+      "over5s": 227579,
+      "maxEvidenceGapMs": 19742,
+      "maxReadGapMs": 31709,
+      "peakBytes": 134258688,
+      "startsDuringPosts": 1024,
+      "acksDuringPosts": 512,
+      "deferred": 0,
+      "minRecent": 100000,
+      "minResponders": 99801,
+      "d1": {
+        "statements": 19844,
+        "rowsRead": 7001411,
+        "rowsWritten": 867305,
+        "missing": 0
+      },
+      "elapsedMs": 60076,
+      "closed": 0,
+      "receipts": 312,
+      "maxReadAgeMs": 26383,
+      "maxEvidenceAgeMs": 11684,
+      "posted": 104,
+      "answered": 104,
+      "confirmed": 312,
+      "visible": 312,
+      "firstVisibleMs": {
+        "min": 1419,
+        "p50": 1509.5,
+        "p95": 1981,
+        "max": 2051
+      },
+      "maxQueueLagMs": 14200
+    },
+    "progressAt": "2026-12-28T08:49:38.362Z",
+    "stopReason": "activity below target",
+    "code": 143,
+    "signal": null,
+    "ended": "2026-12-28T08:49:38.385Z",
+    "checks": {
+      "completed": false,
+      "config": false,
+      "duration": false,
+      "connections": false,
+      "activity": false,
+      "cadence": false,
+      "replies": false,
+      "accounting": false
+    },
+    "fullScaleDay": false
   }
 }
