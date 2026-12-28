@@ -11,7 +11,7 @@ import {credit,creditBatch} from "./view-award.mjs";
 // the same server-owned stream and session for at most 15 seconds.
 // Do not attach secrets to serializable checkpoints or cache authorization.
 const aliasesByStream=new WeakMap();
-const markets=new Map(), sampling=new Map();
+const markets=new Map(), sampling=new Map(), coveredEpochs=new WeakMap();
 const QUESTION_EMP = 3;
 import { replica } from "./replica.mjs";
 import { measuredBudget as budget, meterStatement, meter } from "./economy.mjs";
@@ -369,9 +369,9 @@ function idleRespondent(user, now) {
     user.seen<=now-5 && !user.routed;
 }
 const upgrades=new WeakMap(),syncWindows=new WeakMap(),postWindows=new WeakMap(),replyWindows=new WeakMap();
-async function admitSync(db, defer, sid, now, month, suffix, projection, args, quiet, write) {
+async function admitSync(db, defer, sid, now, month, suffix, projection, args, quiet, write, idleActor) {
   const scope=db.routingScope ?? db;
-  const slot={sid,quiet,write};
+  const slot={sid,quiet,write,idleActor};
   const windows=projection===null ? upgrades : write ? (write.parent ? replyWindows : postWindows) : syncWindows;
   let group=windows.get(scope);
   if (!group || group.now!==now || group.month!==month ||
@@ -457,8 +457,12 @@ async function flushSync(db,scope,group,suffix,windows) {
       // Only admitted, empty, high-load inboxes can share a refresh.
       // At sustained saturation keep one volunteer per 64 admissions
       // for optional invitations. No pending first delivery is throttled.
-      const user=(slot.quiet || burst) && row && JSON.parse(row.actor_data);
-      if(idleRespondent(user,now) && !renew.has(user.id)){
+      const user=(slot.quiet || burst || slot.idleActor) && row && JSON.parse(row.actor_data);
+      // Socket frames share only the otherwise per-user empty-inbox CAS.
+      // Do not use the HTTP burst policy, or renew a reassigned session.
+      const idleSocket=slot.idleActor && user?.id===slot.idleActor &&
+        (user.quietPool===1 || slot.quiet) && user.seen<=now-10;
+      if((month || idleSocket) && idleRespondent(user,now) && !renew.has(user.id)){
         if(!slot.quiet && burst && result.hits%64===0)slot.result=result;
         else {
           result.firstOnly=!!burst;
@@ -471,17 +475,23 @@ async function flushSync(db,scope,group,suffix,windows) {
         // A new assignment, mode change, reset or pending question forces
         // ordinary routing. Respect the existing global expansion lease.
         const ids=JSON.stringify([...renew].map(([id,{seen}])=>[id,seen]));
+        // Only first-wave-only sockets can skip a covered market. A single
+        // reader with second-wave capacity requires a completely empty pool.
+        // Never use the HTTP expansion lease to defer a socket's first offer.
+        const quiet=month ? "coalesce((select v from config where k='wave_lease'),0)>unixepoch() or " :
+          "(select v from config where k='market_epoch')=? or ";
+        const drained=!month && [...renew.values()].some(({slot})=>!slot.quiet)
+          ? "and not exists(select 1 from prompts where closed=0 and expires>unixepoch())" : "";
         const updated=await db.prepare(`update users not indexed set seen=?
           where rowid in (select a.rowid from json_each(?) q cross join users a
             on a.id=json_extract(q.value,'$[0]') and a.seen=json_extract(q.value,'$[1]'))
-          and active=1 and mode='answer' and stream_rev=0
+          and active=1 and mode='answer' and stream_rev=0 ${drained}
           and (select v from config where k='gc')>unixepoch()
           and not exists(select 1 from opinion_queue)
           and not exists(select 1 from waiting_first where until_ts>unixepoch())
-          and (coalesce((select v from config where k='wave_lease'),0)>unixepoch() or
-            not exists(select 1 from prompts where closed=0 and expires>unixepoch()
+          and (${quiet}not exists(select 1 from prompts where closed=0 and expires>unixepoch()
               and kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))))
-          returning id`).bind(now,ids).all();
+          returning id`).bind(now,ids,...(month?[]:[coveredEpochs.get(scope)??null])).all();
         for(const row of updated.results)renew.get(row.id).result.refreshed=true;
       }catch{ /* use normal per-request refresh */ }
     }
@@ -760,7 +770,15 @@ async function handle(req, env, usage) {
           or exists(select 1 from responses where p=h.id)
           or not exists(select 1 from assignments i where i.p=h.id and i.skip=0 limit 1 offset 2)))
       then 2` : "";
-    const fastInbox=receiving ? `,case when a.mode='answer' and a.seen<=unixepoch()-5 and a.seen>unixepoch()-10
+    // A socket that just received an assignment can reach the ten-second
+    // presence deadline while it was connecting. Renew separately only for
+    // an already active plain inbox. Expired, work and reset reads still route.
+    const renewDelivery=env.stream?.emptyInbox && !composing &&
+      !url.searchParams.has("work") && (url.searchParams.get("cursor")??"0")==="0";
+    const deliveryAge=renewDelivery
+      ? "(a.seen>unixepoch()-10 or (a.seen>=unixepoch()-45 and coalesce((select v from config where k='gc'),0)>unixepoch()))"
+      : "a.seen>unixepoch()-10";
+    const fastInbox=receiving ? `,case when a.mode='answer' and a.seen<=unixepoch()-5 and ${deliveryAge}
       and exists(select 1 from assignments i join prompts h on h.id=i.p
         where i.u=a.id and i.skip=0 and i.at>=unixepoch()-9 and h.kind='adaptive'
         and h.closed=0 and h.expires>unixepoch()
@@ -788,6 +806,12 @@ async function handle(req, env, usage) {
     if(syncRequest)fields.push("premium","marketEpoch");
     if(watched)fields.push("erased");
     if(watchLive)fields.push("writing","offerable");
+    // A repeated read of the same waiting thread cannot claim another
+    // invitation until the next pulse. Check the current DB timestamp to
+    // preserve resets from other tabs. A new wait or refill always rechecks.
+    const sameWait=watchLive && env.stream?.waitFor===watching && !env.stream.refill;
+    const recentSeen=sameWait && env.stream.lastPulse>now-5 && env.stream.lastSeen
+      ? env.stream.lastSeen : null;
     const localFrame=!usage && env.feed?.localHint && !env.hub;
     const batchCommand=post && ((usage && !env.feed) || localFrame) && (path==="prompt" || path==="reply")
       && id.safeParse(requestId).success;
@@ -809,10 +833,10 @@ async function handle(req, env, usage) {
           watched +
           (watchLive
             ? `,exists(select 1 from composing t join prompts h on h.id=t.p join assignments i on i.p=t.p and i.u=t.u where t.p=? and h.u=a.id and i.skip=0 and t.until_ts>unixepoch() and not exists(select 1 from blocks where (u=t.u and v=a.id) or (v=t.u and u=a.id))) writing,
-                exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
+                ${sameWait?"case when a.seen>? or a.seen=? then null else ":""}exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
                 and h.kind='adaptive' and h.u<>a.id
                 and not exists(select 1 from assignments where p=h.id and u=a.id)
-                and not exists(select 1 from responses where p=h.id)) offerable`
+                and not exists(select 1 from responses where p=h.id))${sameWait?" end":""} offerable`
             : "") +
           (packed?"":parent) +
           (views ? ",(select json_group_array(r.u) from responses r join prompts p on p.id=r.p where r.id in (select value from json_each(?)) and p.u=a.id and r.u<>a.id) viewTarget" : path==="viewed" ? ",(select json_object('r',r.u,'p',p.u) from responses r join prompts p on p.id=r.p where r.id=?) viewTarget" : "") +
@@ -826,6 +850,7 @@ async function handle(req, env, usage) {
         ...(sample?[sample.toISOString().slice(0,7)]:[]),
         ...(idleTick?[now-5,now-10]:[]),
         ...(watchLive ? [watching] : []),
+        ...(sameWait ? [now-5,recentSeen] : []),
         ...(parent ? [b.p] : []),
         ...(path==="viewed"?[views?JSON.stringify(views):b.r]:[]),
         ...(command ? [requestId] : []),
@@ -833,13 +858,14 @@ async function handle(req, env, usage) {
     ];
     const quotaTail=projectionFor(fields,false);
     const socketRead=localFrame && env.stream && !env.syncPool && syncRequest &&
-      !sample && !watching && !composing && !url.searchParams.has("work");
+      !watching && !composing && !url.searchParams.has("work");
+    const idleActor=socketRead && initialLive && !env.stream.refill && !pressure && env.socketActor;
     const batchRead=idleTick && usage && !sample && !env.feed;
     const shared=batchCommand
       ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,
           projectionFor(commonFields,true),[60,suffix.length],false,{parent,key:requestId,prompt:b.p})
       : socketRead || batchRead
-        ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,quotaTail,quotaArgs,idleTick && capacity.goal===1)
+        ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,quotaTail,quotaArgs,(idleTick || !!idleActor) && capacity.goal===1,null,idleActor)
         : null;
     if(shared?.failed){
       if(usage)usage.counted=shared.counted;
@@ -1322,7 +1348,7 @@ async function handle(req, env, usage) {
   const eligible = baseEligible("?", "?", "?") + " and " + hasRoom;
   const matcher=env.hub?.matcher;
   const subset=ids=>matcher?JSON.stringify(ids.filter(id=>liveIds.has(id))):presenceArg();
-  const shortlist = (p, fresh = false, width=matcher?.width??16) => {
+  const shortlist = (p, fresh = false, width=matcher?.width??16, wave) => {
     // Fresh roots and account IDs are independent server-generated UUIDs. Seek
     // from the root ID, wrap once, then shuffle eligible peers before ranking.
     // Stream up to 128 IDs per requested peer for low-density languages.
@@ -1377,7 +1403,12 @@ async function handle(req, env, usage) {
            coalesce(old.received,0)+coalesce(live.received,0) received,
            coalesce(old.answered,0)+coalesce(live.answered,0) answered
            from shortlist as users left join retired_stats old on old.u=users.id
-           left join routing_stats live on live.u=users.id`,
+           left join routing_stats live on live.u=users.id` +
+      // An earlier item in this sweep can take long enough for a concurrent
+      // direct dispatch to finish. LIMIT 0 bypasses both the sample and the
+      // fallback without another round trip. INSERT still rechecks capacity.
+      (wave ? ` limit case when exists(select 1 from assignments where p=? and skip=0 limit 1 offset ?)
+        or exists(select 1 from responses where p=?) then 0 else -1 end` : ""),
       ...(probe ? [pivot,pivot,now-45,p.u,p.lang,p.u,p.u,...(fresh?[]:[p.id]),now-45] : []),
       matcher && width ? subset(matcher.pick(p,width)) : presenceArg(),
       p.u,
@@ -1386,6 +1417,7 @@ async function handle(req, env, usage) {
       p.u,
       ...(fresh ? [] : [p.id]),
       ...(p.preferred ? [p.id, p.preferred] : []),
+      ...(wave ? [p.id,wave-1,p.id] : []),
     );
   };
   async function dispatch(target = null, firstPass = false, direct = null) {
@@ -1448,7 +1480,8 @@ async function handle(req, env, usage) {
       if (p.occupied >= wave) continue;
       let slots = wave - p.occupied;
       let candidates =
-        p.initialCandidates ?? (await shortlist(p).all()).results;
+        p.initialCandidates ?? (await shortlist(p,false,undefined,
+          !target && !matcher && p.kind==="adaptive" ? wave : null).all()).results;
       if(matcher && (!candidates.length || (p.preferred && !candidates.some(c=>c.id===p.preferred)) || wave===12)){
         for(const width of [32,64,0]){
           if(width && (width<=matcher.width || width>=liveIds.size || wave===12))continue;
@@ -1842,8 +1875,17 @@ async function handle(req, env, usage) {
     const recentDelivery=waiting && !working && !pressure && me.offerable===0 &&
       !ack && me.seen && delivery?.id===waitFor && delivery.owner===u &&
       Date.now()>=delivery.at && Date.now()-delivery.at<5000;
-    const routedTick=me.routed===1 || (me.routed===2 && me.emptyKeys);
-    const heartbeat = !recentDelivery && !(routedTick && !me.legacyQueue && !pressure && !ack) &&
+    let lostRenewal=false;
+    let routedTick=(me.routed===1 || (me.routed===2 && me.emptyKeys)) &&
+      !me.legacyQueue && !pressure && !ack;
+    if(routedTick && me.seen<=now-10){
+      // A racing assignment, reset or undelivered root cancels the shortcut.
+      routedTick=!!await one(`update users set seen=? where id=? and active=1 and mode='answer'
+        and seen=? and stream_rev=? and not exists(select 1 from waiting_first where until_ts>unixepoch())
+        and not exists(select 1 from opinion_queue) returning id`,now,u,me.seen,me.stream_rev);
+      lostRenewal=!routedTick;
+    }
+    const heartbeat = !recentDelivery && !routedTick &&
       pulseAt <= now - (me.mode === "answer" || waiting || working ? 5 : 15);
     // Only idle ask-mode reads can transfer a checkpoint after auth and quota checks.
     const tagHint=req.headers.get("X-NE3XS-Revision");
@@ -1895,7 +1937,10 @@ async function handle(req, env, usage) {
         and active=1 and seen=json_extract(b.value,'$[1]') and mode=json_extract(b.value,'$[2]')
         and stream_rev=json_extract(b.value,'$[3]') returning id`,
         [now],u,[u,me.seen,me.mode,me.stream_rev])).results.length :
-        await one("update users set seen=? where id=? and active=1 and seen=? and mode=? and stream_rev=? returning seen",now,u,me.seen,me.mode,me.stream_rev));
+        await one(`update users set seen=? where id=? and active=1 and seen=? and mode=? and stream_rev=?
+          and not exists(select 1 from prompts where closed=0 and expires>unixepoch()) returning seen`,
+          now,u,me.seen,me.mode,me.stream_rev));
+      lostRenewal=!renewed;
       if(renewed){
         noQuestions=true;
         checkpoint.lastSeen=fresh?me.seen:now;
@@ -1913,7 +1958,12 @@ async function handle(req, env, usage) {
       const refreshSeen = liveIds
         ? Math.floor((me.seen+32400)/86400)!==Math.floor((now+32400)/86400)
         : !checkpoint || me.seen <= now - 10;
-      const writes = refreshSeen ? [sql("update users set seen=? where id=?", now, u)] : [];
+      // When a question arrived during an empty refresh, keep the ordinary
+      // sweep but never undo a simultaneous reset of this account.
+      const writes = !refreshSeen ? [] : [lostRenewal
+        ? sql("update users set seen=? where id=? and active=1 and seen=? and mode=? and stream_rev=?",
+            now,u,me.seen,me.mode,me.stream_rev)
+        : sql("update users set seen=? where id=?", now, u)];
       if (Number.isSafeInteger(ack) && ack > 0)
         writes.push(
           sql(
@@ -1938,18 +1988,26 @@ async function handle(req, env, usage) {
         );
       // Inspect the GC deadline and routing eligibility in the same read.
       // Only the conditional write can claim a sweep, even with concurrent workers.
+      // Cache only the absence of unanswered roots. Compare the DB generation
+      // inside this pulse, after any writes. A new prompt, response, reopen or
+      // skip invalidates the proof (0039). Zero available people is not proof.
+      const scope=db.routingScope??db;
       writes.push(sql(`select
         coalesce((select v from config where k='gc'),0)<=? due,
         not exists(select 1 from prompts where ${open}) drained,
-        case when exists(select 1 from prompts where ${open} and kind!='follow'
+        (select v from config where k='market_epoch') epoch,
+        case when (select v from config where k='market_epoch')=? then -1
+        when exists(select 1 from prompts where ${open} and kind!='follow'
           and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
         then (select count(*) from (select 1 from users where mode='answer'
-          and ${present()} and active=1 limit 64)) else 0 end eligible`,now,presenceArg()));
+          and ${present()} and active=1 limit 64)) else -1 end eligible`,
+          now,coveredEpochs.get(scope)??null,presenceArg()));
       const pulse = await db.batch(writes);
-      const {due,eligible,drained}=pulse.at(-1).results[0];
+      const {due,eligible,drained,epoch}=pulse.at(-1).results[0];
+      if(eligible===-1 && epoch)coveredEpochs.set(scope,epoch);
       noQuestions=!!drained;
       if (checkpoint) {
-        checkpoint.lastPulse = now;
+        checkpoint.lastPulse = lostRenewal ? 0 : now;
         checkpoint.lastSeen = refreshSeen ? now : me.seen;
       }
       if (due && await one("insert into config values('gc',?) on conflict(k) do update set v=excluded.v where v<=? returning v",now+900,now)) {
@@ -2038,7 +2096,7 @@ async function handle(req, env, usage) {
         ]);
       }
       // Preserve global sweeps while avoiding a candidate scan on a drained queue.
-      if (eligible) {
+      if (eligible>0) {
         // Coalesce redundant expansion sweeps; never throttle first delivery.
         const lease=eligible<64 || await one(`insert into config values('wave_lease',unixepoch()+1)
           on conflict(k) do update set v=excluded.v where config.v<=unixepoch()

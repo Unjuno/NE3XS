@@ -131,7 +131,19 @@ Common error codes: `UNAUTHORIZED (401)`, `FORBIDDEN (403)`, `AGE_GATE_REQUIRED 
 
 ---
 
-## 5. Realtime Sync & WebRTC Signaling Endpoints
+## 5. Attachments, realtime sync and legacy signaling
+
+### 5.1 Current attachment delivery
+
+These Worker routes require an authenticated `__Host-ne3xs` session and `X-NE3XS-Client: 1`. POST requests also require a matching Origin.
+
+- `POST /api/upload` accepts concatenated JPEG or PCM WAV parts as `application/octet-stream`. Set `X-NE3XS-Parts` to comma-separated byte lengths, one per part. Each of the 1–5 parts is limited to 2 MiB. The response contains `token` and `kinds` (`i` for image, `a` for audio). Staging expires after 900 seconds.
+- The uploader includes the token as `bundle` in an authenticated, idempotent `POST /api/prompt` or `POST /api/reply`. The attachment becomes readable on commit. Sync includes a `media` string of slot kinds on the associated post.
+- `GET /api/files?post=<prompt-or-reply-id>&slot=<0-4>` returns the authorized slot as `image/jpeg` or `audio/wav` with `Cache-Control: no-store`. A prompt assignment alone grants no access to another responder's reply. Sender presence is unnecessary. Expiry, blocks and revocation still apply under the [current limits](PRODUCT_BASELINE-2026-12-27.md).
+
+### 5.2 Historical realtime and WebRTC contracts
+
+The current Worker keeps the RTC routes disabled. WebRTC PoC items remain unverified.
 
 - **`GET /api/realtime/ws`** or **`GET /api/realtime/sse`** *(Auth; optional based on PoC #4)*: Pushes `user_events` in real time.
 - **`GET /api/sync/events?cursor=<last_event_id>`** *(Auth; guaranteed baseline)*: Refreshes `last_seen_at` (throttled 15s), returns monotonic `user_events` with `id > cursor` (limit 100) plus `nextCursor` and `X-Poll-Interval-Ms` header.

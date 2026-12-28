@@ -3,6 +3,9 @@
 // Actors sync on dirty only by default. FALLBACK_MS=5000 adds one timed responder
 // poll then a 2s asker poll. No SQL-based dispatch, typing or DOM costs.
 // TRACE_SEND=1 counts cross-context workerd send errors. The probe rethrows them.
+// ACTIVE_SYNC=1 runs one additional authenticated sync per connection before posting.
+// PROFILE_SQL=1 groups D1 work by operation in the local fixture only.
+// READY_AGE=0/6/12 sets presence age after connection setup for diagnostic controls.
 // Measure the first reply ACK and first answer visible in an asker's decoded snapshot
 // separately. After the burst only, reconcile all askers and post HTTP view receipts.
 import { prepare, audit, secret } from "./scale.mjs";
@@ -33,7 +36,18 @@ assert(
   ),
 );
 assert(users > questions);
+const activeSync = process.env.ACTIVE_SYNC === "1";
+const profileSQL = process.env.PROFILE_SQL === "1";
+const readyAge =
+  process.env.READY_AGE === undefined ? null : Number(process.env.READY_AGE);
+assert(
+  readyAge === null ||
+    (Number.isSafeInteger(readyAge) && readyAge >= 0 && readyAge < 45),
+);
 const info = {
+  profileSQL,
+  readyAge,
+  activeSync,
   users,
   questions,
   batch,
@@ -78,8 +92,54 @@ const within = (map) => [...map.values()].filter((t) => t <= 1000).length;
 
 // Only in this isolated test fixture. The observer also receives SQL issued by
 // subsequent socket frames, long after the 101 response has been returned.
+// Aggregate only fixed operation names. No SQL text, bind values or user data leave workerd.
+function profiler(db, counts) {
+  function classify(q) {
+    if (q.includes("from shortlist as users")) return "shortlist";
+    if (q.startsWith("insert or ignore into assignments")) return "assign";
+    if (q.includes("actor_data")) return "admit";
+    if (q.includes("from users as viewer")) return "whileWaiting";
+    if (q.includes("select min(seen)+46")) return "market";
+    if (q.includes("wave_lease")) return "lease";
+    if (q.includes("due,") && q.includes("drained")) return "pulse";
+    if (q.includes("set seen=")) return "seen";
+    if (q.includes("extraUntil") && q.includes("covered")) return "inbox";
+    if (q.includes("as q3") || q.includes("json_array(balance,")) return "emp";
+    if (q.includes("insert into responses")) return "reply";
+    if (q.includes("insert into prompts")) return "prompt";
+    return "other";
+  }
+  const wrap = (s, op) => {
+    const stmt = { s, op, bind: (...a) => wrap(s.bind(...a), op) };
+    for (const name of ["run", "first", "all"])
+      stmt[name] = async (...a) => {
+        const r = await s[name](...a);
+        count(op, r);
+        return r;
+      };
+    return stmt;
+  };
+  function count(op, r) {
+    const key = "sql_" + op;
+    counts[key] = (counts[key] ?? 0) + 1;
+    counts[key + "Rows"] =
+      (counts[key + "Rows"] ?? 0) + (r.meta?.rows_read ?? 0);
+  }
+  return {
+    routingScope: db,
+    prepare(q) {
+      return wrap(db.prepare(q), classify(q.trim()));
+    },
+    async batch(statements) {
+      const rows = await db.batch(statements.map((s) => s.s));
+      rows.forEach((r, i) => count(statements[i].op, r));
+      return rows;
+    },
+  };
+}
 const wrapper = `
 import worker from "./index.js";
+const instrument = ${profileSQL ? profiler.toString() : "null"};
 const counts={statements:0,rowsRead:0,rowsWritten:0,missing:0,crossContextErrors:0};
 if(${traceSend}){
  const send=WebSocket.prototype.send;
@@ -94,7 +154,7 @@ function observe(channel,r,w){
 }
 export default { fetch(req,env,ctx){
  if(new URL(req.url).pathname==="/__qa/counts")return Response.json(counts);
- return worker.fetch(req,{DB:env.DB,BUCKET:env.BUCKET,NE3XS_TEST_OBSERVER:observe},ctx);
+ return worker.fetch(req,{DB:instrument ? instrument(env.DB,counts) : env.DB,BUCKET:env.BUCKET,NE3XS_TEST_OBSERVER:observe},ctx);
 }};`;
 const cfg = JSON.parse(readFileSync("dist/server/wrangler.json"));
 const mf = new Miniflare({
@@ -134,7 +194,9 @@ async function seed(db) {
   return prepare(db);
 }
 const delta = (before, after) =>
-  Object.fromEntries(Object.keys(after).map((k) => [k, after[k] - before[k]]));
+  Object.fromEntries(
+    Object.keys(after).map((k) => [k, after[k] - (before[k] ?? 0)]),
+  );
 function restore(client, frame) {
   if (typeof frame === "number") return client.state;
   if (frame.full) client.state = frame.full;
@@ -174,6 +236,9 @@ const clients = [],
 const alerted = new Set(),
   readers = new Set(),
   visible = new Set();
+const frames = { post: [], responderSync: [], answer: [], ownerSync: [] };
+const firstHint = new Map(),
+  receiptStart = new Map();
 let start,
   lastActivity,
   active = 0,
@@ -204,7 +269,17 @@ function send(c, route, payload) {
         ),
       frameTimeoutMs,
     );
-    c.pending = { id, resolve, reject, timeout };
+    const op =
+      stage !== "burst"
+        ? null
+        : payload
+          ? route === "prompt"
+            ? "post"
+            : "answer"
+          : c.ask
+            ? "ownerSync"
+            : "responderSync";
+    c.pending = { id, resolve, reject, timeout, op, sent: performance.now() };
     c.ws.send(frame);
   });
 }
@@ -236,12 +311,16 @@ async function react(c) {
       if (c.queued === "poll") metrics.fallbackReads++;
       else metrics.dirtyReads++;
       c.queued = false;
+      const started = elapsed();
       const { prompts, replies } = await read(c);
       if (c.ask) {
         for (const r of replies) {
           assert.equal(r.p, c.prompt, "foreign answer");
           visible.add(r.id);
-          if (!firstVisible.has(r.p)) firstVisible.set(r.p, elapsed());
+          if (!firstVisible.has(r.p)) {
+            firstVisible.set(r.p, elapsed());
+            receiptStart.set(r.p, started);
+          }
         }
       } else if (prompts.length) {
         readers.add(c.u);
@@ -303,6 +382,7 @@ async function connect(who, i, url, base) {
         if (stage !== "burst") return;
         metrics.dirty++;
         alerted.add(c.u);
+        if (c.ask && !firstHint.has(c.u)) firstHint.set(c.u, elapsed());
         lastActivity = performance.now();
         c.queued = true;
         react(c).catch(fail);
@@ -312,6 +392,8 @@ async function connect(who, i, url, base) {
       assert.equal(id, c.pending?.id, "unmatched socket frame");
       const { resolve, reject, timeout } = c.pending;
       clearTimeout(timeout);
+      if (c.pending.op)
+        frames[c.pending.op].push(performance.now() - c.pending.sent);
       c.pending = null;
       if (status === 200) {
         metrics.acks++;
@@ -347,6 +429,31 @@ async function run() {
       actors.slice(i, i + batch).map((a, j) => connect(a, i + j, url, base)),
     );
   const openMs = ms(performance.now() - opened);
+  if (activeSync) {
+    assert.equal(readyAge, null, "active sync cannot override presence");
+    stage = "active";
+    const prior = await snapshot(),
+      from = performance.now(),
+      acks = metrics.acks;
+    for (let i = 0; i < clients.length; i += batch)
+      await Promise.all(clients.slice(i, i + batch).map(read));
+    metrics.activeMs = ms(performance.now() - from);
+    metrics.activeAcks = metrics.acks - acks;
+    assert.equal(metrics.activeAcks, users);
+    metrics.activeD1 = delta(prior, await snapshot());
+    metrics.recent = (
+      await db
+        .prepare(
+          "select count(*) n from users where active=1 and seen>=unixepoch()-45",
+        )
+        .first()
+    ).n;
+  }
+  if (readyAge !== null)
+    await db
+      .prepare("update users set seen=unixepoch()-?")
+      .bind(readyAge)
+      .run();
   const ready = await snapshot();
   assert(
     ready.statements > 0 && ready.missing === 0,
@@ -411,6 +518,28 @@ async function run() {
   const assigned = (
     await db.prepare("select distinct u from assignments where skip=0").all()
   ).results;
+  // Inspect uncovered roots only after the observation window. Keep only
+  // aggregate counts. One recipient can have multiple open assignments.
+  if (firstReply.size !== questions) {
+    const byRoot = await db
+      .prepare(
+        `
+      select h.id,
+        count(i.u) slots,
+        sum(case when u.mode='ask' then 1 else 0 end) asking,
+        sum(case when u.mode='answer' then 1 else 0 end) answering,
+        sum(case when u.mode='answer' and exists(select 1 from responses r where r.u=u.id and r.p<>h.id) then 1 else 0 end) answeredOther
+      from prompts h left join assignments i on i.p=h.id and i.skip=0
+      left join users u on u.id=i.u
+      where not exists(select 1 from responses r where r.p=h.id)
+      group by h.id`,
+      )
+      .all();
+    metrics.unansweredDetail = byRoot.results.map(({ id, ...counts }) => ({
+      ...counts,
+      seen: firstDelivery.has(id),
+    }));
+  }
   const askerIDs = new Set(askers.map((c) => c.u));
   const assignedResponders = assigned.filter(({ u }) => !askerIDs.has(u));
   const missedRecipients = assignedResponders.filter(
@@ -437,6 +566,16 @@ async function run() {
       ) / mean
     : null;
   Object.assign(metrics, {
+    frameMs: Object.fromEntries(
+      Object.entries(frames).map(([k, a]) => [
+        k,
+        { count: a.length, ...summary(a) },
+      ]),
+    ),
+    firstOwnerHintMs: summary(firstHint.values()),
+    firstOwnerReadMs: summary(
+      [...firstVisible].map(([p, t]) => t - receiptStart.get(p)),
+    ),
     openMs,
     routedMs,
     burstMs,
@@ -455,7 +594,7 @@ async function run() {
     firstVisibleMs: summary(firstVisible.values()),
     answeredWithin1s: within(firstReply),
     visibleWithin1s: within(firstVisible),
-    openingD1: ready,
+    openingD1: activeSync ? delta(metrics.activeD1, ready) : ready,
     burstD1: delta(ready, afterBurst),
   });
   stage = "reconcile";

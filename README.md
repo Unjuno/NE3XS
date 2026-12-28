@@ -33,8 +33,8 @@ The network is completely **free to use with zero monetary payments** (no fiat c
 | **Human-MoE & Language** | Self-declared expertise tags (never displayed as licensed credentials) + per-tag reputation + exploration slots + responder language registration & asker language preference. |
 | **EMP Economy** | **Controlled Mining** (DB-trigger-immutable zero-sum double-entry ledger, minted strictly once per positively rated response, capped at 50 EMP/response) + voluntary asker bounties/tips (protected by Anti-Sybil transfer gate) + deflationary utility sinks. |
 | **Auth & Anonymity** | **WebAuthn / FIDO2 Passkey** authentication (no email, password, or real name required) with `Secure; HttpOnly` cookies, plus **per-prompt ephemeral anonymous IDs** (e.g., `Human #8F2A`). |
-| **Storage (Local-First)** | Short-term server retention (default 24h prompt TTL, extendable via EMP) + long-term client persistence (**IndexedDB / OPFS**). Zero server-side persistent media storage. |
-| **Media (WebRTC P2P)** | Images, files, voice/video clips, realtime audio/video, and screen sharing travel **peer-to-peer via WebRTC DataChannel / MediaStream** during live sessions, staged behind **Feature Flags**. |
+| **Temporary attachment storage** | The service stages encrypted attachments for up to 900 seconds. After attachment, access ends at the earlier of prompt expiry and 24 hours from attachment. Physical cleanup runs asynchronously. |
+| **Media delivery** | Authorized recipients can retrieve images and audio after the sender disconnects. The [current scope](docs/PRODUCT_BASELINE-2026-12-27.md) covers text, images and audio only. |
 | **Moderation & Safety** | **18+ only**. Post-report moderation (no AI content surveillance, no banned-word filters, no proactive admin eavesdropping), paired with PostgreSQL-native rate limiting and anti-EMP-farming controls. |
 | **Operations** | **Build Once, Operate Autonomously**: single-flight opportunistic GC, fail-safe circuit breakers, zero paid auto-scaling, critical anomaly alerts, and Dots maintenance boundaries. |
 

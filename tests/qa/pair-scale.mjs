@@ -2,7 +2,10 @@
 // One workerd request holds both ends of real in-memory WebSocketPairs. This
 // excludes network and cross-request isolation. Use live-scale for those.
 // Initial registration is bounded. A fixture-only presence refresh before
-// dispatch represents active users, not an idle-connection endurance trial.
+// dispatch is the default. ACTIVE_SYNC=1 disables fixture refreshes and
+// sends one authenticated sync from every client before the posting burst.
+// ACTIVE_ROUNDS=3 repeats that phase. POST_SYNC=1 also reads every socket
+// once after replies have been reconciled while the threads remain open.
 import { prepare, audit } from "./scale.mjs";
 import { checkpoint } from "./schema.mjs";
 import { database } from "../db.mjs";
@@ -14,6 +17,14 @@ import assert from "node:assert/strict";
 const [users, questions] = (process.argv[3] ?? "1000x52")
   .split("x")
   .map(Number);
+const activeRounds = Number(
+  process.env.ACTIVE_ROUNDS ?? (process.env.ACTIVE_SYNC === "1" ? 1 : 0),
+);
+const postSync = process.env.POST_SYNC === "1";
+assert(
+  Number.isSafeInteger(activeRounds) && activeRounds >= 0 && activeRounds <= 10,
+);
+assert(!postSync || activeRounds > 0);
 const batch = Number(process.env.CONNECT_BATCH ?? 128),
   quietMs = Number(process.env.QUIET_MS ?? (users >= 2048 ? 1200 : 500));
 const timeout = Number(process.env.TIMEOUT_SECONDS ?? 900);
@@ -27,17 +38,20 @@ const info = {
   users,
   questions,
   batch,
+  activeRounds,
+  postSync,
   quietMs,
   timeout,
   node: process.version,
   cpu: cpus()[0].model,
   scope:
-    "single workerd request, compiled Worker, in-memory WebSocketPair, local D1; fixture presence refresh, no TCP, isolation, browser or human delay",
+    "single workerd request, compiled Worker, in-memory WebSocketPair, local D1; no TCP, isolation, browser or human delay",
 };
 
 // This function runs only in the QA wrapper and never calls network fetch.
 async function exercise(worker, req, env, ctx) {
-  const { actors, questions, batch, quietMs } = await req.json();
+  const { actors, questions, batch, quietMs, activeRounds, postSync } =
+    await req.json();
   const m = {
     held: 0,
     ready: 0,
@@ -257,7 +271,8 @@ async function exercise(worker, req, env, ctx) {
       const part = actors.slice(i, i + batch);
       // Refresh this cohort in the fixture so long registration does not launch
       // thousands of synthetic catch-up sweeps. Excluded from application counters.
-      await touch.bind(JSON.stringify(part.map(([id]) => id))).run();
+      if (!activeRounds)
+        await touch.bind(JSON.stringify(part.map(([id]) => id))).run();
       await Promise.all(part.map((_, j) => connect(i + j)));
       if (Math.floor(i / 5000) !== Math.floor(m.ready / 5000))
         console.warn("pairs ready", m.ready, Date.now() - t);
@@ -269,10 +284,31 @@ async function exercise(worker, req, env, ctx) {
     );
     m.open = clients.reduce((n, c) => n + Number(c.socket.readyState === 1), 0);
     check(m.open === actors.length, "socket count");
-    await env.DB.batch([
-      gc,
-      env.DB.prepare("update users set seen=unixepoch()"),
-    ]);
+    async function round() {
+      d1 = tally();
+      const from = Date.now(),
+        prior = m.acked;
+      for (let i = 0; i < clients.length; i += batch)
+        await Promise.all(clients.slice(i, i + batch).map(read));
+      const ms = Date.now() - from,
+        acks = m.acked - prior;
+      check(acks === actors.length && !d1.missing, "active sync");
+      const { recentResponders, recent } = await env.DB.prepare(
+        "select sum(mode='answer') recentResponders,count(*) recent from users where active=1 and seen>=unixepoch()-45",
+      ).first();
+      console.warn(stage, "confirmed", acks, ms, recent);
+      return { ms, acks, recent, recentResponders, d1 };
+    }
+    if (activeRounds) {
+      stage = "active";
+      m.rounds = [];
+      for (let i = 0; i < activeRounds; i++) m.rounds.push(await round());
+    } else {
+      await env.DB.batch([
+        gc,
+        env.DB.prepare("update users set seen=unixepoch()"),
+      ]);
+    }
     const askers = clients.slice(0, questions);
     stage = "burst";
     d1 = m.burstD1 = tally();
@@ -384,6 +420,11 @@ async function exercise(worker, req, env, ctx) {
       }),
     );
     check(received.size === answers.size, "missing replies");
+    check(!d1.missing, "reconciliation counters");
+    if (postSync) {
+      stage = "postSync";
+      m.postSync = await round();
+    }
     check(!m.closed && m.sent === m.acked && !d1.missing, "final frame audit");
     m.openAtEnd = clients.reduce(
       (n, c) => n + Number(c.socket.readyState === 1),
@@ -471,7 +512,14 @@ try {
   const res = await mf.dispatchFetch("http://localhost/__qa/pairs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ actors, questions, batch, quietMs }),
+    body: JSON.stringify({
+      actors,
+      questions,
+      batch,
+      quietMs,
+      activeRounds,
+      postSync,
+    }),
   });
   assert.equal(res.status, 200, "worker status " + res.status);
   const result = await res.json();

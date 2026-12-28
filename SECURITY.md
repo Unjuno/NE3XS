@@ -13,7 +13,7 @@
 Full security specifications are maintained in [`docs/SECURITY.md`](docs/SECURITY.md). Key controls include:
 - **Passwordless Passkey Authentication:** WebAuthn / FIDO2 (`Secure; HttpOnly; SameSite=Lax` cookies) with strict origin and `RP_ID` validation.
 - **Per-Prompt Ephemeral Anonymity:** Cryptographically derived per-prompt aliases prevent cross-prompt responder tracking.
-- **Zero Server-Side Persistent Media & P2P IP Protection:** Media flows over encrypted WebRTC DTLS-SRTP/SCTP with an optional **TURN-only relay mode** to hide peer IP addresses.
+- **Temporary image and audio storage.** R2 stores AES-GCM ciphertext and D1 stores server-side key material. The service can decrypt attachments for authorized recipients, including while the sender is offline. Access checks enforce expiry, blocks and revocation. [Retention limits](docs/PRODUCT_BASELINE-2026-12-27.md) apply even when a prompt has a longer lifetime. Physical deletion runs asynchronously with retries.
 - **Post-Report Moderation Without Mass Surveillance:** No automated AI conversation scanning or proactive admin eavesdropping; abuse is handled via user reports, strict rate limits, and anti-EMP-farming controls.
 - **Immutable Financial-Grade Ledger Controls:** Server-authoritative ACID transactions, double-entry append-only ledger, and idempotency keys protect EMP integrity.
 

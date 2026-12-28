@@ -2,10 +2,10 @@
 
 > **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
 
-**Owner clarification, 2026-12-28.** P2P is a server-load optimization option. Evaluate usable delivery of images and audio, including offline-peer behavior and total server work. The WebRTC mechanics below describe that option. The independent zero-persistent-storage constraint and unverified release checks have no waiver.
+**Owner clarification, 2026-12-28.** P2P is an option to reduce server load. The owner approved the existing encrypted, expiring image/audio store for delivery even with the sender offline. [Current boundaries](PRODUCT_BASELINE-2026-12-27.md) take precedence over the historical zero-storage rule below. All other limits and release checks remain in force.
 
 **Governing Spec:** `docs/MASTER_SPEC.md` (Decisions #11, #19)  
-**Core Rule:** **Zero server-side persistent media storage.** All images, files, voice clips, video clips, live audio/video calls, and screen shares travel **peer-to-peer over WebRTC** (`RTCDataChannel` / `MediaStream`) and are rolled out incrementally via **Feature Flags**.
+**Legacy P2P-only design.** The rules below describe the former WebRTC option. Current delivery follows the limited storage exception in AGENTS invariant 6.
 
 ---
 

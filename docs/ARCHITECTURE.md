@@ -9,7 +9,9 @@
 
 ## 1. High-Level Hybrid Topology
 
-NE3XS splits responsibilities cleanly across three planes to keep server storage well below ChatGPT Sites' **10 GB limit** while delivering low-latency, privacy-preserving human (and future AI) inference:
+**Current attachment path.** The Worker encrypts staged JPEG and WAV parts for R2 and records their metadata, expiry and server-side key in D1. A successful post binds the parts to the prompt or reply. The [attachment API](API_SPEC.md#51-current-attachment-delivery) checks the recipient on each request. The sender may already be offline. Expiry blocks new reads immediately, with physical cleanup and retries performed separately.
+
+### Historical topology with optional WebRTC
 
 ```text
 +-------------------------------------------------------------------+
@@ -48,7 +50,7 @@ NE3XS splits responsibilities cleanly across three planes to keep server storage
 ### Plane Separation Rules
 1. **Control & Economic Plane (Server-Authoritative):** Authentication, EMP wallets/ledger, routing assignments, reputation, PostgreSQL-native rate limits (`rate_limit_buckets`), feature flags, blocks, and reports live exclusively on the server.
 2. **Long-Term Memory Plane (Client Local-First):** The user's personal conversation DAG, prompt drafts, received responses, and user-saved P2P media reside long-term in **IndexedDB** and **OPFS** on the user's device. When a prompt expires on the server (default 24h), the server purges its short-term payload while the client retains its local archive.
-3. **Media Plane (Peer-to-Peer WebRTC):** Images, files, audio/video clips, and live calls flow directly between peers via WebRTC (or via a stateless TURN relay when `TURN-only` privacy mode is enabled or NAT traversal requires it). The server relays only tiny ephemeral SDP/ICE JSON packets (`<= 16 KiB`, TTL `60 seconds`).
+3. **Historical media plane (peer-to-peer WebRTC).** Images, files, audio/video clips, and live calls flow directly between peers via WebRTC (or via a stateless TURN relay when `TURN-only` privacy mode is enabled or NAT traversal requires it). The server relays only tiny ephemeral SDP/ICE JSON packets (`<= 16 KiB`, TTL `60 seconds`).
 
 ---
 

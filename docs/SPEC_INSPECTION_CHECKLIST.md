@@ -27,7 +27,7 @@ Any single `FAIL` below is an automatic release blocker.
 | `INV-03` | Immutable zero-sum double-entry ledger & tamper-evident audit | `trg_ledger_entries_immutable`, `trg_mining_awards_immutable`, `trg_audit_logs_no_update` | `C-01`, `C-04`, SQL Audit #1, #3, #5 | `[ ]` |
 | `INV-04` | Single-mint per response (`<= 50 EMP`) | `mining_awards` `UNIQUE (response_id)` + `CHECK (awarded_micro_emp <= 50000000)` + `trg_responses_rating_immutable` + `409 ALREADY_RATED` | `U-01`, `C-02`, SQL Audit #4 | `[ ]` |
 | `INV-05` | Zero fiat / crypto / ads / paid auto-scaling | No payment SDKs; dynamic queue + `rate_limit_buckets` + `429 QUEUE_SATURATED` | Code inspection + `docs/ROUTING_PROTOCOL.md` §5 | `[ ]` |
-| `INV-06` | Zero server-side persistent chat media | No `BYTEA` in `prompts`/`responses`; P2P WebRTC only (`report_evidence` `<= 2 MiB` isolated) | `migrations/0001_initial_schema.sql`, `U-06` | `[ ]` |
+| `INV-06` | Only current encrypted, temporary image/audio storage allowed | Validate offline access for authorized peers, deny expired/revoked access, verify cleanup and retry. Keep report evidence isolated. | `tests/qa/offline-media.mjs`, `tests/qa/media-load.mjs`, AGENTS §3 | `[ ]` |
 | `INV-07` | Zero AI surveillance / banned-word filters | Post-report only (`/api/reports`, `/api/mod/reports`); no LLM moderation calls | Code inspection + `docs/SECURITY.md` §3 | `[ ]` |
 | `INV-08` | Per-prompt ephemeral anonymity | 4-hex HMAC alias `Human #XXXX`; zero peer `user_id` or `credential_id` in JSON | `U-03`, `S-02` | `[ ]` |
 | `INV-09` | Strict participant & block isolation | Server verifies participant on prompt/signal; bidirectional `blocks` exclusion + `block_ref` | `S-01`, E2E #7 | `[ ]` |
@@ -57,7 +57,7 @@ Any single `FAIL` below is an automatic release blocker.
 | `REQ-16` | Multi-response sort + DAG branching | `MASTER_SPEC` §4.1 | `prompts.parent_prompt_id` | `GET /api/prompts/:id` | E2E #6 |
 | `REQ-17` | Post-report moderation + RBAC audit | `SECURITY` §3–§4, `API_SPEC` §7 | `reports`, `report_evidence`, `audit_logs` | `/api/reports`, `/api/mod/reports/*` | E2E #8 |
 | `REQ-18` | 18+ age gate + immediate suspension | `SECURITY` §1.1, §3 | `users.age_verified_18`, `terms_acceptances` | `/api/auth/passkey/register/*`, `/api/mod/reports/:id/resolve` | `S-04` |
-| `REQ-19` | WebRTC P2P media + 7 Feature Flags | `P2P_MEDIA_PROTOCOL` §1–§5 | `signaling_messages`, `feature_flags` | `/api/rtc/signal`, `/api/rtc/ice-servers` | PoC #5–#7, `U-06`, `S-05` |
+| `REQ-19` | Offline delivery of images and audio | `API_SPEC` §5.1, `P2P_MEDIA_PROTOCOL` (historical WebRTC option) | `post_media` and encrypted R2 objects | `/api/upload`, `/api/files` | `INV-06`, `tests/qa/offline-media.mjs`. WebRTC checks remain open (PoC #5–#7, `U-06`, `S-05`). |
 | `REQ-20` | Language routing (`ja`/`en` UI, Unicode) | `ROUTING_PROTOCOL` §3 | `user_settings.languages`, `prompts.target_language` | `PATCH /api/me/settings`, `POST /api/prompts` | E2E #2 |
 | `REQ-21` | `NE3XS` + Phase 1–5 AI abstraction | `ARCHITECTURE` §4 | `prompts.inference_mode`, `responses.provider_type` | `POST /api/prompts` | `FF_AI_INFERENCE_PROVIDERS` |
 | `REQ-22` | Autonomous ops + Single-Flight GC + Dots | `ARCHITECTURE` §6–§7, `DEPLOYMENT` §4 | `system_config.gc_lease`, `feature_flags` | `POST /api/internal/gc`, `PATCH /api/admin/flags/:key` | `C-06` |
