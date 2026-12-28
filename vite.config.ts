@@ -46,6 +46,11 @@ function browserAssets(minify: boolean): Plugin {
       const packed = sheet.replaceAll("/crystal.png", "data:image/png;base64," + png);
       if (packed === sheet) throw Error("Missing crystal in signed-in stylesheet");
       const prefix = `{const s=document.createElement("style");s.textContent=${JSON.stringify(packed)};document.head.append(s);document.documentElement.hidden=false;}\n`;
+      // The cold HTML uses the same bytes as the external module. Fail
+      // closed if a future source could change the HTML parser state or
+      // be normalized on the way to Cache Storage.
+      if (/<\/?script|<!--|[\r\0]/i.test(prefix + code))
+        throw Error("Unsafe inline client module");
       const app = {
         prefix,
         version: hash(prefix + code).digest("hex"),

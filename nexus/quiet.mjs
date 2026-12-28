@@ -246,3 +246,149 @@ export async function quietRead(env, stream, sample) {
     monitor.leave();
   }
 }
+
+// Opt-in, bounded checks for empty responder screens. They never read
+// content, advance presence, acknowledge events or debit quota.
+const watchers = new WeakMap();
+const checkQuiet = `select
+    (select v from config where k='gc')>unixepoch()
+    and coalesce((select v from config where k='premium'),0)=?
+    and coalesce((select v from config where k='erasure_epoch'),0)=?
+    and not exists(select 1 from opinion_queue)
+    and not exists(select 1 from waiting_first where until_ts>unixepoch())
+    and ((select v from config where k='market_epoch')=? or
+      not exists(select 1 from prompts where closed=0 and expires>unixepoch()
+      and (?=0 or (kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))))) clear,
+    (select group_concat(q.key) from json_each(?) q
+      left join sessions s on s.id=q.key
+      left join users a on a.id=s.u
+      where s.expires is null or s.expires<=unixepoch() or a.id is null
+      or a.active!=1 or a.mode!='answer' or a.seen=0
+      or q.value!=a.id||json_array(a.stream_rev,a.lang,a.tags,a.cap)
+      or exists(select 1 from user_events where u=a.id)) changed`;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function probe(scope, group, db, monitor) {
+  try {
+    for (let i = 1; i <= 4; i++) {
+      const due = group.start + 3900 * i;
+      await wait(Math.max(1, due - Date.now()));
+      if (watchers.get(scope) === group) watchers.delete(scope);
+      if (!group.slots.size || Date.now() - due > 750) return;
+      const firstOnly = group.pressure > 0 || monitor.read().goal === 1;
+      // Membership is sealed before the first SQL read. After that it can
+      // only shrink. Stale IDs in this private argument are harmless until
+      // the next rebuild, since delivery iterates the live slots only.
+      if (group.count !== group.slots.size) {
+        const input = Object.create(null);
+        for (const [sid, slot] of group.slots) input[sid] = slot.signature;
+        group.payload = JSON.stringify(input);
+        group.count = group.slots.size;
+      }
+      const at = Date.now();
+      const result = await db
+        .prepare(checkQuiet)
+        .bind(
+          group.premium,
+          group.erased,
+          firstOnly ? (coveredEpochs.get(scope) ?? null) : null,
+          +firstOnly,
+          group.payload,
+        )
+        .first();
+      if (!result || Date.now() - due > 900) return;
+      for (const id of result.changed?.split(",") ?? []) {
+        const slot = group.slots.get(id);
+        if (slot) {
+          group.slots.delete(id);
+          slot.wake(0);
+        }
+      }
+      if (!result.clear) return;
+      for (const [sid, slot] of group.slots) {
+        const deadline = Math.min(at + 5000, slot.end);
+        if (deadline <= Date.now() || deadline <= slot.start + 5000) {
+          group.slots.delete(sid);
+          continue;
+        }
+        slot.wake(deadline - slot.start);
+      }
+    }
+  } catch {
+    /* No grant on error. The normal poll remains scheduled. */
+  } finally {
+    if (watchers.get(scope) === group) watchers.delete(scope);
+    group.slots.clear();
+    group.payload = null;
+  }
+}
+export function watchQuiet(env, stream, checked, send) {
+  const ticket = tickets.get(stream);
+  if (
+    !ticket ||
+    !env.defer ||
+    ticket.actor !== env.socketActor ||
+    ticket.pressure !== env.pressure ||
+    env.pressure >= 3 ||
+    !stream.stamp ||
+    stream.refill ||
+    !env.feed?.localHint ||
+    env.hub ||
+    env.syncPool
+  )
+    return;
+  const start = Date.now();
+  const end = Math.min(
+    start + 20000,
+    (ticket.seen + 35) * 1000,
+    checked + 60000,
+    ticket.until * 1000,
+  );
+  if (end <= start + 5000) return;
+  const db = env.DB,
+    scope = db.routingScope ?? db;
+  const { sid, signature, premium, erased, pressure } = ticket;
+  let group = watchers.get(scope);
+  if (
+    !group ||
+    group.start + 100 < start ||
+    group.slots.size >= 256 ||
+    group.slots.has(sid) ||
+    group.bytes + signature.length > 48000 ||
+    group.premium !== premium ||
+    group.erased !== erased ||
+    group.pressure !== pressure
+  ) {
+    group = { start, slots: new Map(), bytes: 0, premium, erased, pressure };
+    watchers.set(scope, group);
+    try {
+      env.defer(probe(scope, group, db, env.headroom ?? local));
+    } catch {
+      watchers.delete(scope);
+      return;
+    }
+  }
+  const slot = { start, end, signature };
+  group.slots.set(sid, slot);
+  group.bytes += signature.length + 72;
+  let active = true;
+  function cancel() {
+    active = false;
+    if (group.slots.get(sid) === slot) group.slots.delete(sid);
+  }
+  // Sending stays inside the socket owner's request context.
+  function listen() {
+    new Promise((resolve) => {
+      slot.wake = resolve;
+    }).then((offset) => {
+      if (!active) return;
+      try {
+        send(offset);
+        if (offset) listen();
+      } catch {
+        cancel();
+      }
+    });
+  }
+  listen();
+  return cancel;
+}

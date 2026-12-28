@@ -1,0 +1,1146 @@
+{
+  "scope": "Local synthetic benchmarks, no production data, no private activity, no human replies. Differences in load, timing and drivers preclude attributing changes to one factor.",
+  "conditions": {
+    "platform": "Linux, 9 logical CPUs, EPYC 9V45, nominal 2596 MHz, not controlled, 9967 MiB",
+    "node": "24.24.0",
+    "workerd": "1.20260515.1"
+  },
+  "reference": "4dce70f8fdade8c054229de346c8034d590832b0",
+  "unboundedRegistration": {
+    "users": 100000,
+    "realKeys": true,
+    "priorHits": 100000,
+    "questions": 104,
+    "batch": 128,
+    "activeBatch": 512,
+    "pipeline": 1,
+    "soakSeconds": 75,
+    "mixed": true,
+    "idlePush": true,
+    "cadenceMs": 5000,
+    "activeRounds": 0,
+    "socketViews": true,
+    "postSync": true,
+    "quietMs": 1200,
+    "timeout": 975,
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "scope": "single workerd request, compiled Worker, in-memory WebSocketPair, local D1; no TCP, isolation, browser or human delay",
+    "status": "failed",
+    "stage": "registration",
+    "metrics": {
+      "held": 68480,
+      "ready": 68352,
+      "subscribed": 68352,
+      "dirty": 0,
+      "read": 0,
+      "sent": 187997,
+      "acked": 157643,
+      "closed": 1,
+      "registrationD1": {
+        "statements": 11277,
+        "rowsRead": 4137058,
+        "rowsWritten": 810837,
+        "missing": 0
+      },
+      "initialPressure": {
+        "0": 68352
+      }
+    },
+    "reason": "socket closed during registration",
+    "elapsedMs": 69735
+  },
+  "boundedPilot20s": {
+    "users": 100000,
+    "realKeys": true,
+    "priorHits": 100000,
+    "questions": 104,
+    "batch": 128,
+    "activeBatch": 512,
+    "pipeline": 1,
+    "soakSeconds": 80,
+    "mixed": true,
+    "idlePush": true,
+    "cadenceMs": 5000,
+    "activeRounds": 0,
+    "socketViews": true,
+    "postSync": true,
+    "quietMs": 1200,
+    "timeout": 980,
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "scope": "single workerd request, compiled Worker, in-memory WebSocketPair, local D1; no TCP, isolation, browser or human delay",
+    "status": "ok",
+    "stage": "complete",
+    "metrics": {
+      "held": 100000,
+      "ready": 100000,
+      "subscribed": 100000,
+      "dirty": 943,
+      "read": 943,
+      "sent": 904747,
+      "acked": 904747,
+      "closed": 0,
+      "registrationD1": {
+        "statements": 21521,
+        "rowsRead": 9834828,
+        "rowsWritten": 1673622,
+        "missing": 0
+      },
+      "peakDue": 53830,
+      "initialPressure": {
+        "0": 100000
+      },
+      "rampProofs": 1251043,
+      "registrationMs": 109748,
+      "open": 100000,
+      "soak": {
+        "targetRounds": 16,
+        "rounds": 16,
+        "lateRounds": 0,
+        "proofs": 1299870,
+        "acks": 436261,
+        "over5s": 322805,
+        "maxEvidenceGapMs": 19825,
+        "maxReadGapMs": 35466,
+        "peakBytes": 134049792,
+        "startsDuringPosts": 1024,
+        "acksDuringPosts": 512,
+        "deferred": 0,
+        "minRecent": 100000,
+        "minResponders": 99896,
+        "d1": {
+          "statements": 26715,
+          "rowsRead": 11498953,
+          "rowsWritten": 1455832,
+          "missing": 0
+        },
+        "elapsedMs": 80187,
+        "closed": 0,
+        "receipts": 312,
+        "maxReadAgeMs": 23987,
+        "maxEvidenceAgeMs": 9114,
+        "answered": 104,
+        "syncPerSecond": 5440.545225535311,
+        "missedRounds": 0,
+        "strictFiveSeconds": false,
+        "cadenceMet": true
+      },
+      "mixedD1": {
+        "statements": 26715,
+        "rowsRead": 11498953,
+        "rowsWritten": 1455832,
+        "missing": 0
+      },
+      "routedMs": 304,
+      "burstMs": 11330,
+      "assigned": 312,
+      "missedRecipients": 0,
+      "answers": 312,
+      "visible": 312,
+      "unanswered": 0,
+      "unansweredRate": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "3": 104
+        },
+        "mean": 3,
+        "cv": 0
+      },
+      "firstDeliveryMs": {
+        "min": 322,
+        "p50": 414,
+        "p95": 490,
+        "max": 521
+      },
+      "firstReplyMs": {
+        "min": 534,
+        "p50": 608.5,
+        "p95": 688,
+        "max": 1257
+      },
+      "firstVisibleMs": {
+        "min": 1480,
+        "p50": 1543.5,
+        "p95": 1591,
+        "max": 1727
+      },
+      "answeredWithin1s": 103,
+      "visibleWithin1s": 0,
+      "missedAskers": 0,
+      "missedVisible": 0,
+      "reconcileD1": {
+        "statements": 412,
+        "rowsRead": 3821,
+        "rowsWritten": 104,
+        "missing": 0
+      },
+      "liveReceipts": 312,
+      "postSync": {
+        "ms": 15325,
+        "busyMs": 15323,
+        "maxLaunchLagMs": 15293,
+        "acks": 100000,
+        "recent": 100000,
+        "recentResponders": 99896,
+        "sizeAfterBytes": 135307264,
+        "d1": {
+          "statements": 3503,
+          "rowsRead": 2207366,
+          "rowsWritten": 359133,
+          "missing": 0
+        }
+      },
+      "openAtEnd": 100000
+    },
+    "emp": {
+      "prompts": 104,
+      "hits": 200000,
+      "answers": 312,
+      "rewards": 312,
+      "distinctRewards": 312,
+      "wrongRecipient": 0,
+      "wrongPayout": 0,
+      "net": 0,
+      "assignments": 312,
+      "wallets": 312000000,
+      "low": 0,
+      "mismatches": 0
+    },
+    "elapsedMs": 212516
+  },
+  "registration20sResources": {
+    "exit": 0,
+    "wall": 213.316,
+    "userSec": 221.012,
+    "sysSec": 32.193,
+    "maxRssKiB": 4897896
+  },
+  "aborted28s": {
+    "state": "failed",
+    "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+    "began": "2026-12-28T08:33:51.627Z",
+    "profile": "100000x104",
+    "config": {
+      "SOAK_SECONDS": 125,
+      "PRIOR_HITS": 100000,
+      "IDLE_PUSH": 1,
+      "CADENCE_MS": 5000,
+      "CONNECT_BATCH": 128,
+      "ACTIVE_BATCH": 512,
+      "PIPELINE": 1,
+      "RESERVE_MIB": 880
+    },
+    "node": "v24.24.0",
+    "workerSha256": "89a5587461807629f93d1e4077fbaa265bc68d104a0d153d87c6850b72ed39fe",
+    "driverSha256": "f5a6c0fa81e00ec2463ed3f01f1b1f6084b956d21e403bf6afbd3c63f4279f35",
+    "minAvailableMiB": 1069,
+    "availableMiB": 1069,
+    "updated": "2026-12-28T08:35:57.072Z",
+    "wallMs": 125445,
+    "ready": 100000,
+    "code": 1,
+    "signal": null,
+    "ended": "2026-12-28T08:35:57.072Z",
+    "checks": {
+      "completed": false,
+      "config": true,
+      "duration": false,
+      "connections": false,
+      "activity": false,
+      "cadence": false,
+      "replies": false,
+      "accounting": false
+    },
+    "reason": "fetch failed",
+    "fullScaleDay": false,
+    "report": {
+      "users": 100000,
+      "realKeys": true,
+      "spreadAccountAge": false,
+      "priorHits": 100000,
+      "questions": 104,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 125,
+      "mixed": true,
+      "idlePush": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": true,
+      "quietMs": 1200,
+      "timeout": 1025,
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "scope": "single workerd request, compiled Worker, in-memory WebSocketPair, local D1; no TCP, isolation, browser or human delay",
+      "status": "failed",
+      "reason": "fetch failed",
+      "elapsedMs": 124923
+    }
+  },
+  "stopped28s": {
+    "state": "stopped",
+    "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+    "began": "2026-12-28T08:37:50.719Z",
+    "profile": "100000x107",
+    "config": {
+      "SOAK_SECONDS": 125,
+      "POST_WAVES": 4,
+      "PRIOR_HITS": 120000,
+      "IDLE_PUSH": 1,
+      "CADENCE_MS": 5000,
+      "CONNECT_BATCH": 128,
+      "ACTIVE_BATCH": 512,
+      "PIPELINE": 1,
+      "RESERVE_MIB": 880
+    },
+    "node": "v24.24.0",
+    "workerSha256": "89a5587461807629f93d1e4077fbaa265bc68d104a0d153d87c6850b72ed39fe",
+    "driverSha256": "2bfb284e32e6069f51a92ea8a9dac57b530cfa259a443efe581a24fcebc175da",
+    "minAvailableMiB": 1947,
+    "availableMiB": 1962,
+    "updated": "2026-12-28T08:40:42.472Z",
+    "wallMs": 171753,
+    "ready": 100000,
+    "progress": {
+      "maxPresenceBoundSec": 51,
+      "targetRounds": 25,
+      "rounds": 12,
+      "lateRounds": 0,
+      "proofs": 943877,
+      "acks": 253940,
+      "over5s": 206998,
+      "maxEvidenceGapMs": 35005,
+      "maxReadGapMs": 58492,
+      "peakBytes": 133373952,
+      "startsDuringPosts": 1024,
+      "acksDuringPosts": 512,
+      "deferred": 0,
+      "minRecent": 84393,
+      "minResponders": 84286,
+      "d1": {
+        "statements": 22666,
+        "rowsRead": 7808920,
+        "rowsWritten": 884775,
+        "missing": 0
+      },
+      "elapsedMs": 60235,
+      "closed": 0,
+      "receipts": 313,
+      "maxReadAgeMs": 31059,
+      "maxEvidenceAgeMs": 7971,
+      "posted": 105,
+      "answered": 105,
+      "confirmed": 313,
+      "visible": 313,
+      "firstVisibleMs": {
+        "min": 1247,
+        "p50": 2567,
+        "p95": 3050,
+        "max": 3333
+      },
+      "peakDue": 70434
+    },
+    "progressAt": "2026-12-28T08:40:42.445Z",
+    "stopReason": "activity below target",
+    "code": 143,
+    "signal": null,
+    "ended": "2026-12-28T08:40:42.472Z",
+    "checks": {
+      "completed": false,
+      "config": false,
+      "duration": false,
+      "connections": false,
+      "activity": false,
+      "cadence": false,
+      "replies": false,
+      "accounting": false
+    },
+    "fullScaleDay": false
+  },
+  "oneReplyPerResponderPilot": {
+    "state": "failed",
+    "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+    "began": "2026-12-28T08:36:21.380Z",
+    "profile": "2048x27",
+    "config": {
+      "SOAK_SECONDS": 30,
+      "POST_WAVES": 4,
+      "PRIOR_HITS": 2048,
+      "IDLE_PUSH": 1,
+      "CADENCE_MS": 5000,
+      "CONNECT_BATCH": 128,
+      "ACTIVE_BATCH": 512,
+      "PIPELINE": 1,
+      "RESERVE_MIB": 880
+    },
+    "node": "v24.24.0",
+    "workerSha256": "89a5587461807629f93d1e4077fbaa265bc68d104a0d153d87c6850b72ed39fe",
+    "driverSha256": "d2d5703c60b771aa1689fdec9b99001e359935d798321a10c5ba5108b428907b",
+    "minAvailableMiB": 6534,
+    "availableMiB": 6544,
+    "updated": "2026-12-28T08:36:57.673Z",
+    "wallMs": 36293,
+    "code": 1,
+    "signal": null,
+    "ended": "2026-12-28T08:36:57.673Z",
+    "checks": {
+      "completed": false,
+      "config": true,
+      "duration": true,
+      "connections": true,
+      "activity": true,
+      "cadence": true,
+      "replies": false,
+      "accounting": true
+    },
+    "finalSoak": {
+      "maxPresenceBoundSec": 31,
+      "targetRounds": 6,
+      "rounds": 6,
+      "lateRounds": 0,
+      "proofs": 7410,
+      "acks": 4963,
+      "over5s": 4486,
+      "maxEvidenceGapMs": 6763,
+      "maxReadGapMs": 22364,
+      "peakBytes": 3166208,
+      "startsDuringPosts": 0,
+      "acksDuringPosts": 0,
+      "deferred": 0,
+      "minRecent": 2048,
+      "minResponders": 2021,
+      "d1": {
+        "statements": 7823,
+        "rowsRead": 249816,
+        "rowsWritten": 16072,
+        "missing": 0
+      },
+      "elapsedMs": 30004,
+      "closed": 0,
+      "receipts": 170,
+      "maxReadAgeMs": 5067,
+      "maxEvidenceAgeMs": 5067,
+      "posted": 27,
+      "answered": 26,
+      "confirmed": 170,
+      "visible": 170,
+      "firstVisibleMs": {
+        "min": 21,
+        "p50": 139.5,
+        "p95": 208,
+        "max": 210
+      },
+      "peakDue": 1030,
+      "syncPerSecond": 165.4112784962005,
+      "missedRounds": 0,
+      "presenceCovered": true,
+      "strictFiveSeconds": false,
+      "cadenceMet": true
+    },
+    "fullScaleDay": false,
+    "report": {
+      "users": 2048,
+      "realKeys": true,
+      "postWaves": 4,
+      "spreadAccountAge": false,
+      "priorHits": 2048,
+      "questions": 27,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 30,
+      "mixed": true,
+      "idlePush": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": true,
+      "quietMs": 1200,
+      "timeout": 930,
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "scope": "single workerd request, compiled Worker, in-memory WebSocketPair, local D1; no TCP, isolation, browser or human delay",
+      "status": "incomplete",
+      "stage": "complete",
+      "metrics": {
+        "held": 2048,
+        "ready": 2048,
+        "subscribed": 2048,
+        "dirty": 279,
+        "read": 279,
+        "sent": 9309,
+        "acked": 9309,
+        "closed": 0,
+        "registrationD1": {
+          "statements": 333,
+          "rowsRead": 49744,
+          "rowsWritten": 16392,
+          "missing": 0
+        },
+        "peakDue": 1030,
+        "initialPressure": {
+          "0": 2048
+        },
+        "registrationMs": 1027,
+        "open": 2048,
+        "soak": {
+          "maxPresenceBoundSec": 31,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 7410,
+          "acks": 4963,
+          "over5s": 4486,
+          "maxEvidenceGapMs": 6763,
+          "maxReadGapMs": 22364,
+          "peakBytes": 3166208,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 2048,
+          "minResponders": 2021,
+          "d1": {
+            "statements": 7823,
+            "rowsRead": 249816,
+            "rowsWritten": 16072,
+            "missing": 0
+          },
+          "elapsedMs": 30004,
+          "closed": 0,
+          "receipts": 170,
+          "maxReadAgeMs": 5067,
+          "maxEvidenceAgeMs": 5067,
+          "posted": 27,
+          "answered": 26,
+          "confirmed": 170,
+          "visible": 170,
+          "firstVisibleMs": {
+            "min": 21,
+            "p50": 139.5,
+            "p95": 208,
+            "max": 210
+          },
+          "peakDue": 1030,
+          "syncPerSecond": 165.4112784962005,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "mixedD1": {
+          "statements": 7823,
+          "rowsRead": 249816,
+          "rowsWritten": 16072,
+          "missing": 0
+        },
+        "waves": [
+          {
+            "count": 24,
+            "atMs": 0,
+            "routeMs": 71
+          },
+          {
+            "count": 1,
+            "atMs": 7501,
+            "routeMs": 18
+          },
+          {
+            "count": 1,
+            "atMs": 15002,
+            "routeMs": 9
+          },
+          {
+            "count": 1,
+            "atMs": 22501,
+            "routeMs": 18
+          }
+        ],
+        "routedMs": 71,
+        "burstMs": 23674,
+        "unansweredDetail": [
+          {
+            "slots": 3,
+            "asking": 0,
+            "answering": 3,
+            "answeredOther": 3,
+            "seen": false
+          }
+        ],
+        "assigned": 170,
+        "missedRecipients": 22,
+        "answers": 170,
+        "visible": 170,
+        "unanswered": 1,
+        "unansweredRate": 0.037037037037037035,
+        "answersPerQuestion": {
+          "histogram": {
+            "0": 1,
+            "1": 1,
+            "3": 1,
+            "5": 1,
+            "7": 23
+          },
+          "mean": 6.296296296296297,
+          "cv": 0.2925842380104915
+        },
+        "firstDeliveryMs": {
+          "min": 16,
+          "p50": 88.5,
+          "p95": 101,
+          "max": 101
+        },
+        "firstReplyMs": {
+          "min": 20,
+          "p50": 137.5,
+          "p95": 206,
+          "max": 209
+        },
+        "firstVisibleMs": {
+          "min": 21,
+          "p50": 139.5,
+          "p95": 208,
+          "max": 210
+        },
+        "answeredWithin1s": 26,
+        "visibleWithin1s": 26,
+        "missedAskers": 0,
+        "missedVisible": 0,
+        "reconcileD1": {
+          "statements": 104,
+          "rowsRead": 3534,
+          "rowsWritten": 76,
+          "missing": 0
+        },
+        "liveReceipts": 170,
+        "postSync": {
+          "ms": 2425,
+          "busyMs": 2425,
+          "maxLaunchLagMs": 1816,
+          "acks": 2048,
+          "recent": 2048,
+          "recentResponders": 2021,
+          "sizeAfterBytes": 3162112,
+          "d1": {
+            "statements": 7804,
+            "rowsRead": 55572,
+            "rowsWritten": 2256,
+            "missing": 0
+          }
+        },
+        "openAtEnd": 2048
+      },
+      "emp": {
+        "prompts": 27,
+        "hits": 4096,
+        "answers": 170,
+        "rewards": 76,
+        "distinctRewards": 76,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 176,
+        "wallets": 76000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "elapsedMs": 35389
+    }
+  },
+  "timed20s": {
+    "state": "complete",
+    "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+    "began": "2026-12-28T08:41:33.962Z",
+    "profile": "100000x107",
+    "config": {
+      "SOAK_SECONDS": 125,
+      "POST_WAVES": 4,
+      "PRIOR_HITS": 120000,
+      "IDLE_PUSH": 1,
+      "CADENCE_MS": 5000,
+      "CONNECT_BATCH": 128,
+      "ACTIVE_BATCH": 512,
+      "PIPELINE": 1,
+      "RESERVE_MIB": 880
+    },
+    "node": "v24.24.0",
+    "workerSha256": "6b9b0f7392995548ad7dd8808f9386c49f83f7abd3b3e6af7a334222e3d3aa9c",
+    "driverSha256": "983963e3ab6d1806adf0da42ec30278f92430a3bba724fc8b6e13c4092fb2e52",
+    "minAvailableMiB": 1940,
+    "availableMiB": 4482,
+    "updated": "2026-12-28T08:46:32.554Z",
+    "wallMs": 298592,
+    "ready": 100000,
+    "progress": {
+      "maxPresenceBoundSec": 42,
+      "targetRounds": 25,
+      "rounds": 24,
+      "lateRounds": 0,
+      "proofs": 2108019,
+      "acks": 603403,
+      "over5s": 360179,
+      "maxEvidenceGapMs": 13923,
+      "maxReadGapMs": 28629,
+      "peakBytes": 135921664,
+      "startsDuringPosts": 1024,
+      "acksDuringPosts": 512,
+      "deferred": 0,
+      "minRecent": 100000,
+      "minResponders": 99893,
+      "d1": {
+        "statements": 37511,
+        "rowsRead": 17221274,
+        "rowsWritten": 2075446,
+        "missing": 0
+      },
+      "elapsedMs": 120745,
+      "closed": 0,
+      "receipts": 132,
+      "maxReadAgeMs": 25576,
+      "maxEvidenceAgeMs": 10505,
+      "posted": 107,
+      "answered": 107,
+      "confirmed": 132,
+      "visible": 132,
+      "firstVisibleMs": {
+        "min": 48,
+        "p50": 1996,
+        "p95": 2151,
+        "max": 2173
+      },
+      "maxQueueLagMs": 8850
+    },
+    "progressAt": "2026-12-28T08:46:10.349Z",
+    "code": 0,
+    "signal": null,
+    "ended": "2026-12-28T08:46:32.554Z",
+    "checks": {
+      "completed": true,
+      "config": true,
+      "duration": true,
+      "connections": true,
+      "activity": true,
+      "cadence": true,
+      "replies": true,
+      "accounting": true
+    },
+    "finalSoak": {
+      "maxPresenceBoundSec": 42,
+      "targetRounds": 25,
+      "rounds": 25,
+      "lateRounds": 0,
+      "proofs": 2147081,
+      "acks": 611722,
+      "over5s": 368399,
+      "maxEvidenceGapMs": 14050,
+      "maxReadGapMs": 29081,
+      "peakBytes": 136155136,
+      "startsDuringPosts": 1024,
+      "acksDuringPosts": 512,
+      "deferred": 0,
+      "minRecent": 100000,
+      "minResponders": 99893,
+      "d1": {
+        "statements": 37872,
+        "rowsRead": 17512656,
+        "rowsWritten": 2115641,
+        "missing": 0
+      },
+      "elapsedMs": 125109,
+      "closed": 0,
+      "receipts": 132,
+      "maxReadAgeMs": 29038,
+      "maxEvidenceAgeMs": 14050,
+      "posted": 107,
+      "answered": 107,
+      "confirmed": 132,
+      "visible": 132,
+      "firstVisibleMs": {
+        "min": 48,
+        "p50": 1996,
+        "p95": 2151,
+        "max": 2173
+      },
+      "maxQueueLagMs": 9000,
+      "syncPerSecond": 4889.512345234955,
+      "missedRounds": 0,
+      "presenceCovered": true,
+      "strictFiveSeconds": false,
+      "cadenceMet": true
+    },
+    "fullScaleDay": false,
+    "report": {
+      "users": 100000,
+      "realKeys": true,
+      "postWaves": 4,
+      "spreadAccountAge": false,
+      "priorHits": 120000,
+      "questions": 107,
+      "batch": 128,
+      "activeBatch": 512,
+      "pipeline": 1,
+      "soakSeconds": 125,
+      "mixed": true,
+      "idlePush": true,
+      "cadenceMs": 5000,
+      "activeRounds": 0,
+      "socketViews": true,
+      "postSync": true,
+      "quietMs": 1200,
+      "timeout": 1025,
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "scope": "single workerd request, compiled Worker, in-memory WebSocketPair, local D1; no TCP, isolation, browser or human delay",
+      "status": "ok",
+      "stage": "complete",
+      "metrics": {
+        "held": 100000,
+        "ready": 100000,
+        "subscribed": 100000,
+        "dirty": 396,
+        "read": 396,
+        "sent": 1297409,
+        "acked": 1297409,
+        "closed": 0,
+        "registrationD1": {
+          "statements": 29088,
+          "rowsRead": 14842845,
+          "rowsWritten": 2398477,
+          "missing": 0
+        },
+        "maxQueueLagMs": 9000,
+        "initialPressure": {
+          "0": 92997,
+          "1": 7003
+        },
+        "rampProofs": 1945991,
+        "registrationMs": 146123,
+        "open": 100000,
+        "soak": {
+          "maxPresenceBoundSec": 42,
+          "targetRounds": 25,
+          "rounds": 25,
+          "lateRounds": 0,
+          "proofs": 2147081,
+          "acks": 611722,
+          "over5s": 368399,
+          "maxEvidenceGapMs": 14050,
+          "maxReadGapMs": 29081,
+          "peakBytes": 136155136,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "deferred": 0,
+          "minRecent": 100000,
+          "minResponders": 99893,
+          "d1": {
+            "statements": 37872,
+            "rowsRead": 17512656,
+            "rowsWritten": 2115641,
+            "missing": 0
+          },
+          "elapsedMs": 125109,
+          "closed": 0,
+          "receipts": 132,
+          "maxReadAgeMs": 29038,
+          "maxEvidenceAgeMs": 14050,
+          "posted": 107,
+          "answered": 107,
+          "confirmed": 132,
+          "visible": 132,
+          "firstVisibleMs": {
+            "min": 48,
+            "p50": 1996,
+            "p95": 2151,
+            "max": 2173
+          },
+          "maxQueueLagMs": 9000,
+          "syncPerSecond": 4889.512345234955,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "mixedD1": {
+          "statements": 37872,
+          "rowsRead": 17512656,
+          "rowsWritten": 2115641,
+          "missing": 0
+        },
+        "waves": [
+          {
+            "count": 104,
+            "atMs": 0,
+            "routeMs": 368
+          },
+          {
+            "count": 1,
+            "atMs": 31293,
+            "routeMs": 37
+          },
+          {
+            "count": 1,
+            "atMs": 62546,
+            "routeMs": 59
+          },
+          {
+            "count": 1,
+            "atMs": 93798,
+            "routeMs": 119
+          }
+        ],
+        "routedMs": 368,
+        "burstMs": 99699,
+        "assigned": 132,
+        "missedRecipients": 0,
+        "missingAssignments": 0,
+        "answers": 132,
+        "visible": 132,
+        "unanswered": 0,
+        "unansweredRate": 0,
+        "answersPerQuestion": {
+          "histogram": {
+            "1": 82,
+            "2": 25
+          },
+          "mean": 1.233644859813084,
+          "cv": 0.3430070128082355
+        },
+        "firstDeliveryMs": {
+          "min": 41,
+          "p50": 598,
+          "p95": 743,
+          "max": 1037
+        },
+        "firstReplyMs": {
+          "min": 46,
+          "p50": 1480,
+          "p95": 1650,
+          "max": 1682
+        },
+        "firstVisibleMs": {
+          "min": 48,
+          "p50": 1996,
+          "p95": 2151,
+          "max": 2173
+        },
+        "answeredWithin1s": 41,
+        "visibleWithin1s": 3,
+        "missedAskers": 0,
+        "missedVisible": 0,
+        "reconcileD1": {
+          "statements": 404,
+          "rowsRead": 27167,
+          "rowsWritten": 321,
+          "missing": 0
+        },
+        "liveReceipts": 132,
+        "postSync": {
+          "ms": 17087,
+          "busyMs": 17086,
+          "maxLaunchLagMs": 17029,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99893,
+          "sizeAfterBytes": 134389760,
+          "d1": {
+            "statements": 3648,
+            "rowsRead": 2347338,
+            "rowsWritten": 413387,
+            "missing": 0
+          }
+        },
+        "openAtEnd": 100000
+      },
+      "emp": {
+        "prompts": 107,
+        "hits": 220000,
+        "answers": 132,
+        "rewards": 132,
+        "distinctRewards": 132,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 171,
+        "wallets": 132000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "elapsedMs": 297886
+    }
+  },
+  "modeledBudget": [
+    {
+      "bytes": 136155136,
+      "prior": 0,
+      "estimated": [
+        {
+          "name": "bundled cold, fast WS first sync",
+          "upgrades": 100000,
+          "http": 200000,
+          "demand": 300000,
+          "pressure": 2,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 17216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "inline cold or verified local cache, fast WS",
+          "upgrades": 100000,
+          "http": 100000,
+          "demand": 200000,
+          "pressure": 0,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 117216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "inline cold, 10% slow + 10% one attachment GET",
+          "upgrades": 100000,
+          "http": 120000,
+          "demand": 220000,
+          "pressure": 1,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 97216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "inline cold, 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+          "upgrades": 110000,
+          "http": 130000,
+          "demand": 240000,
+          "pressure": 1,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 77216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "warm, 10% module fallback + 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+          "upgrades": 110000,
+          "http": 140000,
+          "demand": 250000,
+          "pressure": 1,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 67216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "warm, all local cache reads fail, one external module each",
+          "upgrades": 100000,
+          "http": 200000,
+          "demand": 300000,
+          "pressure": 2,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 17216,
+          "wouldHitStop": false
+        }
+      ]
+    },
+    {
+      "bytes": 136155136,
+      "prior": 20000,
+      "estimated": [
+        {
+          "name": "bundled cold, fast WS first sync",
+          "upgrades": 100000,
+          "http": 200000,
+          "demand": 300000,
+          "pressure": 3,
+          "pressureIfFirstOfMonth": 3,
+          "spareHits": -2784,
+          "wouldHitStop": true
+        },
+        {
+          "name": "inline cold or verified local cache, fast WS",
+          "upgrades": 100000,
+          "http": 100000,
+          "demand": 200000,
+          "pressure": 1,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 97216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "inline cold, 10% slow + 10% one attachment GET",
+          "upgrades": 100000,
+          "http": 120000,
+          "demand": 220000,
+          "pressure": 1,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 77216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "inline cold, 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+          "upgrades": 110000,
+          "http": 130000,
+          "demand": 240000,
+          "pressure": 1,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 57216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "warm, 10% module fallback + 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+          "upgrades": 110000,
+          "http": 140000,
+          "demand": 250000,
+          "pressure": 2,
+          "pressureIfFirstOfMonth": 2,
+          "spareHits": 47216,
+          "wouldHitStop": false
+        },
+        {
+          "name": "warm, all local cache reads fail, one external module each",
+          "upgrades": 100000,
+          "http": 200000,
+          "demand": 300000,
+          "pressure": 3,
+          "pressureIfFirstOfMonth": 3,
+          "spareHits": -2784,
+          "wouldHitStop": true
+        }
+      ]
+    }
+  ],
+  "buildGzipBytes": {
+    "coldHTML": 131112,
+    "warmHTML": 5252,
+    "fallbackModule": 126782
+  },
+  "media": {
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "baseline": {
+      "uploads": 12,
+      "parallel": 4,
+      "bytesPerUpload": 597433,
+      "statements": 60,
+      "d1Read": 132,
+      "d1Written": 96,
+      "durationMs": {
+        "min": 148.29060000000027,
+        "median": 171.59519350000005,
+        "max": 183.13923999999997
+      }
+    },
+    "candidate": {
+      "uploads": 12,
+      "parallel": 4,
+      "bytesPerUpload": 597433,
+      "statements": 48,
+      "d1Read": 120,
+      "d1Written": 96,
+      "durationMs": {
+        "min": 135.5518779999993,
+        "median": 158.85636399999976,
+        "max": 165.89819799999987
+      },
+      "compiledChecks": {
+        "uploadStatements": 5,
+        "verifiedDownloads": 5
+      }
+    }
+  }
+}

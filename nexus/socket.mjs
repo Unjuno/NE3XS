@@ -67,7 +67,7 @@ export function encoder(compact=false) {
   };
 }
 import { measuredBudget as budget } from "./economy.mjs";
-import { quietRead } from "./quiet.mjs";
+import { quietRead, watchQuiet } from "./quiet.mjs";
 import { api } from "./api.mjs";
 // Same authentication, revocation, visibility checks and rate limits as HTTPS.
 // Only idempotent chat commands. Reuse the original cookie, origin and client IP.
@@ -209,10 +209,21 @@ export async function socket(req, env) {
     };
   }
   const compact=url.searchParams.get('q')==='1';
+  const probe = compact && url.searchParams.get("probe")==="1";
+  let unprobe;
+  const cancelProbe=()=>{unprobe?.();unprobe=null;};
+  const subscribe=(key)=>{
+    if(!probe || queued || closed || pending!==1)return;
+    unprobe=watchQuiet(env,stream,checked,offset=>{
+      if(closed||queued)return;
+      if(!offset)queued=true;
+      server.send(offset?JSON.stringify(["quiet",key,offset]):'["dirty"]');
+    });
+  };
   const channel=env.notices ?? env.feed;
   if(!env.hub && channel?.subscribe){
     let release,owner;
-    const clear=()=>{release?.();release=null;owner=null;queued=false};
+    const clear=()=>{cancelProbe();release?.();release=null;owner=null;queued=false};
     const dispose=()=>{closed=true;clear()};
     server.addEventListener("close",dispose);
     server.addEventListener("error",dispose);
@@ -224,6 +235,7 @@ export async function socket(req, env) {
       if(!user)return;
       release=channel.subscribe(user,()=>{
         if(closed||queued)return;
+        cancelProbe();
         queued=true;
         server.send(compact && env.notices ? '["dirty",1]' : '["dirty"]');
       },()=>{
@@ -271,12 +283,13 @@ export async function socket(req, env) {
       const incremental =
         Number.isSafeInteger(base) && base >= 0 && path.startsWith("sync/");
       if (incremental && reading) return server.close(1000, "renew");
+      cancelProbe();
       if (incremental) locked = reading = true;
       pending++;
       counted = true;
       if(incremental && base>0 && base===sentVersion && !queued &&
          path==="sync/events?cursor=0" && env.feed?.localHint && !env.hub && !env.syncPool){
-        const ack=await quietRead(env,stream,Date.now()-checked>=60000);
+        const ack=await quietRead(env,stream,Date.now()-checked>=(probe ? 55000 : 60000));
         if(ack){
           let message = Date.now();
           if(typeof ack==="object"){
@@ -287,6 +300,7 @@ export async function socket(req, env) {
             sentVersion=message.v;
           }else if(typeof ack==="number")checked=Math.max(checked,ack);
           server.send(JSON.stringify([key,200,message]));
+          subscribe(key);
           return;
         }
       }
@@ -325,6 +339,7 @@ export async function socket(req, env) {
       }
       if(!write && response.ok && env.hub)pushUntil=Date.now()+1200000;
       server.send(JSON.stringify([key, response.status, message]));
+      if(incremental && !write && path==="sync/events?cursor=0" && response.ok)subscribe(key);
       if(unwatch && !announced && response.ok){
         announced=true;
         server.send(env.hub.online ? '["watch",1]' : '["watch"]');

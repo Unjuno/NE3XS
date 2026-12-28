@@ -88,11 +88,10 @@ function browser({ guest = false, hidden = false, storage = new Map() } = {}) {
       locks: { request: (_, fn) => Promise.resolve().then(fn) },
     },
     location: { host: "example.test" },
-    document: {
+    document: Object.assign(new EventTarget(), {
       hidden,
       body: { hasAttribute: (name) => name === "data-guest" && guest },
-      addEventListener: noop,
-    },
+    }),
     localStorage: {
       get length() {
         return storage.size;
@@ -171,7 +170,10 @@ function browser({ guest = false, hidden = false, storage = new Map() } = {}) {
 test("signed-in launch uses one socket read and preserves the decoded base", async () => {
   const b = browser(),
     ready = b.boot();
-  assert.equal(b.opened[0].url, "wss://example.test/api/live?q=1&ui=simple");
+  assert.equal(
+    b.opened[0].url,
+    "wss://example.test/api/live?q=1&ui=simple&probe=1",
+  );
   b.opened[0].open();
   await turn();
   assert.deepEqual(b.frames, [[1, 0, 0]]);
@@ -415,7 +417,13 @@ test("view receipts reuse an open socket and retry a lost ACK over HTTPS with th
     const receipt = { r: crypto.randomUUID(), also: [crypto.randomUUID()] };
     const key = crypto.randomUUID();
     const sent = b.ctx.api("viewed", receipt, key);
-    assert.deepEqual(b.frames[1], [2, "viewed", JSON.stringify(receipt), key, 1]);
+    assert.deepEqual(b.frames[1], [
+      2,
+      "viewed",
+      JSON.stringify(receipt),
+      key,
+      1,
+    ]);
     assert.equal(b.requests.length, 0);
     if (loseAck) socket.fail();
     else socket.respond({ ok: true });
@@ -448,5 +456,93 @@ test("a view receipt alone never opens a socket or waits for a pending upgrade",
     if (connecting) b.opened[0].open();
     await turn();
     assert.equal(b.frames.length, 0);
+  }
+});
+
+async function localResponder(pressure = 1) {
+  const b = browser(),
+    ready = b.boot(),
+    socket = b.opened[0];
+  const push = (...frame) => socket.onmessage({ data: JSON.stringify(frame) });
+  socket.open();
+  await turn();
+  push("local");
+  socket.respond({ v: 1, full: snapshot(pressure) });
+  await ready;
+  return { b, socket, push, key: b.frames[0][0] };
+}
+
+test("a matching probe postpones only the empty poll, measured from the read start even on duplicate delivery", async () => {
+  for (const pressure of [0, 1, 2]) {
+    const { b, socket, push, key } = await localResponder(pressure);
+    const reads = [];
+    b.ctx.sync = async () => reads.push(b.run("Date.now()") - socket.checked);
+    await b.ctx.loop();
+    for (let i = 0; i < 8; i++) await b.tick();
+    push("quiet", key, 8700);
+    for (let i = 0; i < 8; i++) await b.tick();
+    assert.deepEqual(reads, []);
+    push("quiet", key, 8700);
+    await b.tick();
+    await b.tick();
+    assert.deepEqual(reads, [8700]);
+    assert.equal(socket.checked, 1_000_000);
+    assert.equal(b.requests.length, 0);
+  }
+});
+
+test("late or malformed proofs cannot override a new read, a write, a hidden tab or a stopped subscription", async () => {
+  const { b, socket, push, key } = await localResponder();
+  for (const offset of [5000, 5000.5, null, "8900", 20001]) {
+    push("quiet", key, offset);
+    assert.equal(socket.probeUntil, 0);
+  }
+  push("quiet", key, 8900);
+  const poll = b.ctx.sync(true);
+  const next = b.frames.at(-1)[0];
+  assert.notEqual(next, key);
+  socket.respond(1_000_001);
+  await poll;
+  push("quiet", key, 8900);
+  assert.equal(socket.probeUntil, 0);
+  push("quiet", next, 8900);
+  assert.equal(socket.probeUntil, 1_008_900);
+  const sent = b.ctx.api(
+    "viewed",
+    { r: crypto.randomUUID() },
+    crypto.randomUUID(),
+  );
+  socket.respond({ ok: true });
+  await sent;
+  push("quiet", next, 8900);
+  assert.equal(socket.probeUntil, 0);
+  for (const action of ["hide", "unsubscribe"]) {
+    const { b, socket, push, key } = await localResponder();
+    push("quiet", key, 8900);
+    if (action === "hide") {
+      b.ctx.document.hidden = true;
+      b.ctx.document.dispatchEvent(new Event("visibilitychange"));
+    } else push("unsubscribed");
+    push("quiet", key, 8900);
+    push("quiet", 0, 8900);
+    assert.equal(socket.probeUntil, 0, action);
+  }
+});
+
+test("dirty wakes a covered reader immediately, and a waiting question never inherits coverage", async () => {
+  for (const action of ["dirty", "waiting"]) {
+    const { b, socket, push, key } = await localResponder();
+    const reads = [];
+    b.ctx.sync = async () => reads.push(b.run("Date.now()") - socket.checked);
+    push("quiet", key, 8900);
+    if (action === "dirty") {
+      push("dirty");
+      push("quiet", key, 8900);
+      assert.equal(socket.probeUntil, 0);
+    } else {
+      b.run('mode="ask";active="thread";data.prompts=[{id:active,mine:true}]');
+      await b.ctx.loop();
+    }
+    assert.deepEqual(reads, [0], action);
   }
 });

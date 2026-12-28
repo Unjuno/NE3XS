@@ -66,6 +66,7 @@ const headroom = storage.map((bytes) => {
     spareAfterCachedLaunch: availableHits - 2 * actors,
     spareAfterHttpFirstLaunch: availableHits - 3 * actors,
     spareAfterBundledColdLaunch: availableHits - 3 * actors,
+    spareAfterInlineColdLaunch: availableHits - 2 * actors,
   };
 });
 for (let i = 1; i < headroom.length; i++)
@@ -83,7 +84,8 @@ assert.equal(oldStopWave, 5);
 // worker/index.ts charges a monthly hit for every upgrade and conventional
 // HTTP request (including assets). A signed-in page loads / and opens live.
 // Assume a valid session and a successful upgrade within 180 ms. A cold
-// signed-in launch also fetches one module containing JS, CSS and the crystal.
+// signed-in launch now embeds the module in the HTML. A warm navigation
+// checks a local static module. An evicted or invalid cache costs one GET.
 // A slow upgrade costs one extra initial HTTP sync. One attachment GET
 // means one slot. No registration, upload or retry unless stated.
 // Frames still require authentication and per-minute limits.
@@ -141,6 +143,23 @@ const day = [
   scenario("cached, 2 single HTTP view receipts each", actors, 3 * actors),
   scenario("cached, 2 view receipts each on open WS", actors, actors),
   scenario("cached, 2 receipts each, 10% HTTP fallback", actors, 120_000),
+  scenario("inline cold or verified local cache, fast WS", actors, actors),
+  scenario("inline cold, 10% slow + 10% one attachment GET", actors, 120_000),
+  scenario(
+    "inline cold, 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+    110_000,
+    130_000,
+  ),
+  scenario(
+    "warm, 10% module fallback + 10% slow + 10% one attachment GET + 10% reconnect with HTTP recovery",
+    110_000,
+    140_000,
+  ),
+  scenario(
+    "warm, all local cache reads fail, one external module each",
+    actors,
+    2 * actors,
+  ),
 ];
 
 // Additional work invisible to the monthly hit count. Illustrative periodic

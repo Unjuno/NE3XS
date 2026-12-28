@@ -84,32 +84,76 @@ const appSource = app.prefix + clientSource;
 const guest = html.replace("/style.css", stylePath).replace("/ui.js", bundlePath)
   .replace('<body class="guest">', '<body class="guest" data-guest>');
 
-// Only static bytes go in the module. The original stylesheet and script
-// remain available if loading the combined module fails. Reveal the shell
-// even if recovery stalls, and never retry a module that began executing.
-const signed = html
+// No account or session bytes are embedded. A cold signed-in navigation
+// includes the exact public module. Publish a build hint only after the
+// browser has stored its static bytes, never for a failed or blocked write.
+const shell = html
   .replace('href="/favicon.ico"', 'href="data:image/x-icon;base64,' + favicon + '"')
   .replace('<link rel="preload" href="/crystal.png" as="image" />', "")
-  .replace('<link rel="stylesheet" href="/style.css" />', "")
-  .replace('<script nonce="NONCE" type="module" src="/ui.js"></script>', `<script nonce="NONCE" type="module" blocking="render" src="${appPath}"></script>
+  .replace('<link rel="stylesheet" href="/style.css" />', "");
+const tag = '<script nonce="NONCE" type="module" src="/ui.js"></script>';
+const hint = "__Host-ne3xs-shell=" + app.version.slice(0, 16);
+const hintPattern = new RegExp("(?:^|; *)" + hint + "(?:;|$)");
+const cold = shell.replace(tag, `<script nonce="NONCE" type="module" blocking="render">STATIC_APP</script>
     <script nonce="NONCE">{
       const root=document.documentElement;
       root.hidden=true;
       setTimeout(()=>root.hidden=false,5000);
-      document.currentScript.previousElementSibling.onerror=async()=>{
-        try{
-          const r=await fetch("${stylePath}");
-          if(r.ok){
-            const s=document.createElement("style");
-            s.textContent=await r.text();
-            document.head.append(s);
-          }
-        }finally{
-          root.hidden=false;
-          await import("${bundlePath}");
+      const source=document.currentScript.previousElementSibling.textContent;
+      (async()=>{
+        const cache=await caches.open("ne3xs-shell");
+        await cache.put("/client.js",new Response(source));
+        document.cookie="${hint}; Secure; Path=/; SameSite=Lax; Max-Age=2592000";
+      })().catch(()=>{});
+    }</script>`).split("STATIC_APP");
+
+// A build hint gives no authority to run code. Check the exact public
+// module digest before insertion. On eviction, timeout or mismatch use the
+// immutable external module, then the legacy stylesheet and JS on failure.
+// The app can only start once. No eval, blob scripts or reusable nonces.
+const warm = shell.replace(tag, `<script nonce="NONCE">{
+      const root=document.documentElement, nonce=document.currentScript.nonce;
+      root.hidden=true;
+      setTimeout(()=>root.hidden=false,5000);
+      const cached=(async()=>{
+        const cache=await caches.open("ne3xs-shell");
+        const source=await (await cache.match("/client.js")).text();
+        const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(source));
+        const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+        return hash==="${app.version}" ? source : null;
+      })().catch(()=>null);
+      const ready=Promise.race([cached,new Promise(done=>setTimeout(()=>done(null),250))]);
+      document.addEventListener("DOMContentLoaded",async()=>{
+        const source=await ready;
+        const script=document.createElement("script");
+        script.type="module";
+        script.nonce=nonce;
+        if(source)script.textContent=source;
+        else{
+          try {document.cookie="__Host-ne3xs-shell=; Secure; Path=/; SameSite=Lax; Max-Age=0";} catch {}
+          script.src="${appPath}";
+          script.onerror=async()=>{
+            try{
+              const r=await fetch("${stylePath}");
+              if(r.ok){
+                const s=document.createElement("style");
+                s.textContent=await r.text();
+                document.head.append(s);
+              }
+            }finally{
+              root.hidden=false;
+              await import("${bundlePath}");
+            }
+          };
         }
-      };
+        document.head.append(script);
+      },{once:true});
     }</script>`);
+function page(nonce: string, signed: boolean, cookie: string) {
+  if (!signed) return guest.replaceAll("NONCE", nonce);
+  if (hintPattern.test(cookie)) return warm.replaceAll("NONCE", nonce);
+  return cold[0].replaceAll("NONCE", nonce) + appSource + cold[1].replaceAll("NONCE", nonce);
+}
 const signedStyles = `'sha256-${app.style}' 'sha256-${app.fallback}'`;
 
 const worker = {
@@ -192,7 +236,7 @@ const worker = {
           ? await api(request, runtime)
           : path === "/"
             ? new Response(
-                head ? null : (cookiePresent ? signed : guest).replaceAll("NONCE", nonce),
+                head ? null : page(nonce, cookiePresent, request.headers.get("cookie") || ""),
                 {
                   headers: { "Content-Type": "text/html;charset=utf-8" },
                 },

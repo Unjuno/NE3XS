@@ -10,7 +10,7 @@ const fetchPage = (path, method = "GET", cookie = "") =>
   });
 const guest = await fetchPage("/");
 const html = await guest.text();
-assert.match(html, /data-guest/);
+assert.match(html, /<body[^>]*data-guest/);
 assert.match(
   html,
   /property="og:image" content="https:\/\/ne3xs\.com\/share\.jpg(?:\?v=[a-zA-Z0-9_-]+)?"/,
@@ -18,7 +18,8 @@ assert.match(
 assert.match(html, /rel="canonical" href="https:\/\/ne3xs.com\/"/);
 assert.equal(guest.headers.get("cache-control"), "no-store");
 const user = await fetchPage("/", "GET", "__Host-ne3xs=abcd");
-assert.doesNotMatch(await user.text(), /data-guest/);
+// Signed-in HTML embeds the same JS that reads the guest attribute.
+assert.doesNotMatch(await user.text(), /<body[^>]*data-guest/);
 for (const [path, type] of [
   ["/favicon.ico", "image/x-icon"],
   ["/share.jpg", "image/jpeg"],

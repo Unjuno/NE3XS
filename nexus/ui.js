@@ -983,7 +983,7 @@ function liveRead(path, body, token, launch = false) {
     if (launch && hasLiveTab()) return null;
     try {
       const s = (streamSocket = new WebSocket(
-        "wss://" + location.host + "/api/live?q=1&ui=simple",
+        "wss://" + location.host + "/api/live?q=1&ui=simple&probe=1",
       ));
       const openedAt = Date.now();
       s.addEventListener("open",()=>{
@@ -1004,7 +1004,17 @@ function liveRead(path, body, token, launch = false) {
         if (s !== streamSocket) return;
         try {
           const [key, status, body] = JSON.parse(e.data);
+          if(key==="quiet"){
+            // Bound from our request start. A late frame cannot prolong
+            // eligibility. Only a real read can advance s.checked.
+            if(s.probeKey>0 && status===s.probeKey && !s.dirty && !document.hidden &&
+                Number.isSafeInteger(body) && body>5000 && body<=20000)
+              s.probeUntil=s.probeStart+body;
+            return;
+          }
           if(key==="unsubscribed"){
+            s.probeKey=0;
+            s.probeUntil=0;
             s.queueNotice=0;
             s.idleLease=0;
             networkEpoch++;
@@ -1040,6 +1050,8 @@ function liveRead(path, body, token, launch = false) {
             }
           }
           if(key==="dirty"||key==="answer"){
+            s.probeKey=0;
+            s.probeUntil=0;
             if(key==="dirty" && status===1){
               s.queueNotice=Date.now();
               s.idleLease ||= 24000+Math.floor(Math.random()*6000);
@@ -1138,6 +1150,9 @@ function liveRead(path, body, token, launch = false) {
     });
     try {
       pendingReads.get(key).sync = syncPath;
+      streamSocket.probeKey=syncPath?key:0;
+      streamSocket.probeStart=Date.now();
+      streamSocket.probeUntil=0;
       streamSocket.send(
         JSON.stringify(
           body
@@ -1155,6 +1170,7 @@ function liveRead(path, body, token, launch = false) {
 window.addEventListener("pagehide", stopLive);
 document.addEventListener("visibilitychange", () => {
   clearTimeout(hiddenTimer);
+  if(streamSocket){streamSocket.probeKey=0;streamSocket.probeUntil=0;}
   if (document.hidden) hiddenTimer = setTimeout(() => { recordLimit("app-hidden-close"); stopLive(); }, 15000);
 });
 async function fallback(path,init){
@@ -4023,6 +4039,11 @@ async function loop() {
   if(data && !offline && !active && !sideRoot && !shortId &&
      !data.prompts.length && !data.replies.length && streamSocket?.readyState===1){
     const age=Date.now()-streamSocket.checked;
+    if(mode==="answer" && data.pressure<3 && streamSocket.localHint &&
+       !streamSocket.dirty && age>=0 && age<20000 && streamSocket.probeUntil>Date.now()){
+      setTimeout(loop,Math.min(500,streamSocket.probeUntil-Date.now()));
+      return;
+    }
     // Local hints can miss work on another isolate. Keep the 5s poll floor
     // for empty responders at pressure 1/2 without extending an idle lease.
     const limit=data.pressure

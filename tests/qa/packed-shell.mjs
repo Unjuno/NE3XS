@@ -52,14 +52,15 @@ test("signed-in shell pins both styles and caches one session-independent module
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
   assert.doesNotMatch(
     html,
-    /data-guest|rel="(?:preload|stylesheet)"|\/favicon\.ico|\/crystal\.png/,
+    /<body[^>]*data-guest|rel="(?:preload|stylesheet)"|\/favicon\.ico|\/crystal\.png/,
   );
   assert(!html.includes(token) && !html.includes(u));
-  const asset = script(html),
-    res = await get(asset, { cookie }),
-    app = await res.text();
-  assert.equal(asset, "/client-" + hash(app) + ".js");
-  assert.match(res.headers.get("Cache-Control"), /public, .*immutable/);
+  const app = html.match(
+    /<script nonce="[^"]+" type="module" blocking="render">([\s\S]*?)<\/script>/,
+  )[1];
+  assert.doesNotMatch(html, /<script[^>]* src=/);
+  assert.doesNotMatch(app, /<\/?script|<!--/i);
+  const asset = "/client-" + hash(app) + ".js";
   const ws = new WebSocket(
     new URL("/api/live?q=1&ui=simple", base).href.replace(/^http/, "ws"),
     { headers: { cookie, Origin: base.origin } },
@@ -78,7 +79,7 @@ test("signed-in shell pins both styles and caches one session-independent module
   ws.close();
   assert.equal(
     (await db.prepare("select sum(hits) n from request_meter").first()).n,
-    3,
+    2,
   );
   assert.equal(
     (
@@ -91,13 +92,15 @@ test("signed-in shell pins both styles and caches one session-independent module
   const second = await (
     await get("/", { cookie: "__Host-ne3xs=" + uuid() })
   ).text();
-  assert.equal(script(second), asset);
+  assert(second.includes(app));
   assert(!second.includes(nonce));
-  assert.equal(await (await get(asset)).text(), app);
+  const immutable = await get(asset);
+  assert.equal(await immutable.text(), app);
+  assert.match(immutable.headers.get("Cache-Control"), /public, .*immutable/);
   assert.equal(await (await get(asset, {}, "HEAD")).text(), "");
   const anon = await get("/"),
     guest = await anon.text();
-  assert.match(guest, /data-guest/);
+  assert.match(guest, /<body[^>]*data-guest/);
   assert.equal(
     anon.headers.get("Permissions-Policy"),
     page.headers.get("Permissions-Policy"),
@@ -126,49 +129,159 @@ test("signed-in shell pins both styles and caches one session-independent module
       "'",
   );
   const root = {},
-    element = {},
     sheets = [],
+    scripts = [],
     imports = [];
+  let saved, ready, timeout;
   const document = {
-    head: { append: (s) => sheets.push(s.textContent) },
-    createElement: (name) => {
-      assert.equal(name, "style");
-      return {};
+    head: {
+      append: (s) => {
+        if (s.tag === "style") sheets.push(s.textContent);
+        else if (s.tag === "script") scripts.push(s);
+        else assert.fail(s.tag);
+      },
     },
+    createElement: (tag) => ({ tag }),
     documentElement: root,
-    currentScript: { previousElementSibling: element },
+    currentScript: { previousElementSibling: { textContent: app }, nonce },
+    addEventListener: (type, fn, opts) => {
+      assert.equal(type, "DOMContentLoaded");
+      assert(opts.once);
+      ready = fn;
+    },
   };
-  let timeout;
-  const boot = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
-  const setup = () =>
-    runInNewContext(boot.replace("await import(", "await load("), {
-      document,
-      setTimeout: (f) => {
-        timeout = f;
+  const cache = {
+    async put(key, r) {
+      assert.equal(key, "/client.js");
+      saved = await r.text();
+    },
+    async match(key) {
+      assert.equal(key, "/client.js");
+      return saved === undefined ? undefined : new Response(saved);
+    },
+  };
+  const env = {
+    document,
+    crypto,
+    TextEncoder,
+    Response,
+    caches: {
+      open: async (n) => {
+        assert.equal(n, "ne3xs-shell");
+        return cache;
       },
-      load: (p) => imports.push(p),
-      fetch: (p) => {
-        assert.equal(p, stylePath);
-        return get(p);
-      },
-    });
-  setup();
+    },
+    setTimeout: (fn, ms) => {
+      if (ms === 5000) timeout = fn;
+    },
+    load: (p) => imports.push(p),
+    fetch: (p) => {
+      assert.equal(p, stylePath);
+      return get(p);
+    },
+  };
+  const bootstrap = (h) =>
+    h
+      .match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]
+      .replace("await import(", "await load(");
+  await runInNewContext(bootstrap(html), { ...env, caches: undefined });
+  assert.equal(document.cookie, undefined);
+  // A denied cache write must leave the cold path eligible next time.
+  await runInNewContext(bootstrap(html), {
+    ...env,
+    caches: {
+      open: async () => ({
+        put: async () => {
+          throw Error("no space");
+        },
+      }),
+    },
+  });
+  assert.equal(document.cookie, undefined);
+  await runInNewContext(bootstrap(html), env);
+  assert.equal(saved, app);
+  assert.equal(
+    document.cookie,
+    "__Host-ne3xs-shell=" +
+      hash(app).slice(0, 16) +
+      "; Secure; Path=/; SameSite=Lax; Max-Age=2592000",
+  );
+  const hint = document.cookie.split(";")[0];
   assert.equal(root.hidden, true);
   runInNewContext(app.slice(0, -js.length), { document });
   assert.deepEqual(sheets, [styled]);
   assert.equal(root.hidden, false);
+  const warm = await get("/", { cookie: cookie + "; " + hint });
+  const warmHTML = await warm.text();
+  assert.equal(warm.headers.get("Cache-Control"), "no-store");
+  assert(!warmHTML.includes(app));
+  assert(!warmHTML.includes(token));
+  assert(!warmHTML.includes(nonce));
+  const warmNonce = warm.headers
+    .get("Content-Security-Policy")
+    .match(/'nonce-([0-9a-f]{32})'/)[1];
+  assert.equal(
+    warm.headers.get("Content-Security-Policy").replace(warmNonce, nonce),
+    csp,
+  );
+  assert(warmHTML.includes('nonce="' + warmNonce + '"'));
+  assert.match(
+    await (await get("/", { cookie: hint })).text(),
+    /<body[^>]*data-guest/,
+  );
+  assert(
+    (
+      await (await get("/", { cookie: cookie + "; " + hint + "bad" })).text()
+    ).includes(app),
+  );
+  document.currentScript = { nonce: warmNonce };
+  const start = async (extra = {}) => {
+    ready = null;
+    runInNewContext(bootstrap(warmHTML), { ...env, ...extra });
+    assert.equal(root.hidden, true);
+    await ready();
+    assert.equal(scripts.length, 1);
+    const script = scripts.pop();
+    assert.equal(script.type, "module");
+    assert.equal(script.nonce, warmNonce);
+    return script;
+  };
+  const fromCache = await start();
+  assert.equal(fromCache.textContent, app);
+  assert.equal(fromCache.src, undefined);
+  assert(!fromCache.textContent.includes(warmNonce));
+  assert(!fromCache.textContent.includes(cookie));
   assert.deepEqual(imports, []);
-  setup();
-  await element.onerror();
+  // Stale hints, missing Cache Storage, untrusted bytes and a stalled cache
+  // must never add executable code except via the canonical fallback path.
+  for (const value of [undefined, "untrusted", app + " ", js]) {
+    document.cookie = hint;
+    saved = value;
+    const fallback = await start();
+    assert.match(document.cookie, /^__Host-ne3xs-shell=; .*Max-Age=0$/);
+    assert.equal(fallback.src, asset);
+    assert.equal(fallback.textContent, undefined);
+  }
+  saved = app;
+  assert.equal((await start({ caches: undefined })).src, asset);
+  const fallback = await start({
+    caches: { open: () => new Promise(() => {}) },
+    setTimeout: (fn, ms) => {
+      if (ms === 250) fn();
+    },
+  });
+  assert.equal(fallback.src, asset);
+  await fallback.onerror();
   assert.equal(root.hidden, false);
   assert.deepEqual(sheets, [styled, css]);
   assert.deepEqual(imports, [script(guest)]);
-  setup();
+  await start();
   timeout();
   assert.equal(root.hidden, false);
   console.log({
-    coldHits: 3,
-    htmlGzip: gzipSync(html).length,
-    moduleGzip: gzipSync(app).length,
+    coldHits: 2,
+    coldHTMLGzip: gzipSync(html).length,
+    warmHTMLGzip: gzipSync(warmHTML).length,
+    fallbackModuleGzip: gzipSync(app).length,
   });
 });

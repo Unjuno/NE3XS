@@ -5,6 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID as uuid } from "node:crypto";
+import { setImmediate as turn } from "node:timers/promises";
+import { rememberQuiet, watchQuiet } from "../../nexus/quiet.mjs";
 import { api } from "../../nexus/api.mjs";
 import { socket } from "../../nexus/socket.mjs";
 import { database } from "../db.mjs";
@@ -12,8 +14,8 @@ import { checkpoint, migrateSQLite } from "./schema.mjs";
 
 const start = Date.UTC(2026, 11, 28),
   origin = "https://example.test";
-function fixture(t) {
-  t.mock.timers.enable({ apis: ["Date"], now: start });
+function fixture(t, apis = ["Date"]) {
+  t.mock.timers.enable({ apis, now: start });
   const DB = migrateSQLite(database(null, checkpoint));
   const sql = (q) => DB.raw.prepare(q);
   DB.raw.function("unixepoch", () => Math.floor(Date.now() / 1000));
@@ -49,7 +51,7 @@ function fixture(t) {
     };
   };
 
-  async function connect(lang = "ja", mode = "answer", keyId) {
+  function seed(lang = "ja", mode = "answer", keyId) {
     const id = uuid(),
       token = uuid(),
       sid = createHash("sha256").update(token).digest("hex");
@@ -59,6 +61,10 @@ function fixture(t) {
     // Synthetic public data exercises registration triggers, not WebAuthn.
     if (keyId) sql("insert into keys values(?,?,?,0)").run(keyId, id, uuid());
     sql("insert into sessions values(?,?,unixepoch()+2592000)").run(sid, id);
+    return { id, sid, token };
+  }
+  async function connect(lang, mode, keyId) {
+    const { id, sid, token } = seed(lang, mode, keyId);
     const headers = { Origin: origin, cookie: "__Host-ne3xs=" + token };
     const res = await socket(
       new Request(origin + "/api/live?q=1&ui=simple", {
@@ -102,7 +108,7 @@ function fixture(t) {
     return { id, sid, wire, read, external };
   }
   const tick = (seconds) => t.mock.timers.setTime(start + seconds * 1000);
-  return { connect, sql, tick };
+  return { DB, seed, connect, sql, tick };
 }
 
 const round = (actors) => Promise.all(actors.map((c) => c.read()));
@@ -439,4 +445,185 @@ test("a rising budget level sends a versioned delta, then normal reads recover m
   for (const f of await round(actors)) assert.equal(f.m.pressure, 3);
   assert(actors.every((a) => a.wire.closed));
   assert.equal(sql("select sum(hits) n from request_meter").get().n, 425001);
+});
+
+// Observe the detached timer separately from the socket read window.
+// Step in sub-second increments so late results can be distinguished
+// from on-time checks without assuming a particular timer interval.
+function probes(t) {
+  const { DB, seed, sql } = fixture(t, ["Date", "setTimeout"]);
+  const headroom = { read: () => ({ goal: 1 }) };
+  function reader() {
+    const { id, sid } = seed();
+    const me = sql(`select *,
+      coalesce((select v from config where k='premium'),0) premium,
+      coalesce((select v from config where k='erasure_epoch'),0) erased
+      from users where id=?`).get(id);
+    const stream = { stamp: "empty" },
+      frames = [];
+    const env = {
+      DB,
+      socketActor: id,
+      pressure: 0,
+      headroom,
+      feed: { localHint: true },
+      defer: () => {},
+    };
+    rememberQuiet(
+      stream,
+      sid,
+      me,
+      {
+        pressure: 0,
+        prompts: [],
+        replies: [],
+        events: [],
+        history: [],
+      },
+      Date.now() / 1000,
+    );
+    const watch = (checked = Date.now()) =>
+      watchQuiet(env, stream, checked, (offset) => frames.push(offset));
+    return { id, sid, stream, env, frames, watch };
+  }
+  async function advance(ms) {
+    for (let i = 0; i < ms; i += 100) {
+      t.mock.timers.tick(Math.min(ms - i, 100));
+      await turn();
+    }
+  }
+  return { DB, sql, seed, reader, advance };
+}
+
+test("a shared check never renews presence or consumes quota and isolates cancellation, revocation and expiry", async (t) => {
+  const { sql, reader, advance } = probes(t);
+  const [ok, stopped, revoked, expired, moved] = Array.from(
+    { length: 5 },
+    reader,
+  );
+  ok.watch();
+  const cancel = stopped.watch();
+  for (const actor of [revoked, expired, moved]) actor.watch();
+  cancel();
+  sql("delete from sessions where id=?").run(revoked.sid);
+  sql("update sessions set expires=unixepoch() where id=?").run(expired.sid);
+  sql("update sessions set u=? where id=?").run(ok.id, moved.sid);
+  const before = sql("select total_changes() n").get().n;
+  await advance(5000);
+  assert(ok.frames.length > 0);
+  await advance(45000);
+  assert(ok.frames.every((offset) => offset > 5000 && offset <= 20000));
+  assert.deepEqual(stopped.frames, []);
+  for (const actor of [revoked, expired, moved])
+    assert.deepEqual(actor.frames, [0]);
+  assert.equal(sql("select total_changes() n").get().n, before);
+  assert.equal(
+    sql("select count(*) n from users where seen>=unixepoch()-45").get().n,
+    0,
+  );
+});
+
+test("a probe cannot outlive the next budget check or cover an unassigned first invitation", async (t) => {
+  const { sql, reader, seed, advance } = probes(t);
+  const owner = seed("ja", "ask");
+  const a = reader();
+  assert.equal(a.watch(Date.now() - 55000), undefined);
+  a.watch(Date.now() - 52000);
+  await advance(5000);
+  assert(a.frames.length > 0);
+  assert(a.frames.every((offset) => offset > 5000 && offset <= 8000));
+  const b = reader();
+  b.watch();
+  sql(
+    "insert into prompts values(?,?,'hello','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+3600,0)",
+  ).run(uuid(), owner.id);
+  assert.equal(sql("select count(*) n from waiting_first").get().n, 1);
+  await advance(20000);
+  assert(!b.frames.some((offset) => offset > 0));
+  assert(!a.frames.some((offset) => offset > 8000));
+});
+
+test("a late timer or DB error leaves the ordinary poll in force", async (t) => {
+  const { reader, advance } = probes(t);
+  const a = reader();
+  a.watch();
+  t.mock.timers.tick(7000);
+  await turn();
+  assert.deepEqual(a.frames, []);
+  const b = reader();
+  const fail = t.mock.fn(() => {
+    throw Error("D1 unavailable");
+  });
+  b.env.DB = { prepare: fail };
+  b.watch();
+  await advance(20000);
+  assert(fail.mock.callCount() > 0);
+  assert.deepEqual(b.frames, []);
+});
+
+test("a result arriving after cancellation or a stalled lookup cannot grant coverage", async (t) => {
+  const { DB, reader, advance } = probes(t);
+  for (const reason of ["cancel", "delay"]) {
+    const a = reader();
+    const blocked = Promise.withResolvers();
+    let started = false;
+    a.env.DB = {
+      prepare(query) {
+        const stmt = DB.prepare(query);
+        const first = stmt.first;
+        stmt.first = async () => {
+          started = true;
+          const snapshot = first();
+          await blocked.promise;
+          return snapshot;
+        };
+        return stmt;
+      },
+    };
+    const cancel = a.watch();
+    for (let i = 0; i < 50 && !started; i++) await advance(100);
+    assert(started);
+    if (reason === "cancel") cancel();
+    else await advance(5000);
+    blocked.resolve();
+    await turn();
+    assert.deepEqual(a.frames, [], reason);
+  }
+});
+
+test("a real read at 24 hours observes the EMP transfer eligibility transition", async (t) => {
+  const { connect, sql, tick } = fixture(t);
+  const actor = await connect();
+  sql("update users set created=unixepoch()-86400+7 where id=?").run(actor.id);
+  assert.equal((await actor.read()).full.transferUnlocked, false);
+  tick(5);
+  assert.equal(typeof (await actor.read()), "number");
+  tick(7);
+  const changed = await actor.read();
+  assert.equal((changed.m ?? changed.full)?.transferUnlocked, true);
+  assert.equal(sql("select count(*) n from movements").get().n, 0);
+});
+
+test("change checks stop at EMP maturity and leave ten seconds for a real presence update", async (t) => {
+  const { reader, sql, advance } = probes(t);
+  const a = reader(),
+    b = reader();
+  for (const actor of [a, b]) {
+    const me = sql(
+      "select *,coalesce((select v from config where k='premium'),0) premium,coalesce((select v from config where k='erasure_epoch'),0) erased from users where id=?",
+    ).get(actor.id);
+    if (actor === a) me.created = me.seen - 86400 + 7;
+    else me.seen -= 27;
+    rememberQuiet(
+      actor.stream,
+      actor.sid,
+      me,
+      { pressure: 0, prompts: [], replies: [], events: [], history: [] },
+      Date.now() / 1000,
+    );
+    actor.watch();
+  }
+  await advance(21000);
+  assert(a.frames.length && a.frames.every((x) => x > 5000 && x <= 7000));
+  assert(b.frames.length && b.frames.every((x) => x > 5000 && x <= 8000));
 });

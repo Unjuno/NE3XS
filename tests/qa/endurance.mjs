@@ -1,0 +1,287 @@
+// After npm run build, from the repo root:
+// node tests/qa/endurance.mjs                         # 100000x104, one real day
+// SOAK_SECONDS=20 node tests/qa/endurance.mjs 512x8   # pipeline check only
+// ENDURANCE_DIR sets the parent of a fresh run directory. No resumption.
+// All traffic stays in the local pair-scale fixture. No clock substitution.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  appendFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+
+const profile = process.argv[2] ?? "100000x104";
+assert(
+  /^\d+x\d+$/.test(profile) && process.argv.length <= 3,
+  "expected usersxquestions",
+);
+const [users, questions] = profile.split("x").map(Number);
+const config = {
+  SOAK_SECONDS: 86400,
+  POST_WAVES: 1,
+  PRIOR_HITS: users,
+  IDLE_PUSH: 1,
+  CADENCE_MS: 5000,
+  CONNECT_BATCH: 128,
+  ACTIVE_BATCH: 512,
+  PIPELINE: 1,
+  RESERVE_MIB: 880,
+};
+for (const k of Object.keys(config))
+  config[k] = Number(process.env[k] ?? config[k]);
+const {
+  SOAK_SECONDS: seconds,
+  CADENCE_MS: cadence,
+  RESERVE_MIB: reserve,
+} = config;
+assert(
+  [users, questions, ...Object.values(config)].every(Number.isSafeInteger),
+);
+assert(users > questions && questions > 0 && config.PRIOR_HITS >= 0);
+assert(
+  [0, 1].includes(config.IDLE_PUSH) &&
+    reserve > 0 &&
+    seconds > 0 &&
+    cadence > 0,
+);
+assert(seconds * 1000 >= cadence && seconds * 1000 + 960000 <= 2147483647);
+
+const start = performance.now();
+const stamp = () => new Date().toISOString();
+const began = stamp();
+const parent = resolve(process.env.ENDURANCE_DIR ?? "test-results/endurance");
+mkdirSync(parent, { recursive: true });
+const dir = mkdtempSync(join(parent, began.replaceAll(":", "-") + "-"));
+const entry = "tests/qa/pair-scale.mjs";
+// Keep the aggregate report attributable even if the workspace is rebuilt.
+function digest(files) {
+  const hash = createHash("sha256");
+  for (const file of files.sort()) {
+    const content = readFileSync(file);
+    hash.update(JSON.stringify([file, content.length])).update(content);
+  }
+  return hash.digest("hex");
+}
+const status = {
+  state: "running",
+  scope:
+    "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+  began,
+  profile,
+  config,
+  monitorPid: process.pid,
+  node: process.version,
+  workerSha256: digest([
+    "dist/server/wrangler.json",
+    ...globSync("dist/server/**/*.js"),
+  ]),
+  driverSha256: digest([
+    entry,
+    "tests/qa/scale.mjs",
+    "tests/qa/schema.mjs",
+    "tests/qa/endurance.mjs",
+  ]),
+  minAvailableMiB: Infinity,
+};
+function save(file, object) {
+  const path = join(dir, file);
+  writeFileSync(path + ".tmp", JSON.stringify(object, null, 2) + "\n");
+  renameSync(path + ".tmp", path);
+}
+function checkpoint() {
+  status.updated = stamp();
+  status.wallMs = Math.round(performance.now() - start);
+  save("status.json", status);
+}
+function log(line) {
+  appendFileSync(join(dir, "events.log"), stamp() + " " + line + "\n");
+}
+const group = process.platform !== "win32";
+const child = spawn(process.execPath, [entry, ".", profile], {
+  detached: group,
+  stdio: ["ignore", "pipe", "pipe"],
+  env: {
+    ...process.env,
+    ...config,
+    ACTIVE_ROUNDS: "0",
+    WORKER: "1",
+    MIXED: "1",
+    REAL_KEYS: "1",
+    SOCKET_VIEWS: "1",
+    POST_SYNC: "1",
+    TIMEOUT_SECONDS: String(seconds + 900),
+    WRANGLER_SEND_METRICS: "false",
+    CLOUDFLARE_CF_FETCH_ENABLED: "false",
+  },
+});
+status.childPid = child.pid;
+console.log(JSON.stringify({ dir, profile, began, config }));
+let force, result;
+function stop(reason) {
+  if (status.stopReason) return;
+  status.stopReason = reason;
+  status.state = "stopping";
+  const signal = (name) => {
+    if (!child.pid) return;
+    try {
+      if (group) process.kill(-child.pid, name);
+      else child.kill(name);
+    } catch (e) {
+      if (e.code !== "ESRCH") throw e;
+    }
+  };
+  signal("SIGTERM");
+  force = setTimeout(() => signal("SIGKILL"), 5000);
+  log(reason);
+  checkpoint();
+}
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.on(sig, () => stop(sig));
+child.on("error", (e) => stop(e.message));
+const timer = setTimeout(() => stop("timeout"), (seconds + 960) * 1000);
+function sample() {
+  status.availableMiB = Math.floor(process.availableMemory() / 2 ** 20);
+  status.minAvailableMiB = Math.min(
+    status.minAvailableMiB,
+    status.availableMiB,
+  );
+  if (status.availableMiB < reserve) stop("memory reserve reached");
+  else if (!status.wallMs || performance.now() - start - status.wallMs >= 15000)
+    checkpoint();
+}
+const monitor = setInterval(sample, 1000);
+sample();
+function active(s) {
+  return s?.minRecent === users && s.minResponders === users - questions;
+}
+function covered(s) {
+  return s.rounds > 0 && s.acks + (s.proofs ?? 0) >= s.rounds * users;
+}
+createInterface({ input: child.stderr }).on("line", (line) => {
+  log(line);
+  const ready = line.match(/^pairs ready (\d+)/);
+  if (ready) {
+    status.ready = Number(ready[1]);
+    checkpoint();
+  }
+  if (!line.startsWith("soak progress ")) return;
+  try {
+    const s = JSON.parse(line.slice("soak progress ".length));
+    status.progress = s;
+    status.progressAt = stamp();
+    checkpoint();
+    if (!active(s) || !covered(s)) stop("activity below target");
+    if (s.closed > 0) stop("lost connection");
+    if (
+      config.IDLE_PUSH &&
+      (s.maxPresenceBoundSec > 45 || s.maxReadGapMs >= 45000 || s.lateRounds)
+    )
+      stop("presence coverage or sample deadline missed");
+  } catch (e) {
+    stop("invalid progress: " + e.message);
+  }
+});
+createInterface({ input: child.stdout }).on("line", (line) => {
+  log(line);
+  try {
+    if (result) throw Error("multiple worker reports");
+    result = JSON.parse(line);
+    save("result.json", result);
+  } catch (e) {
+    stop("invalid report: " + e.message);
+  }
+});
+child.once("close", (code, signal) => {
+  clearInterval(monitor);
+  clearTimeout(timer);
+  clearTimeout(force);
+  const { metrics: m = {}, emp = {}, ...r } = result ?? {};
+  const s = m.soak ?? {};
+  const checks = {
+    completed:
+      !status.stopReason &&
+      code === 0 &&
+      r.status === "ok" &&
+      r.stage === "complete",
+    config:
+      r.users === users &&
+      r.questions === questions &&
+      r.postWaves === config.POST_WAVES &&
+      m.waves?.length === config.POST_WAVES &&
+      r.soakSeconds === seconds &&
+      r.cadenceMs === cadence &&
+      r.activeBatch === config.ACTIVE_BATCH &&
+      r.batch === config.CONNECT_BATCH &&
+      r.pipeline === config.PIPELINE &&
+      r.priorHits === config.PRIOR_HITS &&
+      (r.idlePush ?? false) === !!config.IDLE_PUSH &&
+      r.realKeys === true &&
+      r.mixed === true &&
+      r.socketViews === true &&
+      r.postSync === true,
+    duration:
+      s.elapsedMs >= seconds * 1000 &&
+      performance.now() - start >= seconds * 1000,
+    connections:
+      m.open === users &&
+      m.openAtEnd === users &&
+      m.closed === 0 &&
+      m.sent > 0 &&
+      m.sent === m.acked,
+    activity:
+      active(s) &&
+      covered(s) &&
+      m.postSync?.recent === users &&
+      m.postSync?.acks === users,
+    cadence: s.cadenceMet === true,
+    replies:
+      m.unanswered === 0 &&
+      m.firstVisibleMs != null &&
+      m.visible === m.answers &&
+      m.answers >= questions &&
+      m.missedRecipients === 0 &&
+      (!config.IDLE_PUSH || m.missingAssignments === 0) &&
+      m.missedAskers === 0 &&
+      m.missedVisible === 0,
+    accounting:
+      emp.hits === users + config.PRIOR_HITS &&
+      emp.prompts === questions &&
+      emp.answers === m.answers &&
+      emp.rewards === emp.distinctRewards &&
+      emp.wallets === emp.rewards * 1e6 &&
+      emp.wrongRecipient === 0 &&
+      emp.wrongPayout === 0 &&
+      emp.mismatches === 0 &&
+      emp.net === 0 &&
+      emp.low >= 0,
+  };
+  const ok = Object.values(checks).every(Boolean);
+  Object.assign(status, {
+    state: ok ? "complete" : status.stopReason ? "stopped" : "failed",
+    code,
+    signal,
+    ended: stamp(),
+    checks,
+    reason: r.reason,
+    finalSoak: m.soak,
+    fullScaleDay: ok && users >= 100000 && seconds >= 86400,
+  });
+  checkpoint();
+  console.log(
+    JSON.stringify({
+      dir,
+      state: status.state,
+      checks,
+      fullScaleDay: status.fullScaleDay,
+    }),
+  );
+  process.exitCode = ok ? 0 : 1;
+});

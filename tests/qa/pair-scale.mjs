@@ -16,6 +16,12 @@
 // PIPELINE=4 permits at most four independent cohorts in flight per round.
 // PRIOR_HITS=200000 preloads the current monthly meter (e.g. two HTTP
 // hits per signed-in cold launch). It does not generate HTTP traffic.
+// IDLE_PUSH=1 requests bounded background change checks. This drives real
+// deadlines throughout registration and the entire measurement. Only
+// received frames count. A proof never updates the DB presence timestamp.
+// POST_WAVES=96 with IDLE_PUSH=1 and 199 askers sends 104 simultaneous
+// posts and 95 individual follow-up posts at equal intervals by fresh
+// accounts. Timings include waiting for the asker's previous read.
 // REAL_KEYS=1 seeds a synthetic credential row per actor, without WebAuthn.
 import { prepare, audit } from "./scale.mjs";
 import { checkpoint } from "./schema.mjs";
@@ -41,6 +47,14 @@ const soakSeconds = Number(process.env.SOAK_SECONDS ?? 0);
 const pipeline = Number(process.env.PIPELINE ?? 1);
 assert(Number.isSafeInteger(pipeline) && pipeline >= 1 && pipeline <= 8);
 const mixed = process.env.MIXED === "1";
+const idlePush = process.env.IDLE_PUSH === "1";
+const postWaves = Number(process.env.POST_WAVES ?? 1);
+assert(
+  Number.isSafeInteger(postWaves) &&
+    postWaves >= 1 &&
+    postWaves <= questions &&
+    (postWaves === 1 || (idlePush && soakSeconds >= postWaves * 5)),
+);
 const priorHits = Number(process.env.PRIOR_HITS ?? 0);
 assert(Number.isSafeInteger(priorHits) && priorHits >= 0);
 const realKeys = process.env.REAL_KEYS === "1";
@@ -61,9 +75,19 @@ assert(users > questions && batch <= 128);
 assert(!process.env.ACTIVE_BATCH || (activeBatch >= 128 && activeBatch <= 512));
 assert(timeout > soakSeconds && timeout * 1000 <= 2147483647);
 assert(cadenceMs <= 2147483647);
+assert(
+  !idlePush ||
+    (mixed &&
+      !activeRounds &&
+      socketViews &&
+      cadenceMs === 5000 &&
+      soakSeconds % 5 === 0),
+);
 const info = {
   users,
   realKeys,
+  postWaves,
+  spreadAccountAge: idlePush && soakSeconds >= 86400,
   priorHits,
   questions,
   batch,
@@ -71,6 +95,7 @@ const info = {
   pipeline,
   soakSeconds,
   mixed,
+  idlePush,
   cadenceMs,
   activeRounds,
   socketViews,
@@ -84,7 +109,7 @@ const info = {
 };
 
 // This function runs only in the QA wrapper and never calls network fetch.
-async function exercise(worker, req, env, ctx) {
+async function exercise(worker, data, env, ctx) {
   const {
     actors,
     questions,
@@ -93,12 +118,14 @@ async function exercise(worker, req, env, ctx) {
     pipeline,
     soakSeconds,
     mixed,
+    idlePush,
+    postWaves,
     cadenceMs,
     quietMs,
     activeRounds,
     socketViews,
     postSync,
-  } = await req.json();
+  } = data;
   const m = {
     held: 0,
     ready: 0,
@@ -142,7 +169,9 @@ async function exercise(worker, req, env, ctx) {
     firstReply = new Map(),
     firstVisible = new Map(),
     firstDelivery = new Map(),
+    submitted = new Map(),
     answers = new Map(),
+    viewed = new Map(),
     visible = new Set();
   let stage = "registration",
     seq = 0,
@@ -159,6 +188,11 @@ async function exercise(worker, req, env, ctx) {
     check(!c.pending, "overlap");
     m.sent++;
     const id = ++seq;
+    if (idlePush) {
+      c.probeKey = payload ? 0 : id;
+      c.issued = Date.now();
+      c.grant = 0;
+    }
     return new Promise((resolve, reject) => {
       c.pending = { id, resolve, reject };
       c.socket.send(
@@ -183,6 +217,15 @@ async function exercise(worker, req, env, ctx) {
   }
   async function read(c) {
     const frame = await send(c, c.p ? "sync/events?cursor=0&wait=" + c.p : 0);
+    if (idlePush) {
+      const t = Date.now();
+      if (c.checked && stage === "soak") {
+        m.soak.maxReadGapMs = Math.max(m.soak.maxReadGapMs, t - c.checked);
+        m.soak.acks++;
+      }
+      c.checked = t;
+      evidence(c, t);
+    }
     if (!c.v) {
       check(
         frame.full?.mode === (c.i < questions ? "ask" : "answer") &&
@@ -212,11 +255,38 @@ async function exercise(worker, req, env, ctx) {
         visible.add(r.id);
         if (!firstVisible.has(r.p)) firstVisible.set(r.p, elapsed());
       }
-    } else if (c.prompts?.length && !c.replied) {
-      c.replied = true;
-      for (const p of c.prompts)
+      // Confirm only replies actually decoded, while posts are still
+      // accessible. A long run may expire them before the final audit.
+      if (
+        idlePush &&
+        elapsed() - (submitted.get(c.p) ?? 0) >= 3000 &&
+        c.replies?.length
+      ) {
+        const pending = c.replies.filter(
+          (r) => !viewed.has(r.id) && answers.get(r.id) === c.p,
+        );
+        for (let i = 0; i < pending.length; i += 12) {
+          const [r, ...also] = pending.slice(i, i + 12).map((x) => x.id);
+          check(
+            (await send(c, "viewed", also.length ? { r, also } : { r })).ok,
+            "live receipt",
+          );
+          for (const id of [r, ...also]) viewed.set(id, c.p);
+        }
+      }
+    } else if (c.prompts?.length) {
+      c.delivered ??= new Set();
+      for (const p of c.prompts) {
+        c.delivered.add(p.id);
         if (!firstDelivery.has(p.id)) firstDelivery.set(p.id, elapsed());
-      const p = c.prompts[0].id;
+      }
+      // Preserve the original one-shot cohort. With repeated posts, the
+      // same responder can answer a different prompt later in the day.
+      if (c.replied && postWaves === 1) return;
+      c.replied ??= new Set();
+      const p = c.prompts.find((x) => !c.replied.has(x.id))?.id;
+      if (!p) return;
+      c.replied.add(p);
       const reply = await send(c, "reply", {
         p,
         body: "おすすめです " + c.i,
@@ -251,10 +321,9 @@ async function exercise(worker, req, env, ctx) {
     try {
       if (m.routedMs === undefined) counts.startsDuringPosts++;
       await read(c);
-      counts.acks++;
+      if (!idlePush) counts.acks++;
       if (m.routedMs === undefined) counts.acksDuringPosts++;
-      if (c.i < questions || (!c.replied && c.prompts?.length))
-        await observe(c);
+      if (c.i < questions || c.prompts?.length) await observe(c);
     } finally {
       release(c);
     }
@@ -284,7 +353,28 @@ async function exercise(worker, req, env, ctx) {
         m.subscribed++;
         return;
       }
+      if (id === "quiet" && idlePush) {
+        if (
+          c.probeKey > 0 &&
+          status === c.probeKey &&
+          !c.queued &&
+          Number.isSafeInteger(body) &&
+          body > 5000 &&
+          body <= 20000
+        ) {
+          c.grant = c.issued + body;
+          if (c.grant > Date.now()) {
+            evidence(c, Date.now());
+            if (stage === "registration")
+              m.rampProofs = (m.rampProofs || 0) + 1;
+            if (stage === "soak") m.soak.proofs++;
+          }
+        }
+        return;
+      }
       if (id === "dirty") {
+        c.grant = 0;
+        c.probeKey = 0;
         if (!collecting()) return;
         c.queued = true;
         c.notified = true;
@@ -307,13 +397,15 @@ async function exercise(worker, req, env, ctx) {
       fail(e);
     }
   }
-  function closed() {
+  function closed(e) {
     m.closed++;
-    fail(Error("socket closed during " + stage));
+    fail(
+      Error("socket closed during " + stage + " " + e.code + " " + e.reason),
+    );
   }
   async function connect(i) {
     const res = await worker.fetch(
-      new Request(origin + "/api/live?q=1", {
+      new Request(origin + "/api/live?q=1" + (idlePush ? "&probe=1" : ""), {
         headers: {
           ...headers(actors[i][1]),
           Upgrade: "websocket",
@@ -333,8 +425,15 @@ async function exercise(worker, req, env, ctx) {
     socket.addEventListener("error", closed);
     m.held++;
     await read(c);
+    if (idlePush) plan(c);
     m.ready++;
   }
+  const latency = (times) =>
+    postWaves === 1
+      ? times
+      : new Map(
+          Array.from(times, ([id, t]) => [id, t - (submitted.get(id) ?? 0)]),
+        );
   function summary(map) {
     const v = [...map.values()].sort((a, b) => a - b),
       n = v.length;
@@ -347,6 +446,87 @@ async function exercise(worker, req, env, ctx) {
           max: v[n - 1],
         };
   }
+  function evidence(c, now) {
+    if (c.evidence && stage === "soak") {
+      const gap = now - c.evidence;
+      m.soak.maxEvidenceGapMs = Math.max(m.soak.maxEvidenceGapMs, gap);
+      if (gap > 5000) m.soak.over5s++;
+    }
+    c.evidence = now;
+  }
+  // Drive the client deadlines independently of the server, including
+  // earlier clients still online while the remaining cohort registers.
+  let pumping = false,
+    timer,
+    periodic = 0;
+  const ramp = {
+    deferred: 0,
+    startsDuringPosts: 0,
+    acksDuringPosts: 0,
+    acks: 0,
+  };
+  // A single queue slot per client. Services due buckets in order,
+  // including those that came due while processing an earlier cohort.
+  // New proof frames never enter the queue or advance c.checked.
+  const deadlines = new Map(),
+    step = 50;
+  let cursor = 0,
+    bucket,
+    index = 0,
+    lag = 0;
+  function nextRead(c) {
+    return Math.max(
+      c.grant || 0,
+      c.checked + (c.p && !firstReply.has(c.p) ? 2000 : 5000),
+    );
+  }
+  function plan(c) {
+    const due = Math.max(cursor + 1, Math.ceil(nextRead(c) / step));
+    let q = deadlines.get(due);
+    if (!q) deadlines.set(due, (q = []));
+    q.push(c);
+  }
+  function pump() {
+    if (!pumping) return;
+    const now = Date.now(),
+      target = Math.floor(now / step);
+    if (!cursor) cursor = target;
+    while (periodic < activeBatch * pipeline) {
+      if (!bucket || index >= bucket.length) {
+        if (cursor >= target) break;
+        bucket = deadlines.get(++cursor);
+        deadlines.delete(cursor);
+        index = 0;
+        if (!bucket) continue;
+      }
+      const c = bucket[index++];
+      if (c.busy || c.pending || c.queued || now < nextRead(c)) {
+        plan(c);
+        continue;
+      }
+      periodic++;
+      const counts = stage === "soak" ? m.soak : ramp;
+      scheduled(c, counts)
+        .catch(fail)
+        .finally(() => {
+          periodic--;
+          plan(c);
+        });
+    }
+    lag = (target - cursor) * step;
+    m.maxQueueLagMs = Math.max(m.maxQueueLagMs || 0, lag);
+    timer = setTimeout(
+      pump,
+      lag > 0 || (bucket && index < bucket.length)
+        ? 4
+        : Math.max(1, (cursor + 1) * step - Date.now()),
+    );
+  }
+  async function drain() {
+    pumping = false;
+    clearTimeout(timer);
+    while (periodic) await delay(10);
+  }
   async function run() {
     const t = Date.now();
     const gc = env.DB.prepare(
@@ -356,7 +536,14 @@ async function exercise(worker, req, env, ctx) {
     const touch = env.DB.prepare(
       "update users set seen=unixepoch() where id in (select value from json_each(?))",
     );
+    if (idlePush) {
+      pumping = true;
+      pump();
+    }
     for (let i = 0; i < actors.length; i += batch) {
+      // Hold back NEW connections when authenticated readers are overdue.
+      // All established clients stay live throughout the entire ramp.
+      if (idlePush) while (lag > 250) await delay(20);
       const part = actors.slice(i, i + batch);
       // Refresh this cohort in the fixture so long registration does not launch
       // thousands of synthetic catch-up sweeps. Excluded from application counters.
@@ -364,7 +551,18 @@ async function exercise(worker, req, env, ctx) {
         await touch.bind(JSON.stringify(part.map(([id]) => id))).run();
       await Promise.all(part.map((_, j) => connect(i + j)));
       if (Math.floor(i / 5000) !== Math.floor(m.ready / 5000))
-        console.warn("pairs ready", m.ready, Date.now() - t);
+        console.warn(
+          "pairs ready",
+          m.ready,
+          Date.now() - t,
+          ...(idlePush
+            ? [m.rampProofs ?? 0, m.maxQueueLagMs, m.sent - m.ready]
+            : []),
+        );
+    }
+    if (idlePush) {
+      while (lag > 100) await delay(20);
+      await drain();
     }
     m.registrationMs = Date.now() - t;
     check(
@@ -376,28 +574,46 @@ async function exercise(worker, req, env, ctx) {
     const askers = clients.slice(0, questions);
     async function post() {
       start = last = Date.now();
-      await Promise.all(
-        askers.map(async (c) => {
-          c.busy = true;
-          const p = await send(c, "prompt", {
-            body: "おすすめの本は？ " + c.i,
-            lang: "ja",
-            context: [],
-            tag: "books",
-            kind: "adaptive",
-            n: 3,
-            priority: 0,
-            bounty: 0,
-            days: 1,
-            fee: 0,
-          });
-          check(p.id, "invalid prompt");
-          c.p = p.id;
-          release(c);
-        }),
-      );
-      m.routedMs = elapsed();
-      last = Date.now();
+      m.waves = [];
+      const initial = askers.length - postWaves + 1;
+      for (let w = 0; w < postWaves; w++) {
+        const due = Math.floor((w * soakSeconds * 1000) / postWaves);
+        if (w && elapsed() < due) await delay(due - elapsed());
+        const cohort = w ? [askers[initial + w - 1]] : askers.slice(0, initial);
+        const at = w ? elapsed() : 0;
+        await Promise.all(
+          cohort.map(async (c) => {
+            if (c.busy)
+              await new Promise((resolve) => {
+                c.resume = resolve;
+              });
+            c.busy = true;
+            const p = await send(c, "prompt", {
+              body: "おすすめの本は？ " + c.i,
+              lang: "ja",
+              context: [],
+              tag: "books",
+              kind: "adaptive",
+              n: 3,
+              priority: 0,
+              bounty: 0,
+              days: 1,
+              fee: 0,
+            });
+            check(p.id, "invalid prompt");
+            c.p = p.id;
+            submitted.set(c.p, at);
+            release(c);
+          }),
+        );
+        m.routedMs ??= elapsed();
+        m.waves.push({
+          count: cohort.length,
+          atMs: at,
+          routeMs: elapsed() - at,
+        });
+        last = Date.now();
+      }
     }
     let posting;
     // Responders start polling immediately while askers are posting.
@@ -464,7 +680,100 @@ async function exercise(worker, req, env, ctx) {
         d1: measured,
       };
     }
-    if (activeRounds || soakSeconds) {
+    if (idlePush) {
+      const recent = async () =>
+        await env.DB.prepare(
+          "select count(*) recent, sum(mode='answer') recentResponders, unixepoch() atSec, min(seen) oldest from users where active=1 and seen>=unixepoch()-45",
+        ).all();
+      const initial = await recent();
+      let oldest = initial.results[0].oldest;
+      const stats = (m.soak = {
+        maxPresenceBoundSec: initial.results[0].atSec - oldest,
+        targetRounds: soakSeconds / 5,
+        rounds: 0,
+        lateRounds: 0,
+        proofs: 0,
+        acks: 0,
+        over5s: 0,
+        maxEvidenceGapMs: 0,
+        maxReadGapMs: 0,
+        peakBytes: initial.meta.size_after,
+        startsDuringPosts: 0,
+        acksDuringPosts: 0,
+        deferred: 0,
+        minRecent: initial.results[0].recent,
+        minResponders: initial.results[0].recentResponders,
+      });
+      stage = "soak";
+      const began = Date.now();
+      d1 = m.mixedD1 = tally();
+      posting = post();
+      posting.catch(fail);
+      pumping = true;
+      pump();
+      for (let i = 1; i <= stats.targetRounds; i++) {
+        const due = began + i * 5000;
+        if (due > Date.now()) await delay(due - Date.now());
+        const sample = await recent();
+        stats.rounds++;
+        if (Date.now() - due >= 5000) stats.lateRounds++;
+        const { recent: n, recentResponders, atSec } = sample.results[0];
+        // With no account, mode or session changes in this workload, seen
+        // is monotone. Even the oldest previous value must have remained
+        // inside the presence window to certify the whole interval.
+        stats.maxPresenceBoundSec = Math.max(
+          stats.maxPresenceBoundSec,
+          atSec - oldest,
+        );
+        oldest = sample.results[0].oldest;
+        stats.minRecent = Math.min(n, stats.minRecent);
+        stats.minResponders = Math.min(recentResponders, stats.minResponders);
+        stats.peakBytes = Math.max(stats.peakBytes, sample.meta.size_after);
+        stats.d1 = { ...d1 };
+        stats.elapsedMs = Date.now() - began;
+        stats.closed = m.closed;
+        stats.receipts = viewed.size;
+        stats.maxReadAgeMs = 0;
+        stats.maxEvidenceAgeMs = 0;
+        const checkpoint = Date.now();
+        for (const c of clients) {
+          stats.maxReadAgeMs = Math.max(
+            stats.maxReadAgeMs,
+            checkpoint - c.checked,
+          );
+          stats.maxEvidenceAgeMs = Math.max(
+            stats.maxEvidenceAgeMs,
+            checkpoint - c.evidence,
+          );
+        }
+        stats.maxReadGapMs = Math.max(stats.maxReadGapMs, stats.maxReadAgeMs);
+        stats.maxEvidenceGapMs = Math.max(
+          stats.maxEvidenceGapMs,
+          stats.maxEvidenceAgeMs,
+        );
+        stats.posted = submitted.size;
+        stats.answered = firstReply.size;
+        stats.confirmed = answers.size;
+        stats.visible = visible.size;
+        stats.firstVisibleMs = summary(latency(firstVisible));
+        stats.maxQueueLagMs = m.maxQueueLagMs;
+        if (i % 12 === 0) console.warn("soak progress", JSON.stringify(stats));
+      }
+      await drain();
+      stats.elapsedMs = Date.now() - began;
+      stats.syncPerSecond = (1000 * stats.acks) / stats.elapsedMs;
+      stats.d1 = { ...d1 };
+      stats.missedRounds = Math.max(0, stats.targetRounds - stats.rounds);
+      stats.presenceCovered =
+        stats.maxPresenceBoundSec <= 45 && stats.minRecent === clients.length;
+      stats.strictFiveSeconds = stats.maxEvidenceGapMs <= 5000;
+      stats.cadenceMet =
+        stats.presenceCovered &&
+        !stats.lateRounds &&
+        stats.maxReadGapMs < 45000 &&
+        stats.acks + stats.proofs >= stats.rounds * clients.length;
+      check(!d1.missing, "missing counters");
+    } else if (activeRounds || soakSeconds) {
       stage = "active";
       m.rounds = [];
       for (let i = 0; i < activeRounds; i++) m.rounds.push(await round());
@@ -579,13 +888,13 @@ async function exercise(worker, req, env, ctx) {
             questions,
         ) / mean
       : null;
-    const assigned = new Set(
-      (
-        await env.DB.prepare(
-          "select distinct u from assignments where skip=0",
-        ).all()
-      ).results.map((row) => row.u),
-    );
+    const assigned = new Map();
+    for (const { p, u } of (
+      await env.DB.prepare("select u,p from assignments where skip=0").all()
+    ).results) {
+      if (!assigned.has(u)) assigned.set(u, []);
+      assigned.get(u).push(p);
+    }
     // Inspect only after the timed window. A post may have been assigned
     // to users who are themselves asking and never answer in this model.
     // No identifiers leave the fixture.
@@ -614,9 +923,12 @@ async function exercise(worker, req, env, ctx) {
     }
     m.assigned = 0;
     m.missedRecipients = 0;
+    m.missingAssignments = 0;
     for (let i = questions; i < clients.length; i++)
       if (assigned.has(actors[i][0])) {
         m.assigned++;
+        for (const p of assigned.get(actors[i][0]))
+          if (!clients[i].delivered?.has(p)) m.missingAssignments++;
         if (!clients[i].notified) m.missedRecipients++;
       }
     Object.assign(m, {
@@ -625,24 +937,29 @@ async function exercise(worker, req, env, ctx) {
       unanswered: questions - firstReply.size,
       unansweredRate: (questions - firstReply.size) / questions,
       answersPerQuestion: { histogram, mean, cv },
-      firstDeliveryMs: summary(firstDelivery),
-      firstReplyMs: summary(firstReply),
-      firstVisibleMs: summary(firstVisible),
-      answeredWithin1s: [...firstReply.values()].filter((t) => t <= 1000)
-        .length,
-      visibleWithin1s: [...firstVisible.values()].filter((t) => t <= 1000)
-        .length,
+      firstDeliveryMs: summary(latency(firstDelivery)),
+      firstReplyMs: summary(latency(firstReply)),
+      firstVisibleMs: summary(latency(firstVisible)),
+      answeredWithin1s: [...latency(firstReply).values()].filter(
+        (t) => t <= 1000,
+      ).length,
+      visibleWithin1s: [...latency(firstVisible).values()].filter(
+        (t) => t <= 1000,
+      ).length,
       missedAskers: askers.filter((c) => firstReply.has(c.p) && !c.notified)
         .length,
       missedVisible: [...answers.keys()].filter((id) => !visible.has(id))
         .length,
     });
     d1 = m.reconcileD1 = tally();
-    const received = new Set();
+    const received = new Set(viewed.keys());
+    for (const [id, p] of viewed)
+      check(answers.get(id) === p && visible.has(id), "wrong receipt");
+    m.liveReceipts = viewed.size;
     await Promise.all(
       askers.map(async (c) => {
         await read(c);
-        const replies = c.replies ?? [];
+        const replies = (c.replies ?? []).filter((r) => !viewed.has(r.id));
         for (const r of replies) {
           check(
             r.p === c.p && answers.get(r.id) === c.p && !received.has(r.id),
@@ -692,6 +1009,7 @@ async function exercise(worker, req, env, ctx) {
     stage = "complete";
     return (m.soak && m.soak.minRecent < actors.length) ||
       m.unanswered ||
+      (idlePush && m.missingAssignments) ||
       m.missedRecipients ||
       m.missedAskers ||
       m.missedVisible
@@ -711,10 +1029,35 @@ async function exercise(worker, req, env, ctx) {
   }
 }
 
+// Keep the local control channel streaming for a full day. Whitespace
+// before the JSON report does not count as socket activity or progress.
+// Finish reading the fixture before returning the response headers.
+async function control(exercise, worker, req, env, ctx) {
+  const data = await req.json();
+  return new Response(
+    new ReadableStream({
+      async start(controller) {
+        const heartbeat = () => controller.enqueue(new Uint8Array([32]));
+        heartbeat();
+        const tick = setInterval(heartbeat, 10000);
+        try {
+          const result = await exercise(worker, data, env, ctx);
+          controller.enqueue(new Uint8Array(await result.arrayBuffer()));
+          controller.close();
+        } finally {
+          clearInterval(tick);
+        }
+      },
+    }),
+    { headers: { "Content-Type": "application/json" } },
+  );
+}
 const entry =
   'import worker from "./index.js";export default{fetch(req,env,ctx){return (' +
+  control.toString() +
+  ")(" +
   exercise.toString() +
-  ")(worker,req,env,ctx)}};";
+  ",worker,req,env,ctx)}};";
 const cfg = JSON.parse(readFileSync("dist/server/wrangler.json"));
 const mf = new Miniflare({
   host: "127.0.0.1",
@@ -778,6 +1121,17 @@ async function seed(db) {
     assert.equal(seeded.n, actors.length, "one synthetic credential per actor");
   }
   if (soakSeconds) {
+    // Spread the 24-hour account maturity transition over a full day in
+    // day-long trials. Registration of 100k accounts in one second would
+    // otherwise cause an artificial simultaneous EMP eligibility change.
+    // Do this only during fixture construction, before any socket opens.
+    if (info.spreadAccountAge)
+      await db
+        .prepare(
+          "update users set created=created-cast(86400.0*(rowid-1)/? as integer)",
+        )
+        .bind(users)
+        .run();
     // Start cold, with the normal 30-day session lifetime. From the first
     // upgrade onwards all presence changes and GC are owned by the Worker.
     await db.batch([
@@ -814,6 +1168,8 @@ try {
       pipeline,
       soakSeconds,
       mixed,
+      idlePush,
+      postWaves,
       cadenceMs,
       quietMs,
       activeRounds,
@@ -840,7 +1196,11 @@ try {
   if (result.status !== "ok" || result.metrics?.soak?.cadenceMet === false)
     process.exitCode = 1;
 } catch (e) {
-  report({ status: "failed", reason: e.message.slice(0, 200) });
+  report({
+    status: "failed",
+    reason: e.message.slice(0, 200),
+    cause: e.cause?.code,
+  });
   console.error(e.stack?.slice(0, 500));
   process.exitCode = 1;
 } finally {
