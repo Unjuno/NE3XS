@@ -172,8 +172,9 @@ export const unifiedRaceSQL = `-ln(((random() & 4294967295)+0.5)/4294967296.0) /
   ((1.0+min(1800,max(0,unixepoch()-prompts.created))/60.0)
    * case prompts.priority when 2 then 3.0 when 1 then 2.0 else 1.0 end
    * case when exists(select 1 from wait_credit wc where wc.p=prompts.id) then 1.5 else 1.0 end)`;
+// The last weight applies from the third distinct respondent onward.
 export const extraRaceSQL = `(${unifiedRaceSQL}) /
-  case (select count(distinct u) from responses where p=prompts.id)
+  case (select count(*) from (select distinct u from responses where p=prompts.id and u is not null limit 3))
     when 0 then 1.0 when 1 then 0.7 when 2 then 0.4 else 0.2 end`;
 
 // Preserve old purchases. A new boost only multiplies the selected stage.
@@ -286,7 +287,7 @@ export function width(count, prob, congested) {
 export function bonus(age) {
   return age >= 60 ? 2 : age >= 30 ? 1.5 : age >= 15 ? 1.2 : 1;
 }
-function overlap(tag, tags, parts) {
+function overlap(tag, tags, parts=tokenize) {
   if (tag === tags) return /[^,、 ]/.test(tag) ? 1 : 0.5;
   const a=new Set(parts(tag));
   if(!a.size)return 0.5;
@@ -362,6 +363,10 @@ function busyReads(scope, now, admitted){
   rate.count+=admitted;
   if(rate.count>=256)rate.until=now+5;
   return now<rate.until;
+}
+function idleRespondent(user, now) {
+  return user?.mode==="answer" && user.emptyKeys && !user.legacyQueue &&
+    user.seen<=now-5 && !user.routed;
 }
 const upgrades=new WeakMap(),syncWindows=new WeakMap(),postWindows=new WeakMap(),replyWindows=new WeakMap();
 async function admitSync(db, defer, sid, now, month, suffix, projection, args, quiet, write) {
@@ -453,8 +458,7 @@ async function flushSync(db,scope,group,suffix,windows) {
       // At sustained saturation keep one volunteer per 64 admissions
       // for optional invitations. No pending first delivery is throttled.
       const user=(slot.quiet || burst) && row && JSON.parse(row.actor_data);
-      if(user?.mode==="answer" && user.emptyKeys && !user.legacyQueue &&
-         user.seen<=now-5 && !user.routed && !renew.has(user.id)){
+      if(idleRespondent(user,now) && !renew.has(user.id)){
         if(!slot.quiet && burst && result.hits%64===0)slot.result=result;
         else {
           result.firstOnly=!!burst;
@@ -486,6 +490,20 @@ async function flushSync(db,scope,group,suffix,windows) {
     for(const slot of slots)slot.result={failed:true,counted:committed};
   }
 }
+
+// Drive each capacity check from the responder's inbox, never from every
+// open question. The CROSS JOIN fixes the order for SQLite with cold stats.
+const openInbox =
+  "from assignments a cross join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u))";
+// Automatic capacity is 3–5. Stop at a fixed bound >= cap. Only
+// candidates strictly below capacity are scored, with exact counts.
+const busy = `(case
+  when users.cap<=3 then (select count(*) from (select 1 ${openInbox} limit 3))
+  when users.cap<=5 then (select count(*) from (select 1 ${openInbox} limit 5))
+  else (select count(*) ${openInbox}) end)`;
+// Every busy slot requires one non-skipped assignment. A bounded
+// upper bound avoids the prompt/response joins for sparse inboxes.
+const hasRoom = `(case when (select count(*) from (select 1 from assignments where u=users.id and skip=0 limit 10))<min(cap,10) then 1 else ${busy}<cap end)`;
 
 export async function api(req, env) {
   const metrics = req.method === "GET" && new URL(req.url).pathname === "/api/sync/events" &&
@@ -612,8 +630,9 @@ async function handle(req, env, usage) {
       ...checks,
     ]);
     usage.counted = true;
+    usage.hits = entry.results[0].hits;
     pressure = budget(
-      entry.results[0].hits,
+      usage.hits,
       entry.meta?.size_after ?? 0,
       usage.date,
     );
@@ -633,12 +652,12 @@ async function handle(req, env, usage) {
   const requestId = req.headers.get("Idempotency-Key");
   const priorAlias=syncRequest && env.stream && aliasesByStream.get(env.stream);
   const aliasHit=priorAlias && priorAlias.sid===sid && now>=priorAlias.at && now-priorAlias.at<15;
-  const needsAlias=path!=="mode" && path!=="viewed";
+  const needsAlias=path!=="mode" && path!=="viewed" && path!=="upload" && path!=="files";
   const readAlias=needsAlias && !aliasHit;
   let me, secret, net, previous, preflightSize, replyParent;
   if (path === "live/check" && !post) {
     if(usage){
-      const shared=!env.trace && await admitSync(db,env.defer,sid,now,usage.date.toISOString().slice(0,7),"",null,[]);
+      const shared=await admitSync(db,env.defer,sid,now,usage.date.toISOString().slice(0,7),"",null,[]);
       if(shared?.failed){
         usage.counted=shared.counted;
         fail("UNAVAILABLE",503);
@@ -756,17 +775,21 @@ async function handle(req, env, usage) {
         and h.kind!='follow' and (h.kind!='adaptive' or not exists(select 1 from responses where p=h.id)
           or (h.u<>a.id and not exists(select 1 from assignments where p=h.id and u=a.id))))
       then 1 end routed` : fastInbox;
-    const fields=["id","created","mode","seen","lang","tags","cap","stream_rev","sync_changes","secret"];
+    // Only sync consumes the revision journal. Media needs just the authenticated
+    // ID; no alias key, activity history or previous command receipts.
+    const fields=syncRequest
+      ? ["id","created","mode","seen","lang","tags","cap","stream_rev","sync_changes","secret"]
+      : path==="upload" || path==="files" ? ["id"] : ["id","created","mode","lang","secret"];
     if(afterReply || receiving)fields.push("routed");
     if(sample)fields.push("monthHits");
     if(initialLive)fields.push("emptyKeys","quietPool");
-    if(!post)fields.push("legacyQueue");
+    if(syncRequest)fields.push("legacyQueue");
     if(syncRequest || path==="prompt")fields.push("asked");
     if(syncRequest)fields.push("premium","marketEpoch");
     if(watched)fields.push("erased");
     if(watchLive)fields.push("writing","offerable");
-    const localFrame=!usage && env.feed?.localHint && !env.trace && !env.hub;
-    const batchCommand=post && ((usage && !env.trace && !env.feed) || localFrame) && (path==="prompt" || path==="reply")
+    const localFrame=!usage && env.feed?.localHint && !env.hub;
+    const batchCommand=post && ((usage && !env.feed) || localFrame) && (path==="prompt" || path==="reply")
       && id.safeParse(requestId).success;
     const commonFields=fields.slice();
     if(parent)fields.push("replyOwner");
@@ -779,7 +802,7 @@ async function handle(req, env, usage) {
         " on conflict(k) do update set n=n+excluded.n where n<? returning n,"+
         "(select "+(grouped?"json_array("+fields.join(",")+")":
           "json_object("+fields.map(f=>"'"+f+"',"+f).join(",")+")")+" from (select a.*,"+(readAlias?"(select v from secrets where k='alias')":"null")+" secret" +
-          (!post ? ",case when a.mode='answer' then exists(select 1 from opinion_queue limit 1) end legacyQueue" : "") +
+          (syncRequest ? ",case when a.mode='answer' then exists(select 1 from opinion_queue limit 1) end legacyQueue" : "") +
           ((syncRequest || path==="prompt") ? questionState : "") +
           (sample ? ",(select hits from request_meter where month=?) monthHits" : "") +
           routed + emptyFields + marketFields +
@@ -811,10 +834,11 @@ async function handle(req, env, usage) {
     const quotaTail=projectionFor(fields,false);
     const socketRead=localFrame && env.stream && !env.syncPool && syncRequest &&
       !sample && !watching && !composing && !url.searchParams.has("work");
+    const batchRead=idleTick && usage && !sample && !env.feed;
     const shared=batchCommand
       ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,
           projectionFor(commonFields,true),[60,suffix.length],false,{parent,key:requestId,prompt:b.p})
-      : socketRead || (idleTick && usage && !sample && !env.trace && !env.feed)
+      : socketRead || batchRead
         ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,quotaTail,quotaArgs,idleTick && capacity.goal===1)
         : null;
     if(shared?.failed){
@@ -881,7 +905,11 @@ async function handle(req, env, usage) {
     if(shared?.refreshed)me.seen=now;
     // Even when the lease expires mid-window and a normal routing sweep
     // becomes mandatory, avoid repeating the optional market scan per slot.
-    if(shared?.firstOnly)capacity.goal=1;
+    // A single admitted reader that missed the 2ms batch must respect
+    // the same sustained-burst cadence. Never defer first-wave dispatch.
+    if(shared?.firstOnly || (!shared && batchRead &&
+        busyReads(db.routingScope ?? db,now,1) && usage.hits%64!==0 &&
+        idleRespondent(me,now)))capacity.goal=1;
     if(shared?.receipt){
       const {u:owner,cachedHash,cachedResult,replyOwner}=shared.receipt;
       if(owner!==me.id)fail("LOGIN",401);
@@ -908,9 +936,9 @@ async function handle(req, env, usage) {
     if(env.defer){try{env.defer(task)}catch{await task}}else await task;
   };
   if(path==="upload" && post){
-    const staged=await stage({req,env,sql,u,now,pressure});
-    await cleanupMedia();
-    return json(staged);
+    const {token,kinds,cleanupDue}=await stage({req,env,sql,u,now,pressure});
+    if(cleanupDue)await cleanupMedia();
+    return json({token,kinds});
   }
   if(path==="files" && !post)return readMedia({env,one,u,url});
   if(path==="emp/replica"){
@@ -1283,14 +1311,6 @@ async function handle(req, env, usage) {
       fail("QUEUE_SATURATED", 429);
     };
   }
-  // Drive each capacity check from the responder's inbox, never from every
-  // open question. The CROSS JOIN fixes the order for SQLite with cold stats.
-  const openInbox =
-    "from assignments a cross join prompts z on a.p=z.id where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch() and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u))";
-  const busy = `(select count(*) ${openInbox})`;
-  // Every busy slot requires one non-skipped assignment. A bounded
-  // upper bound avoids the prompt/response joins for sparse inboxes.
-  const hasRoom = `(case when (select count(*) from (select 1 from assignments where u=users.id and skip=0 limit 10))<min(cap,10) then 1 else ${busy}<cap end)`;
   // The cluster adapter supplies authenticated live IDs. Never accept IDs from a client.
   const liveIds=env.hub?.online;
   const presenceArg=()=>liveIds ? JSON.stringify([...liveIds]) : now-45;
@@ -2122,7 +2142,7 @@ async function handle(req, env, usage) {
       const single=!me.lang.includes(',');
       const available=`(select 1 from users where active=1 and mode='answer'
           and ${present()} and cap>0 and instr(','||users.lang||',',','||${single?'?':'prompts.lang'}||',')>0
-          and ${busy}=0 and not exists(select 1 from assignments a join prompts z on z.id=a.p
+          and not exists(select 1 ${openInbox}) and not exists(select 1 from assignments a join prompts z on z.id=a.p
             where a.u=users.id and a.skip=0 and z.closed=0 and z.expires>unixepoch()
             and a.at>=unixepoch()-45 and not exists(select 1 from responses r where r.p=a.p and r.u=a.u))
           limit 96)`;
@@ -2149,8 +2169,9 @@ async function handle(req, env, usage) {
           where wf.until_ts>unixepoch() and pending.lang=prompts.lang)
         and ${gate}
         and (${extraUntil})>unixepoch()
-        and (select count(*) from assignments pending where pending.p=prompts.id and pending.skip=0
-          and pending.at>unixepoch()-45 and not exists(select 1 from responses r where r.p=pending.p and r.u=pending.u))<${target+2}`;
+        and not exists(select 1 from assignments pending where pending.p=prompts.id and pending.skip=0
+          and pending.at>unixepoch()-45 and not exists(select 1 from responses r where r.p=pending.p and r.u=pending.u)
+          limit 1 offset ${target+1})`;
       const options=await all(`select prompts.id,prompts.tag,${takenAliases} ${guardExtra}
         order by ${unified ? (env.FF_EMP_MUTATIONS_PAUSED==="true" ? moreDraw.replace("then 0 else prompts.priority","or exists(select 1 from metered_extra where p=prompts.id) then 0 else prompts.priority") : fundedDraw) : "(select count(distinct u) from responses where p=prompts.id),prompts.created desc"} limit 8`,u,...supplyArgs);
       const best=options.sort((a,b)=>overlap(b.tag,me.tags)-overlap(a.tag,me.tags))[0];
@@ -2211,10 +2232,15 @@ async function handle(req, env, usage) {
           u,
         ),
         cached ? null : Array.of(
-          "select kind,at,case when dst=? then amount else -amount end delta from movements where (src=? and src!='mint') or dst=? order by at desc,id desc limit 25",
-          u,
-          u,
-          u,
+          // CHECK(src<>dst) makes the two index streams disjoint. SQLite
+          // merges them in descending time order, using id for ties.
+          `select kind,at,delta from (
+            select id,kind,at,-amount delta from movements where src=? and src!='mint'
+            union all
+            select id,kind,at,amount delta from movements where dst=?
+            order by at desc,id desc limit 25
+          )`,
+          u,u,
         ),
         // Same read transaction, one result for events, credential IDs and cache validation.
         Array.of(`select

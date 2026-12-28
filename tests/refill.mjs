@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID as id } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { database } from "./db.mjs";
-import worker from "../dist/worker.mjs";
-const DB = database(),
+import { checkpoint, migrateSQLite } from "./qa/schema.mjs";
+import worker from "../dist/server/index.js";
+const DB = migrateSQLite(database(null, checkpoint)),
   q = (s) => DB.raw.prepare(s),
   origin = "https://example.org";
 const now = Math.floor(Date.now() / 1000);
@@ -155,7 +156,10 @@ DB.batch = (statements) => {
   if (
     !arrival &&
     rows.some((row) =>
-      row.results?.some((r) => r.replyOwner && r.hasWaiting === 0),
+      row.results?.some((r) => {
+        const actor = r.actor_data && JSON.parse(r.actor_data);
+        return actor?.id === b.u && actor.replyOwner && !pending().length;
+      }),
     )
   )
     arrival = ask();

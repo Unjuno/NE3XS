@@ -2,7 +2,7 @@
 import {snapshot} from "../nexus/snapshot.mjs";
 import { notices } from "../nexus/notice.mjs";
 export { Notice } from "../nexus/notice.mjs";
-import { diagnostics, continuous, measureBinding } from "../nexus/diagnostic.mjs";
+import { continuous, measureBinding } from "../nexus/diagnostic.mjs";
 import { meter } from "../nexus/economy.mjs";
 import { syncPool } from "../nexus/sync-pool.mjs";
 const measuredDB = continuous();
@@ -90,17 +90,15 @@ const worker = {
     const url = new URL(request.url),
       path = url.pathname;
     if(path==="/api/maintenance/v64" && request.method==="GET")return snapshot(request,env);
-    const trace = path.startsWith("/api/") && request.headers.get("cookie")?.includes("__Host-ne3xs_diag=")
-      ? await diagnostics(request, env.DB, Date.now()) : null;
     const channel=path==="/api/live"?"socket":path.startsWith("/api/")?"http":"assets";
     // Only a trusted test runtime can supply this binding. Never trust a client run ID.
     const observer = Reflect.get(env,"NE3XS_TEST_OBSERVER");
-    const source = trace?.DB ?? env.DB;
+    const source = env.DB;
     const scoped = typeof observer==="function"
       ? measureBinding(source,channel,(m:{rows_read?:number,rows_written?:number})=>observer(channel,m?.rows_read,m?.rows_written)).DB
       : source;
     const owner=Reflect.get(env,"NE3XS_SYNC_OWNER");
-    const pool=channel==="socket" && !trace && !observer && owner?.DB===source && source
+    const pool=channel==="socket" && !observer && owner?.DB===source && source
       ? poolFor(owner,source) : undefined;
     const db = pool?.db ?? measuredDB(scoped,channel);
     const asset =
@@ -142,7 +140,6 @@ const worker = {
       notices: notices(Reflect.get(env,"NE3XS_NOTICES"),execution),
       feed: Reflect.get(env,"NE3XS_RECOVERY_FEED"),
       hub: Reflect.get(env,"NE3XS_HUB"),
-      trace,
       pressure,
       meterInBatch,
       FF_EMP_MUTATIONS_PAUSED: Reflect.get(env, "FF_EMP_MUTATIONS_PAUSED"),
@@ -222,7 +219,6 @@ const worker = {
           : "no-store",
     );
     if (path.startsWith("/api/") && !response.ok) response.headers.set("X-Ne3xs-Origin","worker");
-    if (trace) response.headers.set("X-Ne3xs-Trace", JSON.stringify(trace.report()));
     return response;
   },
 };

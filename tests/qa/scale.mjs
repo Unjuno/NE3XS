@@ -6,6 +6,7 @@
 // "targeted": poll exactly the initial recipients signaled by the real router.
 // "all": every answerer polls once in bounded waves in random insertion order.
 // The asker poll follows the replies. No socket, network or human delays.
+// RETRY_VIEWS=1 retries only explicitly rate-limited receipts at the next minute.
 // WORKER=1 after npm run build dispatches independent requests to dist in workerd.
 // In that mode targeted is an oracle (read initial recipient IDs via QA SQL).
 import { workerFixture, localHttp } from "./worker-fixture.mjs";
@@ -43,6 +44,7 @@ const options = {
   concurrency,
   seenAge: age,
   rolling: process.env.ROLLING === "1",
+  retryViews: process.env.RETRY_VIEWS === "1",
   timeoutSeconds: timeout,
   node: process.version,
   cpu: cpus()[0]?.model,
@@ -190,7 +192,7 @@ async function run(db) {
     notify() {},
   };
   const elapsed = () => performance.now() - started;
-  async function call(phase, who, path, body) {
+  async function call(phase, who, path, body, key = uuid(), retries = 0) {
     const meter = compiled ? null : measureBinding(db, "http");
     const endpoint = "https://example.org/api/" + path;
     const init = {
@@ -201,7 +203,7 @@ async function run(db) {
         "X-NE3XS-UI": "simple",
         "content-type": "application/json",
         Origin: "https://example.org",
-        "Idempotency-Key": uuid(),
+        "Idempotency-Key": key,
       },
       body: JSON.stringify(body),
     };
@@ -216,17 +218,31 @@ async function run(db) {
     const m = compiled
       ? JSON.parse(response.headers.get("x-lab-d1"))
       : meter.report();
+    assert(m.complete, phase + " D1 measurement incomplete");
+    for (const out of [(phases[phase] ??= {}), total]) {
+      out.requests = (out.requests ?? 0) + 1;
+      if (compiled)
+        out.responseBodyBytes = (out.responseBodyBytes ?? 0) + response.bodyBytes;
+      for (const key of ["calls", "statements", "rowsRead", "rowsWritten"])
+        if (key in m) out[key] = (out[key] ?? 0) + m[key];
+    }
+    if (
+      options.retryViews && path === "viewed" && response.status === 429 &&
+      value.error === "QUEUE_SATURATED" && value.limitReason === "write" &&
+      retries < 5
+    ) {
+      // Preserve the original command and receipt order. Count every
+      // rejected request, including DB cost and elapsed time, before retry.
+      const wait = 60000 - (Date.now() % 60000) + 50;
+      phases.viewed.writeThrottles = (phases.viewed.writeThrottles ?? 0) + 1;
+      await new Promise(resolve => setTimeout(resolve, wait));
+      return call(phase, who, path, body, key, retries + 1);
+    }
     assert.equal(
       response.status,
       200,
       phase + " " + response.status + " " + (value.error ?? ""),
     );
-    assert(m.complete, phase + " D1 measurement incomplete");
-    for (const out of [(phases[phase] ??= {}), total]) {
-      out.requests = (out.requests ?? 0) + 1;
-      for (const key of ["calls", "statements", "rowsRead", "rowsWritten"])
-        if (key in m) out[key] = (out[key] ?? 0) + m[key];
-    }
     if (path === "sync/events") {
       assert.equal(value.local, mac("local:" + who.u), "cross-account sync");
       assert.equal(

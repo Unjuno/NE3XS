@@ -8,7 +8,7 @@ import { database } from "../db.mjs";
 import { checkpoint, migrateSQLite } from "./schema.mjs";
 
 const digest = (token) => createHash("sha256").update(token).digest("hex");
-function setup(t) {
+function setup(t, headroom) {
   const db = migrateSQLite(database(null, checkpoint)),
     { raw } = db;
   t.after(() => raw.close());
@@ -36,7 +36,7 @@ function setup(t) {
       new Request("https://example.test/api/sync/events" + query, {
         headers: { cookie: "__Host-ne3xs=" + token, "X-NE3XS-Client": "1" },
       }),
-      { DB: db, meterInBatch: true },
+      { DB: db, meterInBatch: true, headroom },
     );
     return { status: response.status, ...(await response.json()) };
   };
@@ -333,4 +333,36 @@ test("a burst excludes disabled accounts and tolerates an unconfirmed presence r
       .get().n,
     1,
   );
+});
+
+test("an isolated read in a sustained HTTP burst shares the existing optional invitation cadence", async t => {
+  pin(t);
+  const { raw, account, session, sync, total } = setup(t, {
+    enter(){}, leave(){}, read(){ return {goal:5, fan:3, wave:12}; }
+  });
+  const users = Array.from({ length: 256 }, () => session(account("warm")));
+  const owner = account("owner"), first = account("first");
+  const idle = account("idle"), volunteer = account("volunteer"), p = uuid();
+  const read = session(idle), next = session(volunteer);
+  raw.exec("insert or replace into config values('gc',unixepoch()+600)");
+  raw.prepare("insert into request_meter values(?,62)").run(new Date().toISOString().slice(0,7));
+  assert((await Promise.all(users.map(token => sync(token)))).every(r => r.status === 200));
+  assert.equal(total(),318);
+  raw.prepare("update users set mode='ask' where id=?").run(owner);
+  raw.prepare("update users set seen=unixepoch()-6 where id in (?,?)").run(idle,volunteer);
+  raw.prepare("insert into prompts values(?,?,'post','[]','ja','','adaptive',3,0,unixepoch()-30,unixepoch()+600,0)").run(p,owner);
+  raw.prepare("insert into assignments values(?,?,?,unixepoch()-20,0)").run(p,first,"first");
+  raw.prepare("insert into responses values(?,?,?,'reply',unixepoch()-10,null,0)").run(uuid(),p,first);
+  const skipped = await sync(read);
+  assert.equal(skipped.status,200);
+  assert.equal(skipped.prompts.length,0);
+  const offered = await sync(next);
+  assert.equal(offered.status,200);
+  assert.deepEqual(offered.prompts.map(r => r.id),[p]);
+  // A first delivery is never suppressed, even between volunteer slots.
+  const urgent = uuid();
+  raw.prepare("insert into prompts values(?,?,'post','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+600,0)").run(urgent,owner);
+  raw.prepare("insert into assignments values(?,?,?,unixepoch(),0)").run(urgent,idle,"recipient");
+  assert.deepEqual((await sync(read)).prompts.map(r => r.id),[urgent]);
+  assert.equal(total(),321);
 });

@@ -66,9 +66,10 @@ for (const [volume, waiting, slots, rate] of [
   });
 }
 import { database } from "./db.mjs";
+import { checkpoint, migrateSQLite } from "./qa/schema.mjs";
 import { createHash, randomUUID as id } from "node:crypto";
 import { api } from "../nexus/api.mjs";
-const DB = database(),
+const DB = migrateSQLite(database(null, checkpoint)),
   q = (s) => DB.raw.prepare(s),
   M = 1e6,
   now = Math.floor(Date.now() / 1000);
@@ -134,7 +135,7 @@ const p = {
   bounty: 0,
   days: 1,
 };
-q("update market set fee=3,sampled=unixepoch()").run();
+
 assert.equal((await call(a, "prompt", p)).error, "PRICE_CHANGED");
 const k = id(),
   paid = { ...p, fee: 3 };
@@ -156,18 +157,31 @@ assert.equal(
 const r = (await sync(a)).replies[0].id;
 assert.equal((await call(a,"rtc/invite",{r})).status,403);
 assert.equal((await sync(a)).balance,7*M);
-assert.equal(
-  (await call(a, "prompt", { ...p, follow: r, parent: first.id, fee: 2 }))
-    .status,
-  200,
+// The legacy 2 EMP follow-up can only be replayed from its old receipt.
+// New posts are independent. A rejected branch must not incur a charge.
+const legacy = {
+  fee: 2, body: p.body, context: [], parent: first.id, follow: r, lang: p.lang,
+  tag: p.tag, kind: p.kind, n: p.n, priority: 0, days: 1, bounty: 0,
+};
+assert.deepEqual(await call(a, "prompt", legacy), {status: 400, error: "INVALID_INPUT"});
+const oldKey = id(), oldReceipt = {ok: true, id: id()};
+q("insert into idempotency_keys values(?,?,?,?,?)").run(
+  a.u, oldKey, createHash("sha256").update("prompt" + JSON.stringify(legacy)).digest("hex"),
+  JSON.stringify(oldReceipt), now,
 );
-assert.equal((await sync(a)).balance, 5 * M);
+assert.deepEqual(await call(a, "prompt", legacy, oldKey), {...oldReceipt, status: 200});
+assert.equal((await sync(a)).balance, 7 * M);
+assert.equal(q("select count(*) n from prompts").get().n, 1);
+const second = await call(a, "prompt", paid);
+assert.equal(second.status, 200);
+assert.notEqual(second.id, first.id);
+assert.equal((await sync(a)).balance, 4 * M);
 assert.equal(q("select sum(delta_micro_emp) n from ledger_entries").get().n, 0);
 console.log(
-  "PASS fee confirmation, idempotency, follow-up, retired media, conservation",
+  "PASS fee confirmation, idempotency, legacy receipt, retired branches and RTC, conservation",
 );
 // Budget guard as observed through the public worker, simulated UTC reset.
-import worker from "../dist/worker.mjs";
+import worker from "../dist/server/index.js";
 const month = new Date().toISOString().slice(0, 7);
 q("insert or replace into request_meter values(?,430000)").run(month);
 async function metered(payload) {
@@ -203,17 +217,28 @@ q("insert into sessions values(?,?,unixepoch()+600)").run(
   createHash("sha256").update(fresh.token).digest("hex"),
   fresh.u,
 );
-q("update market set fee=1,sampled=unixepoch()").run();
+
 assert.equal((await sync(fresh)).fee, 0);
-assert.equal((await sync(a)).fee, 1);
-assert.equal((await call(fresh, "prompt", p)).status, 200);
+assert.equal((await sync(a)).fee, 3);
+const free = await call(fresh, "prompt", p);
+assert.equal(free.status, 200);
+assert.equal((await call(fresh, "prompt", p)).error, "PRICE_CHANGED");
+assert.equal((await sync(fresh)).fee, 3);
+// Advance only this synthetic account beyond the rolling 24-hour slot.
+q("update prompts set created=created-86401, expires=expires-86401 where id=?").run(free.id);
+q("update limits set expires=unixepoch()-1 where k=?").run(fresh.u + ":free-question");
+const reopened=await sync(fresh);
+assert.equal(reopened.dailyFree, true);
+assert.equal(reopened.fee, 0);
 const contenders = await Promise.all(
   Array.from({ length: 4 }, () => call(fresh, "prompt", p)),
 );
 assert.equal(contenders.filter((c) => c.status === 200).length, 1);
-assert.equal((await sync(fresh)).fee, 1);
+assert.ok(contenders.filter(c=>c.status!==200).every(c=>c.status===409 && c.error==="PRICE_CHANGED"));
+assert.equal((await sync(fresh)).fee, 3);
+assert.equal(q("select count(*) n from movements where src=? or dst=?").get(fresh.u,fresh.u).n, 0);
 assert.equal((await sync(fresh)).balance, 0);
 assert.equal((await call(fresh, "prompt", p)).error, "PRICE_CHANGED");
 console.log(
-  "PASS uncredited newcomer: two waivers under concurrent submissions, no mint",
+  "PASS uncredited newcomer: first use, one waiver per rolling day under concurrent submissions, no mint",
 );

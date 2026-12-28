@@ -71,32 +71,6 @@ export function measureBinding(db, transport, observe) {
   };
 }
 
-// A time-limited, test-browser-only switch. Does not authorize any API.
-export async function diagnostics(req, db, start) {
-  if (start > 1797900471815) return null;
-  const label = req.headers
-    .get("cookie")
-    ?.match(/(?:^|; *)__Host-ne3xs_diag=([a-f0-9]{64})(?:;|$)/)?.[1];
-  if (!label) return null;
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(label),
-  );
-  const hex = Array.from(new Uint8Array(hash), (v) =>
-    v.toString(16).padStart(2, "0"),
-  ).join("");
-  if (
-    hex !== "disabled-in-public-snapshot"
-  )
-    return null;
-  const scope = measureBinding(db, "http");
-  return {
-    DB: scope.DB,
-    frame: () => measureBinding(db, "ws"),
-    report: () => ({ ...scope.report(), workerMs: Date.now() - start }),
-  };
-}
-
 // Worker-local counters. No SQL, parameters or session identifiers.
 // Emit on the first operation, then every 64 statements or 30s of activity.
 export function continuous(report = row => console.info("NE3XS D1",JSON.stringify(row))) {

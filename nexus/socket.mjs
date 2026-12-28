@@ -221,7 +221,6 @@ export async function socket(req, env) {
       if(release){owner=user;if(!env.notices)server.send(channel.localHint?'["local"]':'["inbox"]')}
     };
   }
-  const upgradeTrace = env.trace?.report();
   const end = Date.now() + 1200000;
   const diff = encoder(compact);
   let reading = false;
@@ -262,13 +261,10 @@ export async function socket(req, env) {
       if (incremental) locked = reading = true;
       pending++;
       counted = true;
-      const trace = env.trace?.frame();
-      const db = trace?.DB ?? env.DB;
-      let runtime = trace ? { ...env, DB: db } : env;
+      let runtime = env;
       if(Date.now()-checked>=60000){
         if(write){
-          await refreshPressure(db);
-          runtime=trace ? {...env,DB:db} : env;
+          await refreshPressure(env.DB);
         }else{
           // Sample the meter inside the validated read instead of a separate round trip.
           runtime={...runtime,onSample:(level,at)=>{
@@ -298,9 +294,7 @@ export async function socket(req, env) {
         message.full.replies=message.full.replies.map(r=>ids.has(r.id)&&r.body?
           {...r,body:undefined,reuse:true}:r);
       }
-      const result = [key, response.status, message];
-      if (trace) result.push({ ...trace.report(), upgrade: upgradeTrace });
-      server.send(JSON.stringify(result));
+      server.send(JSON.stringify([key, response.status, message]));
       if(unwatch && !announced && response.ok){
         announced=true;
         server.send(env.hub.online ? '["watch",1]' : '["watch"]');
@@ -316,8 +310,7 @@ export async function socket(req, env) {
       if (counted) pending--;
     }
   });
-  return new Response(null, { status: 101, webSocket: client,
-    ...(upgradeTrace ? { headers: { "X-Ne3xs-Trace": JSON.stringify(upgradeTrace) } } : {}) });
+  return new Response(null, { status: 101, webSocket: client });
 }
 
 // Best-effort, isolate-local wakeups only. No data or authorization is cached.

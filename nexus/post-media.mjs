@@ -1,5 +1,6 @@
 // A staged bundle is invisible until the same transaction as its post commits.
 const cap=2*1024*1024, prefix="posts/v1/";
+const ivBytes=12, tagBytes=16;
 const bad=(message,status=400)=>{throw Object.assign(Error(message),{status})};
 const packKey=(token,i)=>prefix+token+"/"+i;
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -24,14 +25,25 @@ export async function stage({req,env,sql,u,now,pressure}){
   const total=sizes.reduce((a,b)=>a+b,0);
   if(!req.body||req.headers.get("Content-Type")!=="application/octet-stream")bad("MEDIA_FORMAT");
   // Cap both declared and streamed lengths before writing anything to storage.
-  const buf=new Uint8Array(total), reader=req.body.getReader();
-  let pos=0;
+  // Reserve the IV and GCM tag in each slot. Once encrypted, overwrite
+  // that slot with its original wire format instead of allocating another
+  // bundle's worth of output. Do not allocate later slots for a short stream.
+  const blobs=[], reader=req.body.getReader();
+  let pos=0, slot=0, offset=0;
   try{
     for(;;){
       const {done,value}=await reader.read();
       if(done)break;
       if(pos+value.length>total)bad("MEDIA_LIMIT",413);
-      buf.set(value,pos);pos+=value.length;
+      for(let start=0;start<value.length;){
+        const part=blobs[slot]??=new Uint8Array(sizes[slot]+ivBytes+tagBytes);
+        const n=Math.min(sizes[slot]-offset,value.length-start);
+        part.set(n===value.length?value:value.subarray(start,start+n),offset);
+        start+=n;
+        offset+=n;
+        if(offset===sizes[slot]){slot++;offset=0;}
+      }
+      pos+=value.length;
     }
   }catch(error){
     // Stop reading an oversized or broken upload. Cancellation is best-effort:
@@ -42,9 +54,7 @@ export async function stage({req,env,sql,u,now,pressure}){
     reader.releaseLock();
   }
   if(pos!==total)bad("MEDIA_FORMAT");
-  pos=0;
-  const blobs=sizes.map(n=>buf.subarray(pos,pos+=n));
-  const kinds=blobs.map(kind).join("");
+  const kinds=blobs.map((part,i)=>kind(part.subarray(0,sizes[i]))).join("");
   const token=crypto.randomUUID(),raw=crypto.getRandomValues(new Uint8Array(32));
   const key=await aes(raw);
   const allowed=await sql("insert into limits values(?,1,?) on conflict(k) do update set n=n+1 where n<30 returning n",
@@ -55,15 +65,20 @@ export async function stage({req,env,sql,u,now,pressure}){
   if(!reserved)bad("LOGIN",401);
   try {
     for(let i=0;i<blobs.length;i++){
-      const iv=crypto.getRandomValues(new Uint8Array(12)),name=packKey(token,i);
-      const sealed=await crypto.subtle.encrypt(alg(iv,name),key,blobs[i]);
-      const out=new Uint8Array(12+sealed.byteLength);
-      out.set(iv);out.set(new Uint8Array(sealed),12);
-      await env.BUCKET.put(name,out);
+      const iv=crypto.getRandomValues(new Uint8Array(ivBytes)),name=packKey(token,i);
+      const part=blobs[i];
+      const sealed=await crypto.subtle.encrypt(alg(iv,name),key,part.subarray(0,sizes[i]));
+      part.set(iv);part.set(new Uint8Array(sealed),ivBytes);
+      await env.BUCKET.put(name,part);
+      blobs[i]=null;
     }
     // Retirement can race the object writes, including the final put.
-    const valid=await sql("select 1 as ok from post_media where token=? and secret is not null and expires>unixepoch()",token).first();
+    // Probe the expiry index in the existing final check. A due sweep
+    // still re-reads its own deletion list and handles cleanup failures.
+    const valid=await sql(`select exists(select 1 from post_media where expires<=unixepoch()) cleanupDue
+      from post_media where token=? and secret is not null and expires>unixepoch()`,token).first();
     if(!valid)bad("MEDIA_UNAVAILABLE",409);
+    return {token,kinds,cleanupDue:valid.cleanupDue};
   } catch(error) {
     await Promise.allSettled([
       env.BUCKET.delete(blobs.map((_,i)=>packKey(token,i))),
@@ -71,7 +86,6 @@ export async function stage({req,env,sql,u,now,pressure}){
     ]);
     throw error;
   }
-  return {token,kinds};
 }
 export async function readMedia({env,one,u,url}){
   const post=url.searchParams.get("post"),slot=url.searchParams.get("slot");
@@ -88,7 +102,7 @@ export async function readMedia({env,one,u,url}){
   const name=packKey(row.token,slot),obj=await env.BUCKET.get(name);
   if(!obj)bad("NOT_FOUND",404);
   const buf=new Uint8Array(await obj.arrayBuffer());
-  const plain=await crypto.subtle.decrypt(alg(buf.slice(0,12),name),await aes(bytes(row.secret)),buf.subarray(12));
+  const plain=await crypto.subtle.decrypt(alg(buf.subarray(0,ivBytes),name),await aes(bytes(row.secret)),buf.subarray(ivBytes));
   return new Response(plain,{headers:{"Content-Type":row.kinds[slot]==="i"?"image/jpeg":"audio/wav","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"}});
 }
 export async function sweepMedia({DB,BUCKET}){

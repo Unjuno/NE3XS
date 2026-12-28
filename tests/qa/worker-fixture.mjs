@@ -84,6 +84,7 @@ export async function localHttp(mf) {
           res.on("end", () =>
             resolve({
               status: res.statusCode,
+              bodyBytes: Buffer.byteLength(bytes),
               headers: { get: (key) => res.headers[key] },
               json() {
                 if (!bytes.startsWith("{"))
