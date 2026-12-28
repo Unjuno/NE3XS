@@ -1,5 +1,7 @@
 # Optimization review candidate — 2026-12-28 JST
 
+**Historical checkpoint at a770823.** See [subsequent non-UI changes and measurements](BACKEND-2026-12-28.md) for fixes to second-wave dispatch, economics tests, request accounting experiments and updated release blockers.
+
 **Overall UNCERTAIN. Do not deploy or merge to main.** Product scope: [baseline](PRODUCT_BASELINE-2026-12-27.md); conflicts: [reconciliation](SPEC_RECONCILIATION-2026-12-28.md). Machine-readable synthetic workload output: [results](optimization-2026-12-28-results.json).
 
 ## 1. Baseline and audit scope

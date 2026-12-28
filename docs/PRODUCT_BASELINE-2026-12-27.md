@@ -11,6 +11,10 @@ Status: owner-directed product decisions recorded from the 2026-12-27 discussion
 - Remove unnecessary manual pause/resume of submitted posts where dependency analysis confirms safe removal; retain cancellation, expiration, safety stops and responder availability controls. Games remain out of scope. Do not assume optional EMP replication, tips or other economy features are approved for removal; evaluate separately.
 - Initial capacity objective: 10,000 users; longer-term objective: 100,000 active users. DAU/MAU, concurrency, traffic mix and budget must be specified separately; account count is not evidence of active-user capacity.
 
+## Owner clarification (2026-12-28) — media delivery
+
+People must be able to exchange supported images and audio with their text. Keep the service usable while reducing the server work needed to deliver those messages. P2P was proposed to lower server load. Adoption of a particular transport or an increase in peer traffic is not a success criterion. Compare successful authorized deliveries, delays, retries and server costs, including relays, under the same availability conditions. Do not require both people to stay online as a new product condition. No change to privacy, retention or release gates is authorized here. See [open decisions](SPEC_RECONCILIATION-2026-12-28.md).
+
 ## Separate specification from implementation
 Product requirements describe observable behavior and invariants, not mandatory algorithms, SQL indexes, transport, cache sizes, fan-out or UI internals. Keep implementation design and optimization plan separate. Do not silently change product behavior to improve benchmarks. Existing protocol and safety requirements remain binding until explicitly reconciled. Record conflicts with MASTER_SPEC.md and domain specs (notably legacy media suite, manual routing, AI roadmap, DAG/rating requirements and human-label presentation); do not silently revive obsolete features or treat this record as permission to weaken safeguards.
 
