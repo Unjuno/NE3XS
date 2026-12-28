@@ -368,10 +368,49 @@ function idleRespondent(user, now) {
   return user?.mode==="answer" && user.emptyKeys && !user.legacyQueue &&
     user.seen<=now-5 && !user.routed;
 }
+// Concurrent local sockets need the same market snapshot, after their
+// presence writes. No actor data, response bodies or request handles cross
+// contexts. Work accounting, resets, cursor acks and live directories stay
+// on the individual path. Each caller still runs its own guarded routing.
+const pulseWindows=new WeakMap();
+async function sharedPulse(db, defer, now, actor, probe) {
+  const scope=db.routingScope??db;
+  let group=pulseWindows.get(scope);
+  if(group && group.now===now && group.count<64){
+    group.count++;
+    if(actor)group.updates.push(actor);
+    const until=Date.now()+10000;
+    for(let ms=3;!group.result && !group.failed && Date.now()<until;ms=Math.min(25,ms*2))
+      await new Promise(resolve=>setTimeout(resolve,ms));
+    if(!group.result)fail("UNAVAILABLE",503);
+    return group.result;
+  }
+  group={now,count:1,updates:actor?[actor]:[]};
+  pulseWindows.set(scope,group);
+  const task=(async()=>{
+    try{
+      await new Promise(resolve=>setTimeout(resolve,2));
+      if(pulseWindows.get(scope)===group)pulseWindows.delete(scope);
+      const updates=group.updates;
+      const statements=updates.length
+        ? [db.prepare("update users set seen=? where id in (select value from json_each(?))")
+             .bind(now,JSON.stringify(updates)),probe]
+        : [probe];
+      const result=(await db.batch(statements)).at(-1);
+      return group.result={...result.results[0],size:result.meta?.size_after};
+    }catch{
+      group.failed=true;
+      fail("UNAVAILABLE",503);
+    }
+  })();
+  if(defer)defer(task);
+  return task;
+}
+
 const upgrades=new WeakMap(),syncWindows=new WeakMap(),postWindows=new WeakMap(),replyWindows=new WeakMap();
-async function admitSync(db, defer, sid, now, month, suffix, projection, args, quiet, write, idleActor) {
+async function admitSync(db, defer, sid, now, month, suffix, projection, args, quiet, write, idleActor, actor) {
   const scope=db.routingScope ?? db;
-  const slot={sid,quiet,write,idleActor};
+  const slot={sid,quiet,write,idleActor,actor};
   const windows=projection===null ? upgrades : write ? (write.parent ? replyWindows : postWindows) : syncWindows;
   let group=windows.get(scope);
   if (!group || group.now!==now || group.month!==month ||
@@ -442,22 +481,23 @@ async function flushSync(db,scope,group,suffix,windows) {
     }
     const accepted=new Map();
     for(const row of admitted.results)if(row.actor_data){
-      const id=JSON.parse(row.actor_data).id;
+      const actorData=JSON.parse(row.actor_data), id=actorData.id;
       if(!accepted.has(id))accepted.set(id,[]);
-      accepted.get(id).push(row);
+      accepted.get(id).push({row,actorData});
     }
     const firstHit=usage ? usage.results[0].hits-slots.length+1 : 0;
-    const renew=new Map();
+    const renew=new Map(), prune=[];
     const burst=month && !write && busyReads(scope,now,accepted.size);
     for(const [index,slot] of slots.entries()){
       const identity=users.get(index);
-      const row=accepted.get(identity?.u)?.pop();
-      const result={hits:firstHit+index,size:usage?.meta?.size_after,receipt:write && row && identity,
+      const {row,actorData}=accepted.get(identity?.u)?.pop()??{};
+      if(!month && !write && row?.n===1 && identity.u===slot.actor)prune.push(identity.u);
+      const result={actorData,hits:firstHit+index,size:usage?.meta?.size_after,receipt:write && row && identity,
         check:[{results:row?[row]:[],meta:admitted.meta}]};
       // Only admitted, empty, high-load inboxes can share a refresh.
       // At sustained saturation keep one volunteer per 64 admissions
       // for optional invitations. No pending first delivery is throttled.
-      const user=(slot.quiet || burst || slot.idleActor) && row && JSON.parse(row.actor_data);
+      const user=(slot.quiet || burst || slot.idleActor) && actorData;
       // Socket frames share only the otherwise per-user empty-inbox CAS.
       // Do not use the HTTP burst policy, or renew a reassigned session.
       const idleSocket=slot.idleActor && user?.id===slot.idleActor &&
@@ -496,6 +536,16 @@ async function flushSync(db,scope,group,suffix,windows) {
       }catch{ /* use normal per-request refresh */ }
     }
     for(const {slot,result} of renew.values())slot.result=result;
+    // Reclaim only this actor's expired read bucket, once at a minute
+    // boundary. Scattered clients and missed deletes still use normal GC.
+    // No free-question, reward, write, or live quota key is eligible.
+    if(prune.length){
+      try{
+        await db.prepare(`delete from limits where k in (
+          select value||? from json_each(?)) and expires<unixepoch()`)
+          .bind(":r"+(Math.floor(now/60)-3),JSON.stringify(prune)).run();
+      }catch{ /* maintenance is independent of the committed admission */ }
+    }
   } catch {
     for(const slot of slots)slot.result={failed:true,counted:committed};
   }
@@ -835,8 +885,8 @@ async function handle(req, env, usage) {
             ? `,exists(select 1 from composing t join prompts h on h.id=t.p join assignments i on i.p=t.p and i.u=t.u where t.p=? and h.u=a.id and i.skip=0 and t.until_ts>unixepoch() and not exists(select 1 from blocks where (u=t.u and v=a.id) or (v=t.u and u=a.id))) writing,
                 ${sameWait?"case when a.seen>? or a.seen=? then null else ":""}exists(select 1 from prompts h where h.closed=0 and h.expires>unixepoch()
                 and h.kind='adaptive' and h.u<>a.id
-                and not exists(select 1 from assignments where p=h.id and u=a.id)
-                and not exists(select 1 from responses where p=h.id))${sameWait?" end":""} offerable`
+                and not exists(select 1 from responses where p=h.id)
+                and not exists(select 1 from assignments where p=h.id and u=a.id))${sameWait?" end":""} offerable`
             : "") +
           (packed?"":parent) +
           (views ? ",(select json_group_array(r.u) from responses r join prompts p on p.id=r.p where r.id in (select value from json_each(?)) and p.u=a.id and r.u<>a.id) viewTarget" : path==="viewed" ? ",(select json_object('r',r.u,'p',p.u) from responses r join prompts p on p.id=r.p where r.id=?) viewTarget" : "") +
@@ -865,7 +915,7 @@ async function handle(req, env, usage) {
       ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,
           projectionFor(commonFields,true),[60,suffix.length],false,{parent,key:requestId,prompt:b.p})
       : socketRead || batchRead
-        ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,quotaTail,quotaArgs,(idleTick || !!idleActor) && capacity.goal===1,null,idleActor)
+        ? await admitSync(db,env.defer,sid,now,usage?.date.toISOString().slice(0,7),suffix,quotaTail,quotaArgs,(idleTick || !!idleActor) && capacity.goal===1,null,idleActor,env.socketActor)
         : null;
     if(shared?.failed){
       if(usage)usage.counted=shared.counted;
@@ -926,7 +976,7 @@ async function handle(req, env, usage) {
     const row=check[0].results[0];
     if(!grouped && !row.actor_data)fail("LOGIN",401);
     me=grouped ? Object.fromEntries(fields.map((field,i)=>[field,row.values[i]])) :
-      JSON.parse(row.actor_data);
+      shared?.actorData ?? JSON.parse(row.actor_data);
     if(env.socketActor && me.id!==env.socketActor)fail("LOGIN",401);
     if(shared?.refreshed)me.seen=now;
     // Even when the lease expires mid-window and a normal routing sweep
@@ -1575,11 +1625,15 @@ async function handle(req, env, usage) {
         const reserves=rankedCandidates.filter(c=>!picked.includes(c.id));
         rankedCandidates.splice(0,rankedCandidates.length,...order,...reserves);
       }
+      // A sweep and a direct delivery can pick the same free reader.
+      // Recheck current load across four candidates for a contested first slot.
+      const firstSlot=firstPass || (!target && !matcher && !p.occupied &&
+        p.kind==="adaptive" && !p.preferred && wave===1);
       const sorted = rankedCandidates.slice(
         0,
-        firstPass && p.kind === "adaptive" ? 4 : slots,
+        firstSlot && p.kind === "adaptive" ? 4 : slots,
       );
-      if (firstPass && !p.preferred && wave === 1 && sorted.length) {
+      if (firstSlot && !p.preferred && wave === 1 && sorted.length) {
         // Contention fallback: one ordered, guarded INSERT, with no capacity
         // reservation between candidate scoring and commit.
         const signingKey = await routingKey(secret);
@@ -1710,17 +1764,17 @@ async function handle(req, env, usage) {
       where viewer.id=? and viewer.active=1 and viewer.mode='ask'
       and own.closed=0 and own.expires>unixepoch() and (own.created>unixepoch()-300 or not exists(select 1 from responses where p=own.id))
       and prompts.u<>viewer.id and prompts.closed=0 and prompts.expires>unixepoch()
-      and not exists(select 1 from composing t join assignments i on i.p=t.p and i.u=t.u and i.skip=0 where t.p=prompts.id and t.until_ts>unixepoch() and t.started>unixepoch()-7 and not exists(select 1 from blocks where (u=t.u and v=prompts.u) or (v=t.u and u=prompts.u)))
       and prompts.kind='adaptive' and instr(','||viewer.lang||',',','||prompts.lang||',')>0
       and not exists(select 1 from responses where p=prompts.id)
+      and (select count(*) from assignments where p=prompts.id and skip=0) <
+       case when prompts.created>unixepoch()-15 then 3 when prompts.created>unixepoch()-45 then 6 else 10 end
+      and not exists(select 1 from composing t join assignments i on i.p=t.p and i.u=t.u and i.skip=0 where t.p=prompts.id and t.until_ts>unixepoch() and t.started>unixepoch()-7 and not exists(select 1 from blocks where (u=t.u and v=prompts.u) or (v=t.u and u=prompts.u)))
       and not exists(select 1 from assignments where p=prompts.id and u=viewer.id)
       and not exists(select 1 from assignments a cross join prompts z on z.id=a.p
          where a.u=viewer.id and a.skip=0 and z.closed=0 and z.expires>unixepoch()
          and not exists(select 1 from responses r where r.p=a.p and (z.kind='adaptive' or r.u=a.u)))
       and not exists(select 1 from blocks where (u=viewer.id and v=prompts.u) or (v=viewer.id and u=prompts.u))
-      and ${safeQuote("prompts.id", "viewer.id")}
-      and (select count(*) from assignments where p=prompts.id and skip=0) <
-       case when prompts.created>unixepoch()-15 then 3 when prompts.created>unixepoch()-45 then 6 else 10 end`;
+      and ${safeQuote("prompts.id", "viewer.id")}`;
     // Keep the shortlist diverse across concurrent readers. Rank by live
     // assignment coverage at insertion, when other offers are visible.
     const candidates = await all(
@@ -1992,7 +2046,7 @@ async function handle(req, env, usage) {
       // inside this pulse, after any writes. A new prompt, response, reopen or
       // skip invalidates the proof (0039). Zero available people is not proof.
       const scope=db.routingScope??db;
-      writes.push(sql(`select
+      const probe=sql(`select
         coalesce((select v from config where k='gc'),0)<=? due,
         not exists(select 1 from prompts where ${open}) drained,
         (select v from config where k='market_epoch') epoch,
@@ -2001,9 +2055,16 @@ async function handle(req, env, usage) {
           and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))
         then (select count(*) from (select 1 from users where mode='answer'
           and ${present()} and active=1 limit 64)) else -1 end eligible`,
-          now,coveredEpochs.get(scope)??null,presenceArg()));
-      const pulse = await db.batch(writes);
-      const {due,eligible,drained,epoch}=pulse.at(-1).results[0];
+          now,coveredEpochs.get(scope)??null,presenceArg());
+      let pulse;
+      if(!usage && env.feed?.localHint && !env.hub && !pool && env.stream &&
+         !working && !ack && !lostRenewal && env.socketActor===u){
+        pulse=await sharedPulse(db,env.defer,now,refreshSeen?u:null,probe);
+      }else{
+        const result=(await db.batch([...writes,probe])).at(-1);
+        pulse={...result.results[0],size:result.meta?.size_after};
+      }
+      const {due,eligible,drained,epoch}=pulse;
       if(eligible===-1 && epoch)coveredEpochs.set(scope,epoch);
       noQuestions=!!drained;
       if (checkpoint) {
@@ -2012,7 +2073,7 @@ async function handle(req, env, usage) {
       }
       if (due && await one("insert into config values('gc',?) on conflict(k) do update set v=excluded.v where v<=? returning v",now+900,now)) {
         await cleanupMedia();
-        const usage = pulse.at(-1).meta?.size_after ?? preflightSize ?? null;
+        const usage = pulse.size ?? preflightSize ?? null;
         await db.batch([
           sql(
             "delete from daily_scratch where d<date(?,'unixepoch','+9 hours')",

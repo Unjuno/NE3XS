@@ -66,7 +66,7 @@ import { api } from "./api.mjs";
 // Only idempotent chat commands. Reuse the original cookie, origin and client IP.
 export function command(origin, headers, path, payload, token, client) {
   if (
-    !["prompt", "reply", "mode", "skip", "rate", "close"].includes(path) ||
+    !["prompt", "reply", "mode", "skip", "rate", "close", "viewed"].includes(path) ||
     client !== 1 ||
     headers.get("Origin") !== origin ||
     typeof payload !== "string" ||
@@ -112,6 +112,7 @@ export async function socket(req, env) {
   headers.delete("Connection");
   headers.delete("X-NE3XS-Revision");
   headers.set("X-NE3XS-Client", "1");
+  if(url.searchParams.get("ui")==="simple")headers.set("X-NE3XS-UI","simple");
   // A long-lived connection must observe the same budget cutoff as HTTP.
   env = { ...env };
   if(!env.notices&&!env.feed&&!env.hub)env.feed=localHints(env.DB.routingScope??env.DB);
@@ -148,7 +149,9 @@ export async function socket(req, env) {
   if(env.batchUpgrade)env.pressure=(await check.json()).pressure;
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
-  let unwatch,resend,closed=false, announced=false;
+  // A successful authenticated read renews eligibility for unsolicited
+  // answer bodies. An idle hub can still wake a reader with a data-free hint.
+  let unwatch,resend,closed=false, announced=false,pushUntil=0;
   if(env.hub){
     const cleanup=()=>{closed=true;unwatch?.();};
     server.addEventListener("close",cleanup);
@@ -166,7 +169,10 @@ export async function socket(req, env) {
       const deliver=(id,retry=false)=>{
         chain=chain.then(async()=>{
           if(closed)return;
-          if(id && env.hub.online && sid && Date.now()<end){
+          if(id && env.hub.online && sid && Date.now()<pushUntil){
+            if(Date.now()-checked>=60000)await refreshPressure(env.DB);
+            if(closed)return;
+            if(env.pressure>=3)return server.close(1000,"pause");
             const row=await env.DB.prepare(`
               select (select count(*) from responses x where x.p=r.p and x.rowid<=r.rowid) n,r.id,r.p,r.body,(select kinds from post_media where post=r.id and expires>unixepoch()) media,0 mine,
                 exists(select 1 from movements m where m.p=r.p and m.r=r.id and m.src=p.u and m.kind='tip') tipped
@@ -221,7 +227,8 @@ export async function socket(req, env) {
       if(release){owner=user;if(!env.notices)server.send(channel.localHint?'["local"]':'["inbox"]')}
     };
   }
-  const end = Date.now() + 1200000;
+  // Each frame is still authenticated against the original session and
+  // actor. Connection age alone must not force another metered upgrade.
   const diff = encoder(compact);
   let reading = false;
   let pending = 0;
@@ -232,7 +239,6 @@ export async function socket(req, env) {
       if (
         typeof data !== "string" ||
         data.length > 190000 ||
-        Date.now() > end ||
         pending >= 2
       )
         return server.close(1000, "renew");
@@ -294,12 +300,13 @@ export async function socket(req, env) {
         message.full.replies=message.full.replies.map(r=>ids.has(r.id)&&r.body?
           {...r,body:undefined,reuse:true}:r);
       }
+      if(!write && response.ok && env.hub)pushUntil=Date.now()+1200000;
       server.send(JSON.stringify([key, response.status, message]));
       if(unwatch && !announced && response.ok){
         announced=true;
         server.send(env.hub.online ? '["watch",1]' : '["watch"]');
       }
-      if (response.status === 401 || response.status === 429)
+      if (response.status === 401 || response.status === 429 || env.pressure >= 3)
         server.close(1000, "pause");
     } catch {
       try {

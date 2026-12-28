@@ -6,12 +6,17 @@
 // sends one authenticated sync from every client before the posting burst.
 // ACTIVE_ROUNDS=3 repeats that phase. POST_SYNC=1 also reads every socket
 // once after replies have been reconciled while the threads remain open.
+// SOCKET_VIEWS=1 sends view receipts on the authenticated socket.
+// SOAK_SECONDS=86400 CADENCE_MS=5000 ACTIVE_BATCH=128 node tests/qa/pair-scale.mjs . 100000x104
+// A wall-clock soak runs paced reads BEFORE the single posting burst. Each
+// round waits for all replies. A slow round never starts a catch-up storm.
 import { prepare, audit } from "./scale.mjs";
 import { checkpoint } from "./schema.mjs";
 import { database } from "../db.mjs";
 import { Miniflare, Log, LogLevel } from "miniflare";
 import { globSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
+import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 
 const [users, questions] = (process.argv[3] ?? "1000x52")
@@ -20,25 +25,37 @@ const [users, questions] = (process.argv[3] ?? "1000x52")
 const activeRounds = Number(
   process.env.ACTIVE_ROUNDS ?? (process.env.ACTIVE_SYNC === "1" ? 1 : 0),
 );
+const socketViews = process.env.SOCKET_VIEWS === "1";
 const postSync = process.env.POST_SYNC === "1";
 assert(
   Number.isSafeInteger(activeRounds) && activeRounds >= 0 && activeRounds <= 10,
 );
-assert(!postSync || activeRounds > 0);
+const soakSeconds = Number(process.env.SOAK_SECONDS ?? 0);
+assert(Number.isSafeInteger(soakSeconds) && soakSeconds >= 0);
+assert(!postSync || activeRounds > 0 || soakSeconds > 0);
 const batch = Number(process.env.CONNECT_BATCH ?? 128),
+  activeBatch = Number(process.env.ACTIVE_BATCH ?? batch),
+  cadenceMs = Number(process.env.CADENCE_MS ?? 5000),
   quietMs = Number(process.env.QUIET_MS ?? (users >= 2048 ? 1200 : 500));
-const timeout = Number(process.env.TIMEOUT_SECONDS ?? 900);
+const timeout = Number(process.env.TIMEOUT_SECONDS ?? soakSeconds + 900);
 assert(
-  [users, questions, batch, quietMs, timeout].every(
+  [users, questions, batch, activeBatch, cadenceMs, quietMs, timeout].every(
     (x) => Number.isSafeInteger(x) && x > 0,
   ),
 );
 assert(users > questions && batch <= 128);
+assert(!process.env.ACTIVE_BATCH || (activeBatch >= 128 && activeBatch <= 512));
+assert(timeout > soakSeconds && timeout * 1000 <= 2147483647);
+assert(cadenceMs <= 2147483647);
 const info = {
   users,
   questions,
   batch,
+  activeBatch,
+  soakSeconds,
+  cadenceMs,
   activeRounds,
+  socketViews,
   postSync,
   quietMs,
   timeout,
@@ -50,8 +67,18 @@ const info = {
 
 // This function runs only in the QA wrapper and never calls network fetch.
 async function exercise(worker, req, env, ctx) {
-  const { actors, questions, batch, quietMs, activeRounds, postSync } =
-    await req.json();
+  const {
+    actors,
+    questions,
+    batch,
+    activeBatch,
+    soakSeconds,
+    cadenceMs,
+    quietMs,
+    activeRounds,
+    socketViews,
+    postSync,
+  } = await req.json();
   const m = {
     held: 0,
     ready: 0,
@@ -263,7 +290,7 @@ async function exercise(worker, req, env, ctx) {
     const gc = env.DB.prepare(
       "insert or replace into config values('gc',unixepoch()+3600)",
     );
-    await gc.run();
+    if (!soakSeconds) await gc.run();
     const touch = env.DB.prepare(
       "update users set seen=unixepoch() where id in (select value from json_each(?))",
     );
@@ -271,7 +298,7 @@ async function exercise(worker, req, env, ctx) {
       const part = actors.slice(i, i + batch);
       // Refresh this cohort in the fixture so long registration does not launch
       // thousands of synthetic catch-up sweeps. Excluded from application counters.
-      if (!activeRounds)
+      if (!activeRounds && !soakSeconds)
         await touch.bind(JSON.stringify(part.map(([id]) => id))).run();
       await Promise.all(part.map((_, j) => connect(i + j)));
       if (Math.floor(i / 5000) !== Math.floor(m.ready / 5000))
@@ -284,25 +311,79 @@ async function exercise(worker, req, env, ctx) {
     );
     m.open = clients.reduce((n, c) => n + Number(c.socket.readyState === 1), 0);
     check(m.open === actors.length, "socket count");
-    async function round() {
+    async function round(period = 0) {
       d1 = tally();
       const from = Date.now(),
         prior = m.acked;
-      for (let i = 0; i < clients.length; i += batch)
-        await Promise.all(clients.slice(i, i + batch).map(read));
+      for (let i = 0; i < clients.length; i += activeBatch) {
+        // Space cohorts evenly without delaying already-late batches.
+        const wait =
+          from + Math.floor((period * i) / clients.length) - Date.now();
+        if (wait > 0) await delay(wait);
+        await Promise.all(clients.slice(i, i + activeBatch).map(read));
+      }
       const ms = Date.now() - from,
         acks = m.acked - prior;
       check(acks === actors.length && !d1.missing, "active sync");
-      const { recentResponders, recent } = await env.DB.prepare(
-        "select sum(mode='answer') recentResponders,count(*) recent from users where active=1 and seen>=unixepoch()-45",
-      ).first();
-      console.warn(stage, "confirmed", acks, ms, recent);
-      return { ms, acks, recent, recentResponders, d1 };
+      const sample = await env.DB.prepare(
+        "select coalesce(sum(mode='answer'),0) recentResponders,count(*) recent from users where active=1 and seen>=unixepoch()-45",
+      ).all();
+      const { recentResponders, recent } = sample.results[0];
+      const sizeAfterBytes = sample.meta?.size_after;
+      check(Number.isFinite(sizeAfterBytes), "missing D1 size");
+      if (!period) console.warn(stage, "confirmed", acks, ms, recent);
+      return { ms, acks, recent, recentResponders, sizeAfterBytes, d1 };
     }
-    if (activeRounds) {
+    if (activeRounds || soakSeconds) {
       stage = "active";
       m.rounds = [];
       for (let i = 0; i < activeRounds; i++) m.rounds.push(await round());
+      if (soakSeconds) {
+        stage = "soak";
+        const began = Date.now(),
+          end = began + soakSeconds * 1000,
+          times = [];
+        const stats = (m.soak = {
+          targetRounds: Math.ceil((soakSeconds * 1000) / cadenceMs),
+          rounds: 0,
+          lateRounds: 0,
+          acks: 0,
+          minRecent: actors.length,
+          minResponders: actors.length - questions,
+          peakBytes: 0,
+          d1: tally(),
+        });
+        let reportAfter = began + 60000;
+        while (Date.now() < end) {
+          const from = Date.now(),
+            result = await round(cadenceMs);
+          stats.first ??= result;
+          stats.last = result;
+          times.push(result.ms);
+          stats.rounds++;
+          stats.acks += result.acks;
+          if (result.ms > cadenceMs) stats.lateRounds++;
+          stats.minRecent = Math.min(stats.minRecent, result.recent);
+          stats.minResponders = Math.min(
+            stats.minResponders,
+            result.recentResponders,
+          );
+          stats.sizeAfterBytes = result.sizeAfterBytes;
+          stats.peakBytes = Math.max(stats.peakBytes, result.sizeAfterBytes);
+          for (const k of Object.keys(stats.d1)) stats.d1[k] += result.d1[k];
+          stats.elapsedMs = Date.now() - began;
+          if (Date.now() >= reportAfter) {
+            console.warn("soak progress", JSON.stringify(stats));
+            reportAfter = Date.now() + 60000;
+          }
+          const wait = Math.min(from + cadenceMs, end) - Date.now();
+          if (wait > 0) await delay(wait);
+        }
+        stats.elapsedMs = Date.now() - began;
+        stats.missedRounds = Math.max(0, stats.targetRounds - stats.rounds);
+        stats.cadenceMet = !stats.lateRounds && !stats.missedRounds;
+        stats.ms = summary(times);
+      }
     } else {
       await env.DB.batch([
         gc,
@@ -399,6 +480,11 @@ async function exercise(worker, req, env, ctx) {
         }
         for (let i = 0; i < replies.length; i += 12) {
           const [r, ...also] = replies.slice(i, i + 12).map((x) => x.id);
+          const receipt = also.length ? { r, also } : { r };
+          if (socketViews) {
+            check((await send(c, "viewed", receipt)).ok, "socket receipt");
+            continue;
+          }
           const res = await worker.fetch(
             new Request(origin + "/api/viewed", {
               method: "POST",
@@ -409,7 +495,7 @@ async function exercise(worker, req, env, ctx) {
                 "X-NE3XS-Client": "1",
                 "X-NE3XS-UI": "simple",
               },
-              body: JSON.stringify(also.length ? { r, also } : { r }),
+              body: JSON.stringify(receipt),
             }),
             bindings,
             ctx,
@@ -432,7 +518,8 @@ async function exercise(worker, req, env, ctx) {
     );
     check(m.openAtEnd === actors.length, "lost connections");
     stage = "complete";
-    return m.unanswered ||
+    return (m.soak && m.soak.minRecent < actors.length) ||
+      m.unanswered ||
       m.missedRecipients ||
       m.missedAskers ||
       m.missedVisible
@@ -461,8 +548,14 @@ const mf = new Miniflare({
   host: "127.0.0.1",
   log: new Log(LogLevel.ERROR),
   handleRuntimeStdio(stdout, stderr) {
-    stdout.pipe(process.stderr, { end: false });
-    stderr.pipe(process.stderr, { end: false });
+    for (const output of [stdout, stderr]) {
+      if (!soakSeconds) output.pipe(process.stderr, { end: false });
+      else
+        createInterface({ input: output }).on("line", (line) => {
+          // Keep checkpoints and errors, avoid millions of per-sample logs.
+          if (!/^NE3XS (sync|D1) /.test(line)) console.error(line);
+        });
+    }
   },
   modulesRoot: "dist/server",
   modules: [
@@ -491,7 +584,16 @@ async function seed(db) {
   } finally {
     raw.close();
   }
-  return prepare(db);
+  const actors = await prepare(db);
+  if (soakSeconds) {
+    // Start cold, with the normal 30-day session lifetime. From the first
+    // upgrade onwards all presence changes and GC are owned by the Worker.
+    await db.batch([
+      db.prepare("update sessions set expires=unixepoch()+2592000"),
+      db.prepare("update users set seen=0"),
+    ]);
+  }
+  return actors;
 }
 const start = performance.now();
 const report = (result) =>
@@ -516,8 +618,12 @@ try {
       actors,
       questions,
       batch,
+      activeBatch,
+      soakSeconds,
+      cadenceMs,
       quietMs,
       activeRounds,
+      socketViews,
       postSync,
     }),
   });
@@ -526,6 +632,7 @@ try {
   if (result.stage === "complete") {
     const emp = await audit(db);
     result.emp = emp;
+    if (socketViews) assert.equal(emp.hits, users, "only upgrades are metered");
     assert.equal(emp.prompts, questions);
     assert.equal(emp.answers, result.metrics.answers);
     assert.equal(emp.rewards, emp.distinctRewards);
@@ -535,7 +642,8 @@ try {
     assert(emp.low >= 0);
   }
   report(result);
-  if (result.status !== "ok") process.exitCode = 1;
+  if (result.status !== "ok" || result.metrics?.soak?.cadenceMet === false)
+    process.exitCode = 1;
 } catch (e) {
   report({ status: "failed", reason: e.message.slice(0, 200) });
   console.error(e.stack?.slice(0, 500));

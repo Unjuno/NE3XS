@@ -111,7 +111,19 @@ function setup(t) {
     assert.equal(pulses.length, n + 1);
     return pulses.at(-1);
   }
-  return { peers, post, assign, answer, count, sync, hooks, samples };
+  return {
+    DB,
+    run,
+    pulses,
+    peers,
+    post,
+    assign,
+    answer,
+    count,
+    sync,
+    hooks,
+    samples,
+  };
 }
 
 for (const initial of ["empty", "answered"]) {
@@ -192,3 +204,116 @@ for (const [race, expected, candidates] of [
     assert.equal(count(p), expected);
   });
 }
+
+function cohort(t) {
+  const { DB, run, pulses, post, count } = setup(t);
+  const { raw } = DB;
+  // Enter auth together, without relying on the order of crypto worker threads.
+  t.mock.method(crypto.subtle, "digest", async (algo, data) => {
+    assert.equal(algo, "SHA-256");
+    return Uint8Array.from(createHash("sha256").update(data).digest()).buffer;
+  });
+  const readers = Array.from({ length: 8 }, () => {
+    const u = id(),
+      token = id();
+    run(
+      "insert into users(id,created,age,mode,seen) values(?,unixepoch()-200000,1,'ask',unixepoch()-20)",
+      u,
+    );
+    run(
+      "insert into sessions values(?,?,unixepoch()+600)",
+      createHash("sha256").update(token).digest("hex"),
+      u,
+    );
+    return async (query = "") => {
+      const response = await api(
+        new Request("https://example.test/api/sync/events?cursor=0" + query, {
+          headers: { "X-NE3XS-Client": "1", cookie: "__Host-ne3xs=" + token },
+        }),
+        {
+          DB,
+          stream: {},
+          socketActor: u,
+          socketFrame: true,
+          feed: { localHint: true },
+        },
+      );
+      if (response.ok) {
+        const state = await response.json();
+        assert.deepEqual(state.prompts, []);
+        assert.deepEqual(state.replies, []);
+      }
+      return response.status;
+    };
+  });
+  const send = () => Promise.all(readers.map((read) => read()));
+  const touched = () =>
+    raw
+      .prepare(
+        "select count(*) n from users where created=unixepoch()-200000 and mode='ask' and seen=unixepoch()",
+      )
+      .get().n;
+  const before = touched();
+  return {
+    raw,
+    run,
+    send,
+    readers,
+    post,
+    count,
+    pulses,
+    touched: () => touched() - before,
+  };
+}
+
+test("simultaneous local pulses share only the market snapshot and refresh all admitted actors", async (t) => {
+  const { raw, run, send, pulses, touched } = cohort(t);
+  // Due maintenance prevents the empty-inbox shortcut.
+  run("update config set v=0 where k='gc'");
+  assert.deepEqual(await send(), Array(8).fill(200));
+  assert.equal(pulses.length, 1);
+  assert.equal(pulses[0].due, 1);
+  assert.equal(touched(), 8);
+  assert.equal(
+    raw.prepare("select sum(n) n from limits where k like '%:r%'").get().n,
+    8,
+  );
+  assert.equal(
+    raw.prepare("select v-unixepoch() d from config where k='gc'").get().d,
+    900,
+  );
+});
+
+test("work accounting bypasses the shared pulse and a pending root is still dispatched", async (t) => {
+  const { raw, readers, post, count, pulses } = cohort(t);
+  const root = post();
+  const results = await Promise.all(
+    readers.map((read, i) => read(i < 2 ? "&work=1" : "")),
+  );
+  assert.deepEqual(results, Array(8).fill(200));
+  assert.equal(pulses.length, 3);
+  assert.equal(
+    raw
+      .prepare("select count(*) n from daily_scratch where t=unixepoch()")
+      .get().n,
+    2,
+  );
+  assert.equal(count(root), 3);
+});
+
+test("a failed shared presence transaction rolls back without repeating quota charges", async (t) => {
+  const { raw, run, send, touched } = cohort(t);
+  run("update config set v=0 where k='gc'");
+  raw.exec(
+    "create trigger fail_touch before update of seen on users begin select raise(abort,'interrupt'); end",
+  );
+  assert.deepEqual(await send(), Array(8).fill(503));
+  assert.equal(touched(), 0);
+  assert.equal(
+    raw.prepare("select sum(n) n from limits where k like '%:r%'").get().n,
+    8,
+  );
+  raw.exec("drop trigger fail_touch");
+  assert.deepEqual(await send(), Array(8).fill(200));
+  assert.equal(touched(), 8);
+});

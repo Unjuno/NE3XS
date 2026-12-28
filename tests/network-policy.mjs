@@ -3,12 +3,12 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const src=readFileSync('nexus/ui.js','utf8');
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
-let now=1e6, opens=0, syncs=0, listener={}, socket;
+let now=1e6, opens=0, syncs=0, listener={};
 class Fake extends EventTarget{
- constructor(){super();opens++;socket=this;this.readyState=0;queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'))})}
+ constructor(){super();opens++;this.readyState=0;queueMicrotask(()=>{this.readyState=1;this.dispatchEvent(new Event('open'))})}
  close(){this.readyState=3}
 }
-const ctx={group:null,recordLimit:()=>{},location:{host:'localhost'},window:{WebSocket:Fake,addEventListener:(key,f)=>listener[key]=f},WebSocket:Fake,
+const ctx={group:null,recordLimit:()=>{},updateRouteStatus:()=>{},location:{host:'localhost'},window:{WebSocket:Fake,addEventListener:(key,f)=>listener[key]=f},WebSocket:Fake,
  Date:{now:()=>now},document:{hidden:false},navigator:{onLine:true},data:{pressure:0},
  offline:false,postLogin:false,busy:false,syncing:false,readingLive:false,wire:null,wireVersion:0,
  sync:async()=>{syncs++},setTimeout,clearTimeout,t:s=>s,$:()=>({})};
@@ -21,7 +21,7 @@ listener.offline();await listener.online();assert.equal(opens,1);
 now+=61000;ctx.document.hidden=true;listener.offline();await listener.online();assert.equal(opens,1);
 ctx.document.hidden=false;ctx.data.pressure=3;await listener.online();assert.equal(opens,1);
 ctx.data.pressure=0;listener.offline();await listener.online();assert.equal(opens,2);
-socket.onclose({reason:'pause'});now+=1000;listener.offline();await listener.online();assert.equal(opens,2);
+runInNewContext("streamSocket",ctx).onclose({reason:'pause'});now+=1000;listener.offline();await listener.online();assert.equal(opens,2);
 ctx.deferLive();const delay=runInNewContext('retryLive',ctx)-now;
 assert(delay>=5000 && delay<=5500);
 now+=6000;ctx.liveRead(null);assert.equal(opens,2,'a server pause outlasts a network retry');

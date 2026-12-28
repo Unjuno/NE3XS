@@ -910,6 +910,23 @@ function deferLive(reason) {
   if (reason === "pause" || reason === "invalid") serverPause = Math.max(serverPause,retryLive);
   else if(navigator.onLine)retryLive=now+Math.min(30000,2500*2**(failedOpens-1))+Math.random()*500;
 }
+// Bound the handshake, not the lifetime of the socket. A late open can still
+// carry later reads, but must never replay an initial read sent over HTTPS.
+function waitForOpen(s) {
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      s.removeEventListener("open", finish);
+      s.removeEventListener("close", finish);
+      s.removeEventListener("error", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 180);
+    s.addEventListener("open", finish);
+    s.addEventListener("close", finish);
+    s.addEventListener("error", finish);
+  });
+}
 async function resumeConnection() {
   if (recovering || document.hidden || !navigator.onLine || (!data && !offline)) return;
   recovering = true;
@@ -928,17 +945,7 @@ async function resumeConnection() {
         liveRead(null);
         const s = streamSocket;
         // One sync, using HTTPS only if the upgrade fails or takes too long.
-        if (s?.readyState === 0) await new Promise(resolve => {
-          const finish = () => {
-            clearTimeout(timer);
-            s.removeEventListener("open", finish);
-            s.removeEventListener("close", finish);
-            resolve();
-          };
-          const timer = setTimeout(finish, 180);
-          s.addEventListener("open", finish);
-          s.addEventListener("close", finish);
-        });
+        if (s?.readyState === 0) await waitForOpen(s);
       }
     }
     if (!navigator.onLine || document.hidden) return;
@@ -961,10 +968,10 @@ function stopLive() {
   if (s) s.close();
   for (const done of [...pendingReads.values()]) done(null);
 }
-function liveRead(path, body, token) {
+function liveRead(path, body, token, launch = false) {
   if(group && (!group.leader || group.read()?.id!==group.id))return null;
   if (
-    (!data && !postLogin) ||
+    (!data && !postLogin && !launch) ||
     document.hidden ||
     data?.pressure >= 3 ||
     !navigator.onLine ||
@@ -973,9 +980,10 @@ function liveRead(path, body, token) {
   )
     return null;
   if (!streamSocket) {
+    if (launch && hasLiveTab()) return null;
     try {
       const s = (streamSocket = new WebSocket(
-        "wss://" + location.host + "/api/live?q=1",
+        "wss://" + location.host + "/api/live?q=1&ui=simple",
       ));
       const openedAt = Date.now();
       s.addEventListener("open",()=>{
@@ -1054,6 +1062,11 @@ function liveRead(path, body, token) {
           }
           const done = pendingReads.get(key);
           if (!done) return;
+          // An initial read cannot reuse a snapshot that was never installed.
+          if (status === 200 && done.sync && !data && body?.unchanged) {
+            stopLive();
+            return;
+          }
           if(status===200 && done.sync)s.checked=Date.now();
           if (status === 200) failedOpens = 0;
           if(done.sync && body?.full?.replies){
@@ -1075,6 +1088,12 @@ function liveRead(path, body, token) {
     }
   }
   if (!path || !streamSocket) return null;
+  if (launch && streamSocket.readyState === 0) {
+    const s = streamSocket;
+    return waitForOpen(s).then(() =>
+      s === streamSocket && s.readyState === 1 ? liveRead(path, body, token, true) : null,
+    );
+  }
   // Use HTTPS while connecting, including the first post-login refresh.
   // Keep the socket alive so subsequent polls and writes can share it.
   if (streamSocket.readyState === 0) return null;
@@ -1165,7 +1184,7 @@ async function fallback(path,init){
   }finally{s.removeEventListener("open",opened)}
 }
 let httpRows;
-async function api(path, payload, requestKey) {
+async function api(path, payload, requestKey, launch = false) {
   let headers = { "X-NE3XS-Client": "1" },
     init = { headers };
   if (payload) {
@@ -1194,12 +1213,15 @@ async function api(path, payload, requestKey) {
   if(base)headers["X-NE3XS-Patch"]="1";
   let res =
       (payload &&
-        ["prompt", "reply", "mode", "skip", "rate", "close"].includes(path) &&
+        // Reuse an open socket for view receipts. If the ACK is lost,
+        // HTTPS carries the original command key, including for batches.
+        (["prompt", "reply", "mode", "skip", "rate", "close"].includes(path) ||
+          (path === "viewed" && streamSocket?.readyState === 1)) &&
         init.body.length < 85000 &&
         (await liveRead(path, init.body, headers["Idempotency-Key"]))) ||
       (!payload &&
         /^sync\/events\?/.test(path) &&
-        (await liveRead(path))) ||
+        (await liveRead(path, undefined, undefined, launch))) ||
       (await fallback(path, init)),
     v = await res.json();
   if(res.ok && !res.viaSocket && path.startsWith("sync/") && !v.unchanged){
@@ -1853,6 +1875,23 @@ let syncGeneration = 0,
   syncing = false;
 // One short election lock per origin/account. Snapshots only cross tabs in the same authenticated session.
 let group, retryReadAt=0;
+function validLease(lease,now) {
+  return lease?.until>now && lease.until<=now+4000;
+}
+// The account is only known after the first authenticated snapshot. If any
+// tab holds a fresh lease, let the regular account election decide who opens.
+function hasLiveTab() {
+  if (!navigator.locks || !window.BroadcastChannel) return false;
+  try {
+    const now = Date.now();
+    for (let i=0; i<localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith("ne3xs-live:") && validLease(JSON.parse(localStorage.getItem(key)),now))
+        return true;
+    }
+  } catch { return true; }
+  return false;
+}
 function leaveGroup(){
   const g=group;
   if(!g)return;
@@ -1892,7 +1931,7 @@ function joinGroup(account){
       if(group!==g)return;
       const lease=g.read(),now=Date.now();
       const eligible=!document.hidden && navigator.onLine && !g.suspended;
-      const elected=eligible && (!lease || lease.id===g.id || !(lease.until>now && lease.until<=now+4000));
+      const elected=eligible && (lease?.id===g.id || !validLease(lease,now));
       if(elected){
         localStorage.setItem(key,JSON.stringify({id:g.id,until:now+3000}));
         g.channel.postMessage({type:"heartbeat",id:g.id,active,mode});
@@ -1920,7 +1959,7 @@ document.addEventListener("visibilitychange",()=>group?.elect());
 document.addEventListener("freeze",()=>{if(group){group.suspended=true;stopLive();group.elect()}});
 document.addEventListener("resume",()=>{if(group){group.suspended=false;group.elect()}});
 let firstOffer = "";
-async function sync(force = false, starter) {
+async function sync(force = false, starter, launch = false) {
   if (!force && ((!data && !offline) || document.hidden || busy || syncing)) return;
   if(!starter && Date.now()<retryReadAt)return;
   if(!starter && !force && group && !group.leader && !group.dirty && !shortId &&
@@ -1960,6 +1999,7 @@ async function sync(force = false, starter) {
                   performance.now() - lastWork < 30000
                 ? "&work=1" + writingHint()
                 : ""),
+        undefined, undefined, launch,
       ));
     if (generation !== syncGeneration) return;
     if(retryReadAt && !starter){retryReadAt=0;recordLimit("read-restored");}
@@ -3951,7 +3991,7 @@ if(document.body.hasAttribute("data-guest"))restoreText("");
 render();
 (document.body.hasAttribute("data-guest")
   ? Promise.resolve()
-  : sync(true)
+  : sync(true, undefined, true)
 ).finally(() => {
   deepLink();
   if (location.hash === "#deleted")
@@ -3980,12 +4020,16 @@ async function loop() {
   }
   // No timer pushes out an outstanding question or a timed offer. In
   // particular keep D1's responder lease fresh even with a live subscription.
-  if(data && !data.pressure && !offline && !active && !sideRoot && !shortId &&
+  if(data && !offline && !active && !sideRoot && !shortId &&
      !data.prompts.length && !data.replies.length && streamSocket?.readyState===1){
     const age=Date.now()-streamSocket.checked;
-    const limit=streamSocket.idleLease
-      ? (mode==="answer" ? streamSocket.idleLease : 4*streamSocket.idleLease)
-      : mode==="answer" ? 5000 : 0;
+    // Local hints can miss work on another isolate. Keep the 5s poll floor
+    // for empty responders at pressure 1/2 without extending an idle lease.
+    const limit=data.pressure
+      ? (data.pressure<3 && streamSocket.localHint && mode==="answer" ? 5000 : 0)
+      : streamSocket.idleLease
+        ? (mode==="answer" ? streamSocket.idleLease : 4*streamSocket.idleLease)
+        : mode==="answer" ? 5000 : 0;
     if(age<limit){
       setTimeout(loop,Math.min(500,limit-age));
       return;
@@ -4189,7 +4233,7 @@ async function loop() {
 }
 setTimeout(loop, 1500);
 window.addEventListener("offline", () => {
-  if (!data) return;
+  if (!data) { if(streamSocket)stopLive(); return; }
   networkEpoch++;
   lostNetwork = true;
   offline = true;
