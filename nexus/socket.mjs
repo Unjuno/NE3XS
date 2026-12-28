@@ -8,6 +8,9 @@ async function fingerprint(value) {
   );
   return String.fromCharCode(...new Uint8Array(buf));
 }
+// Empty checkpoints do not need a per-socket Map or ordering arrays.
+// Encoder state never mutates these containers.
+const noRows=[],emptyOrder=[noRows,noRows],emptyHashes=new Map();
 export function encoder(compact=false) {
   let previous,
     version = 0;
@@ -33,11 +36,11 @@ export function encoder(compact=false) {
     const hashes = await Promise.all(rows.map(fingerprint));
     const next = {
       signature,
-      prompts: compact ? prompts : null,
+      prompts: compact ? (prompts.length ? prompts : noRows) : null,
       local: meta.local,
       meta: await fingerprint(meta),
-      hashes: new Map(rows.map((r, i) => [r.id, hashes[i]])),
-      order: [prompts.map((p) => p.id), replies.map((r) => r.id)],
+      hashes: rows.length ? new Map(rows.map((r, i) => [r.id, hashes[i]])) : emptyHashes,
+      order: rows.length ? [prompts.map((p) => p.id), replies.map((r) => r.id)] : emptyOrder,
     };
     const old = previous;
     previous = next;

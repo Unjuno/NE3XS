@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-function monitor(t, changes) {
+function monitor(t, changes, reserve = "16") {
   const dir = mkdtempSync(join(tmpdir(), "ne3xs-monitor-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const d of ["tests/qa", "dist/server"])
@@ -37,6 +37,7 @@ function monitor(t, changes) {
     lateRounds: 0,
     maxReadGapMs: 20500,
     maxPresenceBoundSec: 28,
+    expiredRenewals: 0,
     ...changes,
   };
   writeFileSync(
@@ -55,7 +56,7 @@ function monitor(t, changes) {
       env: {
         ...process.env,
         IDLE_PUSH: "1",
-        RESERVE_MIB: "16",
+        RESERVE_MIB: reserve,
         ENDURANCE_DIR: dir,
         SOAK_SECONDS: "120",
       },
@@ -82,11 +83,58 @@ test("overcoverage cannot conceal missing responders", (t) => {
   assert.equal(report.stopReason, "activity below target");
   assert.equal(report.state, "stopped");
 });
-test("an unproven sample interval stops an otherwise healthy run", (t) => {
-  const report = monitor(t, { proofs: 2000, maxPresenceBoundSec: 46 });
+test("a lapse between two samples stops an otherwise healthy run", (t) => {
+  const report = monitor(t, {
+    proofs: 2000,
+    maxPresenceBoundSec: 46,
+    expiredRenewals: 1,
+  });
   assert.equal(
     report.stopReason,
     "presence coverage or sample deadline missed",
   );
   assert.equal(report.state, "stopped");
+});
+
+test("the local DB witness records a repaired 46 second lapse, but not an on-time renewal", async (t) => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const fixture = readFileSync(
+    new URL("./pair-scale.mjs", import.meta.url),
+    "utf8",
+  );
+  const create = fixture.match(/"(create table qa_lapse [^"]+)"/)[1];
+  const trigger = fixture.match(/(create trigger qa_renewal [\s\S]*?; end)/)[1];
+  let now = 500;
+  db.function("unixepoch", () => now);
+  db.exec("create table users(seen integer); insert into users values(500);");
+  db.exec(create);
+  db.exec(trigger);
+  const refresh = db.prepare("update users set seen=unixepoch()");
+  const count = db.prepare(
+    "select count(*) n from users where seen>=unixepoch()-45",
+  );
+  now += 45;
+  refresh.run();
+  assert.equal(db.prepare("select count(*) n from qa_lapse").get().n, 0);
+  now += 41;
+  assert.equal(count.get().n, 1);
+  now += 5;
+  refresh.run();
+  assert.equal(count.get().n, 1);
+  assert.deepEqual(
+    db
+      .prepare("select age from qa_lapse")
+      .all()
+      .map((r) => r.age),
+    [46],
+  );
+});
+
+test("an impossible reserve interrupts the stub before any load begins", (t) => {
+  const report = monitor(t, {}, String(Number.MAX_SAFE_INTEGER));
+  assert.equal(report.stopReason, "memory reserve reached");
+  assert.equal(report.state, "stopped");
+  assert.equal(report.fullScaleDay, false);
 });

@@ -33,7 +33,7 @@ const config = {
   CONNECT_BATCH: 128,
   ACTIVE_BATCH: 512,
   PIPELINE: 1,
-  RESERVE_MIB: 880,
+  RESERVE_MIB: 1536,
 };
 for (const k of Object.keys(config))
   config[k] = Number(process.env[k] ?? config[k]);
@@ -147,6 +147,21 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
   process.on(sig, () => stop(sig));
 child.on("error", (e) => stop(e.message));
 const timer = setTimeout(() => stop("timeout"), (seconds + 960) * 1000);
+// The memory floor is for all processes on the test host. Read it more
+// frequently than progress checkpoints. Host OOM counts do not identify
+// the victim, but let a failed local transport be investigated separately.
+function hostKills() {
+  if (process.platform !== "linux") return null;
+  try {
+    const count = readFileSync("/proc/vmstat", "utf8").match(
+      /^oom_kill (\d+)$/m,
+    );
+    return count ? Number(count[1]) : null;
+  } catch {
+    return null;
+  }
+}
+status.hostOomKillsAtStart = hostKills();
 function sample() {
   status.availableMiB = Math.floor(process.availableMemory() / 2 ** 20);
   status.minAvailableMiB = Math.min(
@@ -157,7 +172,7 @@ function sample() {
   else if (!status.wallMs || performance.now() - start - status.wallMs >= 15000)
     checkpoint();
 }
-const monitor = setInterval(sample, 1000);
+const monitor = setInterval(sample, 100);
 sample();
 function active(s) {
   return s?.minRecent === users && s.minResponders === users - questions;
@@ -191,7 +206,7 @@ createInterface({ input: child.stderr }).on("line", (line) => {
     if (s.closed > 0) stop("lost connection");
     if (
       config.IDLE_PUSH &&
-      (s.maxPresenceBoundSec > 45 || s.maxReadGapMs >= 45000 || s.lateRounds)
+      (s.expiredRenewals !== 0 || s.maxReadGapMs >= 45000 || s.lateRounds)
     )
       stop("presence coverage or sample deadline missed");
   } catch (e) {
@@ -274,6 +289,7 @@ child.once("close", (code, signal) => {
   };
   const ok = Object.values(checks).every(Boolean);
   Object.assign(status, {
+    hostOomKillsAtEnd: hostKills(),
     state: ok ? "complete" : status.stopReason ? "stopped" : "failed",
     code,
     signal,

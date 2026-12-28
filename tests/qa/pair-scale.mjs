@@ -148,8 +148,40 @@ async function exercise(worker, data, env, ctx) {
     missing: 0,
   });
   let d1 = (m.registrationD1 = tally());
+  // In the local fixture only, distinguish the recipient's own extra
+  // invitation from a pushed assignment. Observe committed writes only,
+  // without changing SQL, its result or what is delivered on the socket.
+  // If the query shape changes, default to requiring a push notification.
+  const pulled = new Set();
   const bindings = {
-    DB: env.DB,
+    DB: idlePush
+      ? {
+          batch: (stmts) => env.DB.batch(stmts),
+          prepare(text) {
+            const statement = env.DB.prepare(text);
+            if (
+              !text.startsWith(
+                "insert or ignore into assignments select prompts.id,v.id,?,?,0",
+              ) ||
+              !text.endsWith("and prompts.id=?")
+            )
+              return statement;
+            return {
+              bind(...args) {
+                const bound = statement.bind(...args);
+                return {
+                  async run() {
+                    const result = await bound.run();
+                    if (result.meta?.changes > 0)
+                      pulled.add(args[2] + ":" + args.at(-1));
+                    return result;
+                  },
+                };
+              },
+            };
+          },
+        }
+      : env.DB,
     BUCKET: env.BUCKET,
     NE3XS_TEST_OBSERVER(channel, r, w) {
       if (!Number.isFinite(r) || !Number.isFinite(w)) d1.missing++;
@@ -681,14 +713,23 @@ async function exercise(worker, data, env, ctx) {
       };
     }
     if (idlePush) {
+      // QA-only witness. No user, rate limit or timestamp writes. Catch a
+      // lapse even when a read restores presence before the next sample.
+      await env.DB.prepare("create table qa_lapse (age integer)").run();
+      await env.DB.prepare(
+        `create trigger qa_renewal before update of seen on users
+        when old.seen<unixepoch()-45 or new.seen<unixepoch()-45
+        begin insert into qa_lapse values(unixepoch()-min(old.seen,new.seen)); end`,
+      ).run();
       const recent = async () =>
         await env.DB.prepare(
-          "select count(*) recent, sum(mode='answer') recentResponders, unixepoch() atSec, min(seen) oldest from users where active=1 and seen>=unixepoch()-45",
+          "select count(*) recent, sum(mode='answer') recentResponders, unixepoch() atSec, min(seen) oldest, (select count(*) from qa_lapse) expiredRenewals from users where active=1 and seen>=unixepoch()-45",
         ).all();
       const initial = await recent();
       let oldest = initial.results[0].oldest;
       const stats = (m.soak = {
         maxPresenceBoundSec: initial.results[0].atSec - oldest,
+        expiredRenewals: 0,
         targetRounds: soakSeconds / 5,
         rounds: 0,
         lateRounds: 0,
@@ -714,7 +755,17 @@ async function exercise(worker, data, env, ctx) {
       for (let i = 1; i <= stats.targetRounds; i++) {
         const due = began + i * 5000;
         if (due > Date.now()) await delay(due - Date.now());
+        const started = Date.now();
         const sample = await recent();
+        const sampled = Date.now();
+        stats.maxSampleLagMs = Math.max(
+          stats.maxSampleLagMs || 0,
+          started - due,
+        );
+        stats.maxSampleDBMs = Math.max(
+          stats.maxSampleDBMs || 0,
+          sampled - started,
+        );
         stats.rounds++;
         if (Date.now() - due >= 5000) stats.lateRounds++;
         const { recent: n, recentResponders, atSec } = sample.results[0];
@@ -725,6 +776,7 @@ async function exercise(worker, data, env, ctx) {
           stats.maxPresenceBoundSec,
           atSec - oldest,
         );
+        stats.expiredRenewals = sample.results[0].expiredRenewals;
         oldest = sample.results[0].oldest;
         stats.minRecent = Math.min(n, stats.minRecent);
         stats.minResponders = Math.min(recentResponders, stats.minResponders);
@@ -757,6 +809,26 @@ async function exercise(worker, data, env, ctx) {
         stats.visible = visible.size;
         stats.firstVisibleMs = summary(latency(firstVisible));
         stats.maxQueueLagMs = m.maxQueueLagMs;
+        if (
+          started - due > 1000 ||
+          sampled - started > 1000 ||
+          lag > 3000 ||
+          n < clients.length
+        )
+          console.warn(
+            "late sample",
+            JSON.stringify({
+              i,
+              lag,
+              lateMs: started - due,
+              sampleMs: sampled - started,
+              n,
+              readAge: stats.maxReadAgeMs,
+              acks: stats.acks,
+              proofs: stats.proofs,
+              statements: d1.statements,
+            }),
+          );
         if (i % 12 === 0) console.warn("soak progress", JSON.stringify(stats));
       }
       await drain();
@@ -765,7 +837,7 @@ async function exercise(worker, data, env, ctx) {
       stats.d1 = { ...d1 };
       stats.missedRounds = Math.max(0, stats.targetRounds - stats.rounds);
       stats.presenceCovered =
-        stats.maxPresenceBoundSec <= 45 && stats.minRecent === clients.length;
+        stats.expiredRenewals === 0 && stats.minRecent === clients.length;
       stats.strictFiveSeconds = stats.maxEvidenceGapMs <= 5000;
       stats.cadenceMet =
         stats.presenceCovered &&
@@ -924,12 +996,28 @@ async function exercise(worker, data, env, ctx) {
     m.assigned = 0;
     m.missedRecipients = 0;
     m.missingAssignments = 0;
+    m.pulledAssignments = pulled.size;
+    m.pullOnlyWithoutHint = 0;
+    m.noHint = 0;
     for (let i = questions; i < clients.length; i++)
       if (assigned.has(actors[i][0])) {
         m.assigned++;
         for (const p of assigned.get(actors[i][0]))
           if (!clients[i].delivered?.has(p)) m.missingAssignments++;
-        if (!clients[i].notified) m.missedRecipients++;
+        if (!clients[i].notified) {
+          m.noHint++;
+          if (
+            assigned
+              .get(actors[i][0])
+              .every(
+                (p) =>
+                  pulled.has(actors[i][0] + ":" + p) &&
+                  clients[i].delivered?.has(p),
+              )
+          )
+            m.pullOnlyWithoutHint++;
+          else m.missedRecipients++;
+        }
       }
     Object.assign(m, {
       answers: answers.size,

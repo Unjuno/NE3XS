@@ -2,7 +2,7 @@
 import {snapshot} from "../nexus/snapshot.mjs";
 import { notices } from "../nexus/notice.mjs";
 export { Notice } from "../nexus/notice.mjs";
-import { continuous, measureBinding } from "../nexus/diagnostic.mjs";
+import { continuous, observedBinding } from "../nexus/diagnostic.mjs";
 import { meter } from "../nexus/economy.mjs";
 import { syncPool } from "../nexus/sync-pool.mjs";
 const measuredDB = continuous();
@@ -170,7 +170,7 @@ const worker = {
     const observer = Reflect.get(env,"NE3XS_TEST_OBSERVER");
     const source = env.DB;
     const scoped = typeof observer==="function"
-      ? measureBinding(source,channel,(m:{rows_read?:number,rows_written?:number})=>observer(channel,m?.rows_read,m?.rows_written)).DB
+      ? observedBinding(source,channel,observer)
       : source;
     const owner=Reflect.get(env,"NE3XS_SYNC_OWNER");
     const pool=channel==="socket" && !observer && owner?.DB===source && source
