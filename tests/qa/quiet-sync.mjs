@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID as uuid } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { setImmediate as turn } from "node:timers/promises";
 import { rememberQuiet, watchQuiet } from "../../nexus/quiet.mjs";
 import { api } from "../../nexus/api.mjs";
@@ -626,4 +627,148 @@ test("change checks stop at EMP maturity and leave ten seconds for a real presen
   await advance(21000);
   assert(a.frames.length && a.frames.every((x) => x > 5000 && x <= 7000));
   assert(b.frames.length && b.frames.every((x) => x > 5000 && x <= 8000));
+});
+
+// Count actual executions of the SQLite table-valued function's input.
+// A NULL membership result alone would not prove a join was skipped.
+function countMembership(DB) {
+  const prepare = DB.prepare;
+  let scans = 0;
+  DB.raw.function("qa_payload", (value) => {
+    scans++;
+    return value;
+  });
+  DB.prepare = (text) =>
+    prepare(text.replace("json_each(?) q", "json_each(qa_payload(?)) q"));
+  return () => scans;
+}
+
+test("a sealed group executes one full membership check and three cheap checks across positive heartbeats", async (t) => {
+  const { DB, sql, reader, advance } = probes(t);
+  const scans = countMembership(DB);
+  const group = Array.from({ length: 12 }, reader);
+  sql("update config set v=0 where k='metrics_start'").run();
+  for (const a of group) a.watch();
+  await advance(4000);
+  assert.equal(scans(), 1);
+  const total = sql("select total_changes() n");
+  const before = total.get().n;
+  sql("update users set seen=unixepoch()").run();
+  await advance(16000);
+  assert.equal(total.get().n - before, group.length);
+  assert.equal(scans(), 1);
+  for (const a of group) {
+    assert.equal(a.frames.length, 4);
+    assert(a.frames.every((offset) => offset > 5000 && offset <= 20000));
+  }
+});
+
+test("expiry with no write forces a full check and wakes only the expired member", async (t) => {
+  const { DB, sql, reader, advance } = probes(t);
+  const scans = countMembership(DB);
+  const expired = reader(),
+    active = reader();
+  sql("update sessions set expires=unixepoch()+11 where id=?").run(expired.sid);
+  expired.watch();
+  active.watch();
+  await advance(8000);
+  assert.equal(scans(), 1);
+  assert.equal(expired.frames.length, 2);
+  await advance(4000);
+  assert.equal(scans(), 2);
+  assert.equal(expired.frames.at(-1), 0);
+  assert.equal(active.frames.length, 3);
+  assert(active.frames.every((offset) => offset > 5000));
+});
+
+test("all membership changes invalidate independently, including REPLACE and indirect stream updates", async (t) => {
+  const { DB, sql, reader, advance } = probes(t);
+  const scans = countMembership(DB);
+  const epoch = sql("select v from config where k='quiet_epoch'");
+  const mutations = [
+    ["delete from sessions where u=?"],
+    ["update sessions set expires=unixepoch() where u=?"],
+    ["update sessions set u=? where id=?", (a, b) => [b.id, a.sid]],
+    [
+      "insert or replace into sessions values(?,?,unixepoch()+60)",
+      (a, b) => [a.sid, b.id],
+    ],
+    [
+      "insert or replace into users(id,created,age,mode,seen) values(?,unixepoch(),1,'ask',unixepoch())",
+    ],
+    ["update users set mode='ask' where id=?"],
+    ["update users set seen=0 where id=?"],
+    ["update users set seen=null where id=?"],
+    ["update users set lang='es' where id=?"],
+    ["update users set tags='art' where id=?"],
+    ["update users set cap=2 where id=?"],
+    ["update users set stream_rev=stream_rev+1 where id=?"],
+    ["insert into keys values(?,?,'key',0)", (a) => [uuid(), a.id]],
+    ["insert into user_events(u,at) values(?,unixepoch())"],
+    ["update user_events set u=? where u='fixture'"],
+    ["update users set active=0 where id=?"],
+  ];
+  const group = mutations.map(() => reader());
+  const steady = reader();
+  sql("insert into user_events(u,at) values('fixture',unixepoch())").run();
+  for (const a of [...group, steady]) a.watch();
+  await advance(8000);
+  assert.equal(scans(), 1);
+  for (const [i, [text, args]] of mutations.entries()) {
+    const before = epoch.get().v;
+    sql(text).run(...(args ? args(group[i], steady) : [group[i].id]));
+    assert.notEqual(epoch.get().v, before, text);
+  }
+  await advance(4000);
+  assert.equal(scans(), 2);
+  for (const [i, a] of group.entries()) {
+    assert.equal(a.frames.length, 3, mutations[i][0]);
+    assert.equal(a.frames.at(-1), 0, mutations[i][0]);
+  }
+  // Erasure also invalidates the global condition. No other grants.
+  assert.equal(steady.frames.length, 2);
+});
+
+test("a valid generation cannot extend quiet time through a global GC deadline", async (t) => {
+  const { DB, sql, reader, advance } = probes(t);
+  const scans = countMembership(DB);
+  const a = reader();
+  a.watch();
+  await advance(4000);
+  assert.equal(a.frames.length, 1);
+  sql("update config set v=unixepoch() where k='gc'").run();
+  await advance(16000);
+  assert.equal(scans(), 1);
+  assert.equal(a.frames.length, 1);
+});
+
+test("removing 0046 during a watch forces full membership checks, including on the previous schema", async (t) => {
+  const { DB, sql, reader, advance } = probes(t);
+  const scans = countMembership(DB);
+  const a = reader(),
+    b = reader();
+  a.watch();
+  b.watch();
+  await advance(8000);
+  assert.equal(scans(), 1);
+  const migration = readFileSync("drizzle/0046_quiet_wakeup.sql", "utf8");
+  const rollback = readFileSync("scripts/rollback/0046_quiet_wakeup.sql", "utf8");
+  DB.raw.exec(rollback);
+  assert.equal(
+    sql("select count(*) n from sqlite_master where name like 'quiet_%'").get()
+      .n,
+    0,
+  );
+  sql("delete from sessions where id=?").run(a.sid);
+  await advance(8000);
+  assert.equal(scans(), 3);
+  assert.equal(a.frames.at(-1), 0);
+  assert.equal(b.frames.length, 4);
+  b.watch();
+  await advance(16000);
+  assert.equal(scans(), 7);
+  assert.equal(b.frames.length, 8);
+  DB.raw.exec(migration);
+  assert.deepEqual(sql("pragma foreign_key_check").all(), []);
+  assert.equal(sql("pragma integrity_check").get().integrity_check, "ok");
 });

@@ -200,6 +200,7 @@ async function exercise(worker, data, env, ctx) {
   const clients = [],
     firstReply = new Map(),
     firstVisible = new Map(),
+    firstOwnerRead = new Map(),
     firstDelivery = new Map(),
     submitted = new Map(),
     answers = new Map(),
@@ -285,7 +286,10 @@ async function exercise(worker, data, env, ctx) {
         check(r.p === c.p, "foreign reply");
         if (!visible.has(r.id)) last = Date.now();
         visible.add(r.id);
-        if (!firstVisible.has(r.p)) firstVisible.set(r.p, elapsed());
+        if (!firstVisible.has(r.p)) {
+          firstVisible.set(r.p, elapsed());
+          if (idlePush) firstOwnerRead.set(r.p, c.issued - start);
+        }
       }
       // Confirm only replies actually decoded, while posts are still
       // accessible. A long run may expire them before the final audit.
@@ -477,6 +481,34 @@ async function exercise(worker, data, env, ctx) {
           p95: v[Math.ceil(n * 0.95) - 1],
           max: v[n - 1],
         };
+  }
+  // Pair milestones *by prompt* before taking quantiles. With multiple
+  // responders the first ACK and the first decoded reply can be different
+  // messages. A read can also be in flight before the ACK. Keep signed
+  // observations and never interpret them as isolated network latencies.
+  function pairedTimes() {
+    const deliveryToAck = [], ackToVisible = [], ackToRead = [], readToVisible = [];
+    for (const [p, visibleAt] of firstVisible) {
+      const ack = firstReply.get(p), delivered = firstDelivery.get(p);
+      if (ack === undefined || delivered === undefined) continue;
+      deliveryToAck.push(ack - delivered);
+      ackToVisible.push(visibleAt - ack);
+      if (firstOwnerRead.has(p)) {
+        const issued = firstOwnerRead.get(p);
+        ackToRead.push(issued - ack);
+        readToVisible.push(visibleAt - issued);
+      }
+    }
+    return {
+      matchedPrompts: ackToVisible.length,
+      deliveryToAckMs: summary(deliveryToAck),
+      ackToVisibleMs: summary(ackToVisible),
+      visibleBeforeAck: ackToVisible.filter((v) => v < 0).length,
+      matchedReads: readToVisible.length,
+      readBeforeAck: ackToRead.filter((v) => v < 0).length,
+      ackToReadStartMs: summary(ackToRead),
+      readStartToVisibleMs: summary(readToVisible),
+    };
   }
   function evidence(c, now) {
     if (c.evidence && stage === "soak") {
@@ -808,6 +840,7 @@ async function exercise(worker, data, env, ctx) {
         stats.confirmed = answers.size;
         stats.visible = visible.size;
         stats.firstVisibleMs = summary(latency(firstVisible));
+        if (i % 12 === 0 || i === stats.targetRounds) stats.paired = pairedTimes();
         stats.maxQueueLagMs = m.maxQueueLagMs;
         if (
           started - due > 1000 ||
@@ -1028,6 +1061,7 @@ async function exercise(worker, data, env, ctx) {
       firstDeliveryMs: summary(latency(firstDelivery)),
       firstReplyMs: summary(latency(firstReply)),
       firstVisibleMs: summary(latency(firstVisible)),
+      paired: pairedTimes(),
       answeredWithin1s: [...latency(firstReply).values()].filter(
         (t) => t <= 1000,
       ).length,

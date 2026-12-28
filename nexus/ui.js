@@ -957,7 +957,27 @@ async function resumeConnection() {
   } finally {
     recovering = false;
     networkEpoch++;
+    drainNotice();
   }
+}
+// The next successful read begun AFTER a hint covers it. A hint that races
+// an older read stays pending until that read (or the active write) finishes.
+// Owner callbacks, not timer retries, release the single pending read.
+function drainNotice() {
+  const s=streamSocket;
+  if(!s?.dirty || s.readyState!==1 || busy || syncing || recovering || readingLive ||
+     pendingReads.size>=2 || document.hidden || !navigator.onLine || offline ||
+     data?.pressure>=3 || Date.now()<Math.max(serverPause,retryLive) ||
+     (group && (!group.leader || group.read()?.id!==group.id)))return;
+  const wait=retryReadAt-Date.now();
+  if(wait>0){
+    s.retryNotice ??= setTimeout(()=>{
+      s.retryNotice=null;
+      if(s===streamSocket)drainNotice();
+    },wait);
+    return;
+  }
+  void sync(true);
 }
 function stopLive() {
   const s = streamSocket;
@@ -965,7 +985,10 @@ function stopLive() {
   wire = null;
   wireVersion = 0;
   readingLive = false;
-  if (s) s.close();
+  if (s) {
+    clearTimeout(s.retryNotice);
+    s.close();
+  }
   for (const done of [...pendingReads.values()]) done(null);
 }
 function liveRead(path, body, token, launch = false) {
@@ -1056,20 +1079,8 @@ function liveRead(path, body, token, launch = false) {
               s.queueNotice=Date.now();
               s.idleLease ||= 24000+Math.floor(Math.random()*6000);
             }
-            if(s.dirty)return;
-            s.dirty=true;
-            const flush=()=>{
-              if(s!==streamSocket)return;
-              if(document.hidden || !navigator.onLine){s.dirty=false;return;}
-              if(busy || syncing || recovering){setTimeout(flush,50);return;}
-              s.dirty=false;
-              void sync(true);
-            };
-            // An idle responder or an asker awaiting their first reply should
-            // not pay a batching delay on both legs of the exchange.
-            const waitingFirst=mode==="ask" && active && !data?.replies.some(r=>r.p===active && !r.mine);
-            if(!busy && !syncing && !recovering && (waitingFirst || (mode==="answer" && !shortId)))flush();
-            else setTimeout(flush,25);
+            s.dirty={};
+            drainNotice();
             return;
           }
           const done = pendingReads.get(key);
@@ -1147,6 +1158,7 @@ function liveRead(path, body, token, launch = false) {
       if (syncPath) readingLive = false;
       clearTimeout(timeout);
       resolve(value);
+      if(value?.ok)drainNotice();
     });
     try {
       pendingReads.get(key).sync = syncPath;
@@ -1963,6 +1975,7 @@ function joinGroup(account){
         }
         g.ready=true;
       }
+      if(g.leader && streamSocket?.dirty)drainNotice();
     }).catch(()=>{if(group===g)leaveGroup()}).finally(()=>{g.pending=false});
   };
   g.timer=setInterval(g.elect,800);
@@ -1984,6 +1997,7 @@ async function sync(force = false, starter, launch = false) {
     if(lease && lease.until>Date.now() && group.peer?.id===lease.id && group.peer.active===active && group.peer.mode===mode)return;
   }
   if(group)group.dirty=false;
+  const socket=!starter && streamSocket, notified=socket?.dirty;
   const generation = ++syncGeneration;
   syncing = true;
   try {
@@ -2018,7 +2032,8 @@ async function sync(force = false, starter, launch = false) {
         undefined, undefined, launch,
       ));
     if (generation !== syncGeneration) return;
-    if(retryReadAt && !starter){retryReadAt=0;recordLimit("read-restored");}
+    if(notified && socket.dirty===notified)socket.dirty=null;
+    if(retryReadAt && retryReadAt<=Date.now() && !starter){retryReadAt=0;recordLimit("read-restored");}
     if (offered && offered === firstOffer) firstOffer = "";
     if (offline) force = true;
     connectionFailures=0;
@@ -2189,6 +2204,7 @@ async function sync(force = false, starter, launch = false) {
     if (generation === syncGeneration) {
       syncing = false;
       postLogin = false;
+      drainNotice();
     }
   }
 }
@@ -2545,6 +2561,7 @@ quick.onsubmit = async (ev) => {
     notice(err.message);
   } finally {
     sendingQuick = busy = false;
+    drainNotice();
     shortText.readOnly = false;
     resizeShort();
     updateSend();
@@ -3379,6 +3396,7 @@ async function changeMode(target) {
         // Coalesce a local switch to Ask with an immediately submitted prompt.
         if(confirmed==="ask" && streamSocket?.localHint && !offline){
           const generation=syncGeneration;
+          drainNotice();
           setTimeout(()=>{
             if(scope===flight.owner && generation===syncGeneration && data && !busy && !syncing)void sync(true);
           },350);
@@ -3642,6 +3660,7 @@ async function action(a, id) {
         ++syncGeneration;
         syncing = false;
         data = {...data, keys:receipt.keys};
+        drainNotice();
       } else await sync(true);
       if (dialog.open && $('[data-a="add"]')) $("#account").onclick();
       notice(t("登録を削除しました。端末に残る場合はパスワード管理画面で削除してください。","Passkey removed. Delete any remaining copy in your password manager."));
@@ -3970,6 +3989,7 @@ $("#composer").onsubmit = async (ev) => {
       if(returning || mode==="ask")reader.scrollTop=0;else reader.scrollTop=reader.scrollHeight;
     } finally {
       busy = false;
+      drainNotice();
       draft.readOnly = false;
       $("#composer").removeAttribute("aria-busy");
       price();

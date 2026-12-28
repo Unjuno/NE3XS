@@ -20,6 +20,8 @@ export function monitor(){
  return {
    enter(){active++},
    read(){decay(); peak=Math.max(peak,active/128);return policy(peak)},
+   // Read-only hint. Do not change the sampled peak, prices or fan-out.
+   get congested(){return policy(Math.max(active/128,peak))!==levels[0]},
    leave(){active--}
  };
 }

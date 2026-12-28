@@ -567,6 +567,29 @@ const busy = `(case
 // upper bound avoids the prompt/response joins for sparse inboxes.
 const hasRoom = `(case when (select count(*) from (select 1 from assignments where u=users.id and skip=0 limit 10))<min(cap,10) then 1 else ${busy}<cap end)`;
 
+// Only call after the write commits. A failing adapter must not suppress
+// other recipients or turn a committed operation into an error response.
+// Ordinary authenticated reads recover dropped hints.
+function wake(channel, method, user, reply) {
+  if (!channel) return;
+  try {
+    const job = reply === undefined
+      ? channel[method]?.(user)
+      : channel[method]?.(user, reply);
+    job?.catch?.(() => {});
+  } catch { /* best effort */ }
+}
+function wakeAssignment(env, user) {
+  wake(env.hub, "notify", user);
+  wake(env.notices ?? env.feed, "assigned", user);
+}
+function wakeUpdate(env, user, reply) {
+  wake(env.feed, "notify", user);
+  wake(env.notices, "notify", user);
+  // Only the existing private hub can use a committed response ID.
+  wake(env.hub, "notify", user, reply);
+}
+
 export async function api(req, env) {
   const metrics = req.method === "GET" && new URL(req.url).pathname === "/api/sync/events" &&
     Math.random() < 0.01 ? sampleSync(env.DB, env.stream ? "ws" : "http") : null;
@@ -1627,7 +1650,7 @@ async function handle(req, env, usage) {
             if(!p.extra||pressure||env.FF_EMP_MUTATIONS_PAUSED==="true"||(liveIds&&!liveIds.has(id)))return false;
             const res=await sql(claimPriority,await aliasForUser(id),movementId(),id,p.id,p.u,liveIds?1:0,0,pending).all();
             if(!res.results.length)return false;
-            try{env.hub?.notify(id);(env.notices??env.feed)?.assigned?.(id)}catch{}
+            wakeAssignment(env, id);
             return true;
           }});
         if(!picked.length)continue;
@@ -1719,16 +1742,16 @@ async function handle(req, env, usage) {
             direct && !attempt ? fan : 1,
           ).all();
           if (assigned.results.length) {
-            // Spread follow-on wakeups in a large burst. D1 already owns
-            // every invitation. A lost hint is recoverable by ordinary sync.
-            const channel=env.notices ?? env.feed;
-            for(const [i,row] of assigned.results.entries()){
-              env.hub?.notify(row.u);
-              if(roomy && i && channel?.localHint && env.defer){
-                const id=row.u;
-                env.defer(new Promise(resolve=>setTimeout(resolve,400*i+350))
-                  .then(()=>channel.assigned(id)));
-              }else channel?.assigned?.(row.u);
+            // Always signal the first recipient immediately. During a burst
+            // give each asker's first read priority over extra invitations.
+            // An absent reader cannot hold them beyond the old stagger.
+            const channel = env.notices ?? env.feed;
+            const pace = roomy && !env.hub && channel?.localHint && env.defer &&
+              (env.headroom ?? local).congested;
+            for (const [i, row] of assigned.results.entries()) {
+              if (i && pace && channel.afterFirst?.(p.id, p.u, row.u, i, env.defer))
+                continue;
+              wakeAssignment(env, row.u);
             }
             break;
           }
@@ -1777,7 +1800,9 @@ async function handle(req, env, usage) {
       }
       if (tx.length) {
         const changes=await db.batch(tx);
-        changes.forEach((r,i)=>{if(r.meta?.changes){env.hub?.notify(sorted[i].id);(env.notices ?? env.feed)?.assigned?.(sorted[i].id)}});
+        changes.forEach((r,i) => {
+          if (r.meta?.changes ?? r.changes) wakeAssignment(env, sorted[i].id);
+        });
       }
     }
   }
@@ -2998,11 +3023,9 @@ async function handle(req, env, usage) {
   if (preselect) tx.push(shortlist(direct,true,16));
   try {
     const saved = await db.batch(tx);
-    if(views)for(const {dst} of saved[1].results){
-      try{env.notices?.notify(dst);env.hub?.notify(dst);env.feed?.notify(dst)}catch{}
-    }
+    if(views)for(const {dst} of saved[1].results) wakeUpdate(env, dst);
     if(viewedUser && (saved[1].meta?.changes ?? saved[1].changes)){
-      try{env.notices?.notify(viewedUser);env.hub?.notify(viewedUser);env.feed?.notify(viewedUser)}catch{}
+      wakeUpdate(env, viewedUser);
     }
     if (path === "remove") result.keys = saved.at(-1).results.map(row => row.id);
     if (preselect) {
@@ -3022,11 +3045,7 @@ async function handle(req, env, usage) {
     await dispatch(result.id, true, direct).catch(() =>
       console.warn("First delivery deferred"),
     );
-  if (path === "reply") {
-    try{env.feed?.notify(replyParent.u)}catch{}
-    env.notices?.notify(replyParent.u);
-    env.hub?.notify(replyParent.u,result.id);
-  }
+  if (path === "reply") wakeUpdate(env, replyParent.u, result.id);
   if (path === "skip")
     await dispatch(b.p).catch(() => console.warn("Redispatch deferred"));
   if (pending) {

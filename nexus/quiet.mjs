@@ -250,6 +250,10 @@ export async function quietRead(env, stream, sample) {
 // Opt-in, bounded checks for empty responder screens. They never read
 // content, advance presence, acknowledge events or debit quota.
 const watchers = new WeakMap();
+// One DB snapshot for the global checks, generation and membership. A
+// missing generation (including schema 0045) always executes the full join.
+// CASE is lazy. Only the sealed group's unchanged, unexpired members can
+// skip the join. Normal reads, quotas and routing never rely on this proof.
 const checkQuiet = `select
     (select v from config where k='gc')>unixepoch()
     and coalesce((select v from config where k='premium'),0)=?
@@ -259,13 +263,19 @@ const checkQuiet = `select
     and ((select v from config where k='market_epoch')=? or
       not exists(select 1 from prompts where closed=0 and expires>unixepoch()
       and (?=0 or (kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))))) clear,
-    (select group_concat(q.key) from json_each(?) q
+    epoch,
+    case when epoch=? and ?>unixepoch() then null else (
+      select json_array(min(s.expires),group_concat(case when
+        typeof(s.expires)!='integer' or s.expires<=unixepoch() or a.id is null
+        or a.active is not 1 or a.mode is not 'answer' or (a.seen>0) is not 1
+        or q.value!=a.id||json_array(a.stream_rev,a.lang,a.tags,a.cap)
+        or exists(select 1 from user_events where u=a.id)
+        then q.key end))
+      from json_each(?) q
       left join sessions s on s.id=q.key
       left join users a on a.id=s.u
-      where s.expires is null or s.expires<=unixepoch() or a.id is null
-      or a.active!=1 or a.mode!='answer' or a.seen=0
-      or q.value!=a.id||json_array(a.stream_rev,a.lang,a.tags,a.cap)
-      or exists(select 1 from user_events where u=a.id)) changed`;
+    ) end membership
+    from (select (select v from config where k='quiet_epoch') epoch)`;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function probe(scope, group, db, monitor) {
   try {
@@ -292,11 +302,20 @@ async function probe(scope, group, db, monitor) {
           group.erased,
           firstOnly ? (coveredEpochs.get(scope) ?? null) : null,
           +firstOnly,
+          group.epoch ?? null,
+          group.expires ?? 0,
           group.payload,
         )
         .first();
       if (!result || Date.now() - due > 900) return;
-      for (const id of result.changed?.split(",") ?? []) {
+      let changed;
+      if (result.membership !== null) {
+        const [expires, ids] = JSON.parse(result.membership);
+        group.epoch = result.epoch;
+        group.expires = Number.isSafeInteger(expires) ? expires : 0;
+        changed = ids;
+      } else if (!group.epoch || result.epoch !== group.epoch) return;
+      for (const id of changed?.split(",") ?? []) {
         const slot = group.slots.get(id);
         if (slot) {
           group.slots.delete(id);

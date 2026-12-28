@@ -220,8 +220,11 @@ const worker = {
       FF_EMP_MUTATIONS_PAUSED: Reflect.get(env, "FF_EMP_MUTATIONS_PAUSED"),
     };
     if (path === "/api/live") return socket(request, runtime);
-    // Wake local socket subscribers for fallback HTTP writes as well.
-    if(request.method==="POST" && !runtime.notices && !runtime.hub && !runtime.feed)
+    // A fallback sync can assign unanswered posts to other users too.
+    // Share the recipient registry without enabling a long-poll transport.
+    const canAssign = request.method === "POST" ||
+      (request.method === "GET" && path === "/api/sync/events");
+    if (canAssign && !runtime.notices && !runtime.hub && !runtime.feed)
       Object.assign(runtime,{notices:localHints(db.routingScope ?? db)});
     const head=request.method==="HEAD";
     const cookiePresent = path === "/" && /(?:^|; *)__Host-ne3xs=[a-f0-9-]+/.test(

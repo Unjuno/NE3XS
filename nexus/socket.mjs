@@ -108,12 +108,15 @@ export function expandRead(route, waitFor) {
   );
 }
 export async function socket(req, env) {
+  // Keep only the origin in long-lived frame handlers, not the parsed
+  // upgrade URL, query parameters or the original Request.
   const url = new URL(req.url);
+  const origin = url.origin;
   if (
     typeof WebSocketPair === "undefined" ||
     req.method !== "GET" ||
     req.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
-    req.headers.get("Origin") !== url.origin ||
+    req.headers.get("Origin") !== origin ||
     env.pressure >= 3
   )
     return new Response(null, { status: 403 });
@@ -143,8 +146,8 @@ export async function socket(req, env) {
   }
   const read = (path, stream, runtime = env) =>
     api(
-      stream ? {url:url.origin+"/api/"+path,headers,method:"GET"} :
-        new Request(url.origin + "/api/" + path, { headers }),
+      stream ? {url:origin+"/api/"+path,headers,method:"GET"} :
+        new Request(origin + "/api/" + path, { headers }),
       stream ? { ...runtime, stream, socketFrame:true } : runtime,
     );
   let stream = {},
@@ -224,15 +227,15 @@ export async function socket(req, env) {
     });
   };
   const channel=env.notices ?? env.feed;
+  let owner;
   if(!env.hub && channel?.subscribe){
-    let release,owner;
+    let release;
     const clear=()=>{cancelProbe();release?.();release=null;owner=null;queued=false};
     const dispose=()=>{closed=true;clear()};
     server.addEventListener("close",dispose);
     server.addEventListener("error",dispose);
     env.inbox=user=>{
       if(closed)return;
-      queued=false;
       if(owner===user)return;
       clear();
       if(!user)return;
@@ -256,7 +259,8 @@ export async function socket(req, env) {
   let pending = 0;
   server.addEventListener("message", async ({ data }) => {
     let locked = false,
-      counted = false;
+      counted = false,
+      initial;
     try {
       if (
         typeof data !== "string" ||
@@ -271,7 +275,7 @@ export async function socket(req, env) {
       const path = expandRead(route, stream.waitFor);
       const write = token !== undefined && !(token===null && Array.isArray(known));
       const request = write
-        ? command(url.origin, headers, path, base, token, clientFlag)
+        ? command(origin, headers, path, base, token, clientFlag)
         : null;
       if (write && !request) return server.close(1008, "invalid");
       if (
@@ -290,7 +294,11 @@ export async function socket(req, env) {
       if (incremental) locked = reading = true;
       pending++;
       counted = true;
-      if(incremental && base>0 && base===sentVersion && !queued &&
+      // Consume only the notification that predates this read. A commit
+      // during authentication can be newer than the pending snapshot.
+      const notified = queued;
+      if (!write) queued = false;
+      if(incremental && base>0 && base===sentVersion && !notified &&
          path==="sync/events?cursor=0" && env.feed?.localHint && !env.hub && !env.syncPool){
         const ack=await quietRead(env,stream,Date.now()-checked>=(probe ? 55000 : 60000));
         if(ack){
@@ -319,6 +327,11 @@ export async function socket(req, env) {
         }
       }
       if (incremental && base !== sentVersion) stream = {};
+      // Between the first DB snapshot and env.inbox() a committed
+      // invitation has no subscriber yet. Record a change only. Neither
+      // presence nor a frame may be issued before the read authenticates.
+      if (!write && !owner && !env.hub && env.socketActor && channel?.localHint)
+        initial = channel.openingRead?.(env.socketActor);
       const response = request
         ? await api(request, runtime)
         : await read(path, incremental ? stream : undefined, incremental && base===0 && revision ? {...runtime,handoff:revision} : runtime);
@@ -342,6 +355,16 @@ export async function socket(req, env) {
       }
       if(!write && response.ok && env.hub)pushUntil=Date.now()+1200000;
       server.send(JSON.stringify([key, response.status, message]));
+      if (initial?.changed && response.ok && !queued && !closed &&
+          owner && owner === env.socketActor) {
+        queued = true;
+        server.send(compact && env.notices ? '["dirty",1]' : '["dirty"]');
+      }
+      if (!write && response.ok && body.mode === "ask" && body.replies?.length &&
+          channel?.localHint && channel.waiting) {
+        for (const r of body.replies)
+          if (!r.mine) channel.sentReply(env.socketActor, r.p);
+      }
       if(incremental && !write && path==="sync/events?cursor=0" && response.ok)subscribe(key);
       if(unwatch && !announced && response.ok){
         announced=true;
@@ -354,6 +377,7 @@ export async function socket(req, env) {
         server.close(1011, "retry");
       } catch {}
     } finally {
+      initial?.release();
       if (locked) reading = false;
       if (counted) pending--;
     }
@@ -366,17 +390,75 @@ const hintScopes=new WeakMap();
 export function localHints(scope){
   if(hintScopes.has(scope))return hintScopes.get(scope);
   const listeners=new Map();
+  // Shared only while the initial reads of this account are in flight.
+  // Use a counter so a later tab does not inherit an earlier signal.
+  const opening = new Map();
+  function openingRead(id) {
+    const entry = opening.get(id) ?? { count: 0, version: 0 };
+    if (entry.count === 0) opening.set(id, entry);
+    entry.count++;
+    const before = entry.version;
+    return {
+      get changed() { return entry.version !== before; },
+      release() {
+        entry.count--;
+        if (!entry.count) opening.delete(id);
+      },
+    };
+  }
   function notify(id){
+    const reading = opening.get(id);
+    if (reading) reading.version++;
     // Resolve only the recipient's signal. Never perform socket I/O in
     // the sender's context. Multiple events before the next read coalesce.
-    for(const signal of listeners.get(id)??[])signal.resolve();
+    const entry = listeners.get(id);
+    if (entry instanceof Set) {
+      for (const signal of entry) signal.resolve();
+    } else entry?.resolve();
   }
-  const feed={localHint:true,get subscribers(){return listeners.size},notify,assigned:notify,subscribe(id,wake){
-    const group=listeners.get(id)??new Set();
-    listeners.set(id,group);
+  // Only extra invitations under pressure can wait. Keep a bounded,
+  // binding-local set of signals. No message body, session or socket enters
+  // it. Resolve in the sender's context, resume in the original request.
+  const waiting = new Map();
+  function afterFirst(prompt, owner, user, position, defer) {
+    if (waiting.size >= 256 && !waiting.has(prompt)) return false;
+    const signals = waiting.get(prompt) ?? new Set();
+    if (signals.size >= 2) return false;
+    let timer, signal;
+    function remove() {
+      clearTimeout(timer);
+      if (signals.delete(signal) && !signals.size) waiting.delete(prompt);
+    }
+    try {
+      const ready = new Promise(resolve => {
+        signal = { owner, resolve };
+        signals.add(signal);
+        waiting.set(prompt, signals);
+        timer = setTimeout(resolve, 350 + 400 * position);
+      });
+      defer(ready.then(() => {
+        if (!signals.has(signal)) return;
+        remove();
+        notify(user);
+      }));
+      return true;
+    } catch {
+      remove();
+      return false;
+    }
+  }
+  function sentReply(owner, prompt) {
+    for (const signal of waiting.get(prompt) ?? [])
+      if (signal.owner === owner) signal.resolve();
+  }
+  const feed={localHint:true,openingRead,afterFirst,sentReply,get waiting(){return waiting.size},get subscribers(){return listeners.size},notify,assigned:notify,subscribe(id,wake){
+    // The usual case is one socket per account. Allocate a collection
+    // only for overlapping tabs/devices, and collapse it on disconnect.
     let active=true;
     const signal={};
-    group.add(signal);
+    const entry=listeners.get(id);
+    if (entry instanceof Set) entry.add(signal);
+    else listeners.set(id,entry ? new Set([entry,signal]) : signal);
     function wait(){
       new Promise(resolve=>{signal.resolve=resolve}).then(()=>{
         if(!active)return;
@@ -385,9 +467,12 @@ export function localHints(scope){
     }
     wait();
     function release(){
+      if (!active) return;
       active=false;
-      group.delete(signal);
-      if(!group.size && listeners.get(id)===group)listeners.delete(id);
+      const current=listeners.get(id);
+      if (current===signal) listeners.delete(id);
+      else if (current instanceof Set && current.delete(signal) && current.size===1)
+        listeners.set(id,current.values().next().value);
     }
     return release;
   }};

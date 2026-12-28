@@ -355,6 +355,30 @@ async function connect(who, i, url, base) {
   });
   const c = { ...who, i, ws, version: 0, ask: i < questions };
   clients[i] = c;
+  // Keep failures fatal. Classify a local upgrade error without recording
+  // raw headers, cookies, request paths, response bytes or account IDs.
+  ws.once("unexpected-response", (request, response) => {
+    let sample = "";
+    response.setEncoding("utf8");
+    response.on("data", (part) => {
+      if (sample.length < 4096) sample += part.slice(0, 4096 - sample.length);
+    });
+    const failed = () => {
+      const category =
+        /different request|different context/i.test(sample) ? "context" :
+        /out of memory|memory limit/i.test(sample) ? "memory" :
+        /too many open files|EMFILE/i.test(sample) ? "descriptors" :
+        /canceled|cancelled|hanging promise/i.test(sample) ? "cancelled" :
+        /D1_ERROR|SQLITE_/i.test(sample) ? "database" :
+        /overloaded|CPU time/i.test(sample) ? "overload" :
+        sample ? "other" : "empty";
+      metrics.upgradeFailure = { status: response.statusCode, category };
+      fail(Error("local upgrade " + response.statusCode + " " + category));
+      request.destroy();
+    };
+    response.once("error", failed);
+    response.once("end", failed);
+  });
   ws.on("error", (e) => fail(Error("socket actor=" + i + " " + e.message)));
   ws.on("close", (code, reason) => {
     if (stage === "cleanup") return;

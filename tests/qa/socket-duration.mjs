@@ -423,3 +423,86 @@ test("EMP pause and quota still reject socket receipts before a reward", async (
   assert.equal((await command("viewed", { r })).status, 429);
   assert.equal(sql("select count(*) n from movements").get().n, 0);
 });
+
+test("a second notification during a read survives preflight and coalesces until the next read", async (t) => {
+  const { read, user, feed, frames, DB } = await fixture(t);
+  await read();
+  const wake = () => feed.notify(user);
+  wake();
+  await turn();
+  assert.deepEqual(frames.at(-1), ["dirty", 1]);
+  const original = DB.batch;
+  let fired = false;
+  DB.batch = async (queries) => {
+    const rows = original(queries);
+    if (!fired) {
+      fired = true;
+      wake();
+      await turn();
+    }
+    return rows;
+  };
+  assert.equal((await read()).status, 200);
+  assert(fired);
+  const count = () => frames.filter(([key]) => key === "dirty").length;
+  assert.equal(count(), 1);
+  wake();
+  await turn();
+  assert.equal(count(), 1);
+  assert.equal((await read()).status, 200);
+  wake();
+  await turn();
+  assert.equal(count(), 1);
+});
+
+for (const revoked of [false, true]) {
+  test("a local hint during the first read waits for authorization, revoked=" + revoked, async (t) => {
+    const { read, user, feed, frames, DB, logout } = await fixture(t);
+    if (revoked) assert.equal((await logout()).status, 200);
+    const original = DB.batch;
+    let fired = false;
+    const count = () => frames.filter(([key]) => key === "dirty").length;
+    DB.batch = async (queries) => {
+      const rows = original(queries);
+      if (!fired) {
+        fired = true;
+        feed.notify(user);
+        feed.notify(user);
+        await turn();
+        assert.equal(count(), 0);
+        assert.equal(feed.subscribers, 0);
+      }
+      return rows;
+    };
+    assert.equal((await read()).status, revoked ? 401 : 200);
+    assert(fired);
+    await turn();
+    assert.equal(count(), revoked ? 0 : 1);
+    assert.equal(feed.subscribers, revoked ? 0 : 1);
+    if (!revoked) {
+      assert.equal((await read()).status, 200);
+      await turn();
+      assert.equal(count(), 0);
+    }
+  });
+}
+
+test("overlapping first reads track only hints after each tab began, scoped to the same account and DB", () => {
+  const feed = localHints({});
+  const first = feed.openingRead("owner");
+  localHints({}).notify("owner");
+  feed.notify("other");
+  assert.equal(first.changed, false);
+  feed.assigned("owner");
+  const next = feed.openingRead("owner");
+  assert.equal(first.changed, true);
+  assert.equal(next.changed, false);
+  first.release();
+  feed.notify("owner");
+  assert.equal(next.changed, true);
+  next.release();
+  const last = feed.openingRead("owner");
+  assert.equal(last.changed, false);
+  last.release();
+  assert.equal(feed.subscribers, 0);
+});

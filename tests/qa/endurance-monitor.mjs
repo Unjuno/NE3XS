@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-function monitor(t, changes, reserve = "16") {
+function monitor(t, changes, reserve = "16", nested = false) {
   const dir = mkdtempSync(join(tmpdir(), "ne3xs-monitor-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const d of ["tests/qa", "dist/server"])
@@ -43,6 +43,7 @@ function monitor(t, changes, reserve = "16") {
   writeFileSync(
     join(dir, "tests/qa/pair-scale.mjs"),
     `
+    ${nested ? 'import { spawn } from "node:child_process"; const helper=spawn(process.execPath,["-e","setTimeout(()=>{},250)"]); await new Promise(resolve=>helper.once("spawn",resolve));' : ''}
     console.error("soak progress "+JSON.stringify(${JSON.stringify(progress)}));
     setTimeout(()=>process.exit(1),500);`,
   );
@@ -138,3 +139,18 @@ test("an impossible reserve interrupts the stub before any load begins", (t) => 
   assert.equal(report.state, "stopped");
   assert.equal(report.fullScaleDay, false);
 });
+
+test(
+  "on Linux the load process group has a separate non-identifying RSS sample",
+  { skip: process.platform !== "linux" },
+  (t) => {
+    const report = monitor(t, {}, "16", true);
+    const row = report.loadMemory;
+    assert(row?.processes >= 2);
+    assert(row.largestKiB > 0 && row.largestKiB <= row.rssKiB);
+    assert(row.anonymousKiB >= 0 && row.anonymousKiB <= row.rssKiB);
+    assert(row.availableMiB >= report.minAvailableMiB);
+    assert.equal(report.peakObservedRss.rssKiB, row.rssKiB);
+    assert.equal(report.fullScaleDay, false);
+  },
+);

@@ -12,6 +12,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   renameSync,
   writeFileSync,
 } from "node:fs";
@@ -161,6 +162,68 @@ function hostKills() {
     return null;
   }
 }
+// Observe the dedicated test process group only. A host-wide drop in
+// available memory is not evidence that this worker used all of it.
+// RSS can double-count shared pages. Track anonymous RSS separately.
+let memoryDue = 0;
+function observeLoadMemory() {
+  if (process.platform !== "linux" || !child.pid) return;
+  // Linux can expose /proc without /task/*/children. Restrict the RSS
+  // reads to the dedicated process group created by spawn(detached).
+  let entries;
+  try {
+    entries = readdirSync("/proc");
+  } catch {
+    return;
+  }
+  let processes = 0,
+    rssKiB = 0,
+    anonymousKiB = 0,
+    largestKiB = 0;
+  for (const pid of entries) {
+    if (!/^\d+$/.test(pid)) continue;
+    try {
+      const proc = "/proc/" + pid;
+      const stat = readFileSync(proc + "/stat", "utf8");
+      if (
+        Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]) !==
+        child.pid
+      )
+        continue;
+      const usage = readFileSync(proc + "/status", "utf8");
+      const rss = Number(usage.match(/^VmRSS:\s+(\d+)/m)?.[1]);
+      const anon = Number(usage.match(/^RssAnon:\s+(\d+)/m)?.[1]);
+      if (!Number.isFinite(rss) || !Number.isFinite(anon)) continue;
+      processes++;
+      rssKiB += rss;
+      anonymousKiB += anon;
+      largestKiB = Math.max(largestKiB, rss);
+    } catch {
+      /* optional telemetry, including on restricted procfs */
+    }
+  }
+  if (!processes) return;
+  const row = {
+    atMs: Math.round(performance.now() - start),
+    processes,
+    rssKiB,
+    anonymousKiB,
+    largestKiB,
+    availableMiB: status.availableMiB,
+  };
+  status.loadMemory = row;
+  if (!status.memorySampleMs || row.atMs - status.memorySampleMs >= 15000) {
+    log("load memory " + JSON.stringify(row));
+    status.memorySampleMs = row.atMs;
+  }
+  if (!status.peakObservedRss || row.rssKiB > status.peakObservedRss.rssKiB)
+    status.peakObservedRss = row;
+  if (
+    !status.lowestObservedRoom ||
+    row.availableMiB < status.lowestObservedRoom.availableMiB
+  )
+    status.lowestObservedRoom = row;
+}
 status.hostOomKillsAtStart = hostKills();
 function sample() {
   status.availableMiB = Math.floor(process.availableMemory() / 2 ** 20);
@@ -168,6 +231,10 @@ function sample() {
     status.minAvailableMiB,
     status.availableMiB,
   );
+  if (performance.now() >= memoryDue || status.availableMiB < reserve) {
+    observeLoadMemory();
+    memoryDue = performance.now() + 5000;
+  }
   if (status.availableMiB < reserve) stop("memory reserve reached");
   else if (!status.wallMs || performance.now() - start - status.wallMs >= 15000)
     checkpoint();
@@ -190,6 +257,7 @@ createInterface({ input: child.stderr }).on("line", (line) => {
   if (!line.startsWith("soak progress ")) return;
   try {
     const s = JSON.parse(line.slice("soak progress ".length));
+    observeLoadMemory();
     status.progress = s;
     status.progressAt = stamp();
     checkpoint();

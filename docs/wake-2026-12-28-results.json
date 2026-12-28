@@ -1,0 +1,5084 @@
+{
+  "basis": "0351dac3c474c2af7efad510fd81d2140d7fd16b",
+  "machine": {
+    "cpu": "AMD EPYC 9V45",
+    "reportedMHz": 2596.098,
+    "threads": 9,
+    "memoryKiB": 10206448,
+    "node": "24.24.0",
+    "isolated": false
+  },
+  "tcp": {
+    "basis": [
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 14867.6,
+        "openingD1": {
+          "statements": 3262,
+          "rowsRead": 140102,
+          "rowsWritten": 20512,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 9612.5,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11135,
+        "acks": 11135,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 147.3,
+          "p50": 233.6,
+          "p95": 291.9,
+          "max": 302.5
+        },
+        "firstReplyMs": {
+          "min": 216.7,
+          "p50": 340.1,
+          "p95": 410,
+          "max": 410.2
+        },
+        "firstOwnerHintMs": {
+          "min": 240.1,
+          "p50": 373.4,
+          "p95": 459.7,
+          "max": 459.8
+        },
+        "firstVisibleMs": {
+          "min": 353.2,
+          "p50": 490.2,
+          "p95": 519.5,
+          "max": 524.7
+        },
+        "visibleWithin1s": 104,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 615,
+        "total": {
+          "statements": 4185,
+          "rowsRead": 136070,
+          "rowsWritten": 17916,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 19174.5,
+        "openingD1": {
+          "statements": 3108,
+          "rowsRead": 145278,
+          "rowsWritten": 22531,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 12252,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11062,
+        "acks": 11062,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 811.7,
+          "p50": 1130,
+          "p95": 1245.1,
+          "max": 1274.2
+        },
+        "firstReplyMs": {
+          "min": 1140.6,
+          "p50": 1354.8,
+          "p95": 1567.9,
+          "max": 1568
+        },
+        "firstOwnerHintMs": {
+          "min": 1224.3,
+          "p50": 1362.3,
+          "p95": 1719.6,
+          "max": 1719.7
+        },
+        "firstVisibleMs": {
+          "min": 1485.3,
+          "p50": 1838.7,
+          "p95": 2628.8,
+          "max": 2631.8
+        },
+        "visibleWithin1s": 0,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 542,
+        "total": {
+          "statements": 4034,
+          "rowsRead": 130430,
+          "rowsWritten": 17953,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 35738.9,
+        "openingD1": {
+          "statements": 3732,
+          "rowsRead": 183787,
+          "rowsWritten": 31816,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 22936.8,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11058,
+        "acks": 11058,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 812,
+          "p50": 1213.7,
+          "p95": 1345,
+          "max": 1359
+        },
+        "firstReplyMs": {
+          "min": 1226.1,
+          "p50": 1849.2,
+          "p95": 1962.3,
+          "max": 2165
+        },
+        "firstOwnerHintMs": {
+          "min": 1346.5,
+          "p50": 1913.6,
+          "p95": 2149.7,
+          "max": 3551.8
+        },
+        "firstVisibleMs": {
+          "min": 2001.4,
+          "p50": 3710.9,
+          "p95": 4073.2,
+          "max": 5410.1
+        },
+        "visibleWithin1s": 0,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 538,
+        "total": {
+          "statements": 4241,
+          "rowsRead": 142310,
+          "rowsWritten": 17770,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      }
+    ],
+    "early-capacity-release": [
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 12744,
+        "openingD1": {
+          "statements": 2824,
+          "rowsRead": 137402,
+          "rowsWritten": 20449,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 7566.1,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 10946,
+        "acks": 10946,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 305.4,
+          "p50": 413.2,
+          "p95": 711,
+          "max": 924.6
+        },
+        "firstReplyMs": {
+          "min": 439.3,
+          "p50": 930.3,
+          "p95": 1099.9,
+          "max": 1277.1
+        },
+        "firstOwnerHintMs": {
+          "min": 590.7,
+          "p50": 984.7,
+          "p95": 1260.7,
+          "max": 1345.3
+        },
+        "firstVisibleMs": {
+          "min": 957.1,
+          "p50": 1242.6,
+          "p95": 1373.8,
+          "max": 1378.7
+        },
+        "visibleWithin1s": 4,
+        "answers": 300,
+        "visible": 300,
+        "fallbackReads": 0,
+        "assigned": 300,
+        "recipients": 300,
+        "dirty": 438,
+        "total": {
+          "statements": 3715,
+          "rowsRead": 146886,
+          "rowsWritten": 18870,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 300,
+          "rewards": 300,
+          "distinctRewards": 300,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 309,
+          "wallets": 300000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 12459.4,
+        "openingD1": {
+          "statements": 3011,
+          "rowsRead": 137813,
+          "rowsWritten": 20456,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 7730.8,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 10954,
+        "acks": 10954,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 240.3,
+          "p50": 371,
+          "p95": 620.3,
+          "max": 637
+        },
+        "firstReplyMs": {
+          "min": 543.5,
+          "p50": 775.5,
+          "p95": 1013.1,
+          "max": 1013.4
+        },
+        "firstOwnerHintMs": {
+          "min": 557.9,
+          "p50": 810.8,
+          "p95": 1067.7,
+          "max": 1067.8
+        },
+        "firstVisibleMs": {
+          "min": 788.6,
+          "p50": 1106.6,
+          "p95": 1137.8,
+          "max": 1140.5
+        },
+        "visibleWithin1s": 3,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 434,
+        "total": {
+          "statements": 3716,
+          "rowsRead": 136222,
+          "rowsWritten": 19743,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 21055.7,
+        "openingD1": {
+          "statements": 3572,
+          "rowsRead": 161468,
+          "rowsWritten": 26058,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 12774.6,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 10946,
+        "acks": 10946,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 253.3,
+          "p50": 310.9,
+          "p95": 608,
+          "max": 816.7
+        },
+        "firstReplyMs": {
+          "min": 580.7,
+          "p50": 805.7,
+          "p95": 1022.7,
+          "max": 1039.1
+        },
+        "firstOwnerHintMs": {
+          "min": 664.8,
+          "p50": 863,
+          "p95": 1080.8,
+          "max": 1083.9
+        },
+        "firstVisibleMs": {
+          "min": 988.5,
+          "p50": 1153.4,
+          "p95": 1209.5,
+          "max": 1209.7
+        },
+        "visibleWithin1s": 1,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 426,
+        "total": {
+          "statements": 3751,
+          "rowsRead": 130861,
+          "rowsWritten": 20027,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      }
+    ],
+    "first-read-experimental-auth": [
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 14705.8,
+        "openingD1": {
+          "statements": 3618,
+          "rowsRead": 147723,
+          "rowsWritten": 22616,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 10667.5,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11000,
+        "acks": 11000,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 211.1,
+          "p50": 332.3,
+          "p95": 388.3,
+          "max": 440
+        },
+        "firstReplyMs": {
+          "min": 345.6,
+          "p50": 436.1,
+          "p95": 569.2,
+          "max": 569.3
+        },
+        "firstOwnerHintMs": {
+          "min": 355.4,
+          "p50": 442.2,
+          "p95": 607.2,
+          "max": 607.7
+        },
+        "firstVisibleMs": {
+          "min": 466.7,
+          "p50": 599.2,
+          "p95": 685.1,
+          "max": 700.3
+        },
+        "visibleWithin1s": 104,
+        "answers": 295,
+        "visible": 295,
+        "fallbackReads": 0,
+        "assigned": 295,
+        "recipients": 295,
+        "dirty": 497,
+        "total": {
+          "statements": 3987,
+          "rowsRead": 135738,
+          "rowsWritten": 19320,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 295,
+          "rewards": 295,
+          "distinctRewards": 295,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 306,
+          "wallets": 295000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "failed",
+        "stage": "connect",
+        "elapsedMs": 10846.9,
+        "connected": 9108,
+        "ready": 9089,
+        "unexpectedClose": 0,
+        "sends": 9108,
+        "acks": 9089,
+        "fallbackReads": 0,
+        "dirty": 0,
+        "upgradeFailure": {
+          "status": 500,
+          "category": "context"
+        }
+      }
+    ],
+    "before-first-read-fix": [
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 12228.6,
+        "openingD1": {
+          "statements": 3007,
+          "rowsRead": 138373,
+          "rowsWritten": 20473,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 8765.3,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11015,
+        "acks": 11015,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 180.8,
+          "p50": 272.3,
+          "p95": 318.5,
+          "max": 319.5
+        },
+        "firstReplyMs": {
+          "min": 257.5,
+          "p50": 363.2,
+          "p95": 438.1,
+          "max": 438.2
+        },
+        "firstOwnerHintMs": {
+          "min": 277.9,
+          "p50": 382.7,
+          "p95": 475.3,
+          "max": 475.4
+        },
+        "firstVisibleMs": {
+          "min": 380.7,
+          "p50": 497.3,
+          "p95": 553.1,
+          "max": 576.2
+        },
+        "visibleWithin1s": 104,
+        "answers": 304,
+        "visible": 304,
+        "fallbackReads": 0,
+        "assigned": 304,
+        "recipients": 304,
+        "dirty": 503,
+        "total": {
+          "statements": 3793,
+          "rowsRead": 124011,
+          "rowsWritten": 19104,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 304,
+          "rewards": 304,
+          "distinctRewards": 304,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 310,
+          "wallets": 304000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 12072.7,
+        "openingD1": {
+          "statements": 2967,
+          "rowsRead": 138499,
+          "rowsWritten": 20458,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 8246.7,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11034,
+        "acks": 11034,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 254.1,
+          "p50": 360.5,
+          "p95": 468.1,
+          "max": 479.2
+        },
+        "firstReplyMs": {
+          "min": 376,
+          "p50": 522,
+          "p95": 591.3,
+          "max": 617.3
+        },
+        "firstOwnerHintMs": {
+          "min": 483,
+          "p50": 544.7,
+          "p95": 594.9,
+          "max": 664.5
+        },
+        "firstVisibleMs": {
+          "min": 621.6,
+          "p50": 716.1,
+          "p95": 763.6,
+          "max": 764.2
+        },
+        "visibleWithin1s": 104,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 514,
+        "total": {
+          "statements": 3819,
+          "rowsRead": 127630,
+          "rowsWritten": 19461,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 11415.6,
+        "openingD1": {
+          "statements": 2829,
+          "rowsRead": 137092,
+          "rowsWritten": 20420,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 7576.3,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11041,
+        "acks": 11041,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 249,
+          "p50": 349.7,
+          "p95": 401.9,
+          "max": 402.4
+        },
+        "firstReplyMs": {
+          "min": 333.8,
+          "p50": 448.9,
+          "p95": 512.7,
+          "max": 531.2
+        },
+        "firstOwnerHintMs": {
+          "min": 354.8,
+          "p50": 483.1,
+          "p95": 515.1,
+          "max": 588.3
+        },
+        "firstVisibleMs": {
+          "min": 461.4,
+          "p50": 607.2,
+          "p95": 655.9,
+          "max": 663.9
+        },
+        "visibleWithin1s": 104,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 521,
+        "total": {
+          "statements": 3852,
+          "rowsRead": 128354,
+          "rowsWritten": 19454,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 10891.3,
+        "openingD1": {
+          "statements": 2693,
+          "rowsRead": 137028,
+          "rowsWritten": 20392,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 6775.7,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11002,
+        "acks": 11002,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 204.3,
+          "p50": 300.9,
+          "p95": 345.1,
+          "max": 345.3
+        },
+        "firstReplyMs": {
+          "min": 290.3,
+          "p50": 377.6,
+          "p95": 438.8,
+          "max": 455.2
+        },
+        "firstOwnerHintMs": {
+          "min": 304.7,
+          "p50": 388.6,
+          "p95": 479.9,
+          "max": 480.3
+        },
+        "firstVisibleMs": {
+          "min": 385.8,
+          "p50": 503.3,
+          "p95": 552.2,
+          "max": 552.7
+        },
+        "visibleWithin1s": 104,
+        "answers": 298,
+        "visible": 298,
+        "fallbackReads": 0,
+        "assigned": 298,
+        "recipients": 298,
+        "dirty": 496,
+        "total": {
+          "statements": 3825,
+          "rowsRead": 128264,
+          "rowsWritten": 18735,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 298,
+          "rewards": 298,
+          "distinctRewards": 298,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 300,
+          "wallets": 298000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      }
+    ],
+    "before-first-read-fix-with-active-sync": [
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": true,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 13538,
+        "activeMs": 1157.4,
+        "activeAcks": 10000,
+        "recent": 10000,
+        "activeD1": {
+          "statements": 189,
+          "rowsRead": 51235,
+          "rowsWritten": 10000,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openingD1": {
+          "statements": 2972,
+          "rowsRead": 138138,
+          "rowsWritten": 20445,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 8179.7,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 21032,
+        "acks": 21032,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 337.8,
+          "p50": 428,
+          "p95": 517.8,
+          "max": 550.1
+        },
+        "firstReplyMs": {
+          "min": 417.4,
+          "p50": 524.4,
+          "p95": 593.6,
+          "max": 663.1
+        },
+        "firstOwnerHintMs": {
+          "min": 431.2,
+          "p50": 554.5,
+          "p95": 597.2,
+          "max": 668.1
+        },
+        "firstVisibleMs": {
+          "min": 542.6,
+          "p50": 703,
+          "p95": 757.5,
+          "max": 797.4
+        },
+        "visibleWithin1s": 104,
+        "answers": 312,
+        "visible": 312,
+        "fallbackReads": 0,
+        "assigned": 312,
+        "recipients": 312,
+        "dirty": 512,
+        "total": {
+          "statements": 3778,
+          "rowsRead": 126315,
+          "rowsWritten": 19887,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 312,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      }
+    ],
+    "candidate": [
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 12075,
+        "openingD1": {
+          "statements": 3211,
+          "rowsRead": 137989,
+          "rowsWritten": 20513,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 8424.1,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 10981,
+        "acks": 10981,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 240.3,
+          "p50": 338.6,
+          "p95": 372.2,
+          "max": 377.3
+        },
+        "firstReplyMs": {
+          "min": 330.3,
+          "p50": 416.5,
+          "p95": 510.8,
+          "max": 510.9
+        },
+        "firstOwnerHintMs": {
+          "min": 342.5,
+          "p50": 438.9,
+          "p95": 547.3,
+          "max": 547.5
+        },
+        "firstVisibleMs": {
+          "min": 436.3,
+          "p50": 567,
+          "p95": 617.9,
+          "max": 618.7
+        },
+        "visibleWithin1s": 104,
+        "answers": 290,
+        "visible": 290,
+        "fallbackReads": 0,
+        "assigned": 290,
+        "recipients": 290,
+        "dirty": 483,
+        "total": {
+          "statements": 3720,
+          "rowsRead": 123463,
+          "rowsWritten": 18321,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 290,
+          "rewards": 290,
+          "distinctRewards": 290,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 293,
+          "wallets": 290000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 10768,
+        "openingD1": {
+          "statements": 2804,
+          "rowsRead": 135713,
+          "rowsWritten": 20411,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 6716.3,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 11029,
+        "acks": 11029,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 225.3,
+          "p50": 321.9,
+          "p95": 363.9,
+          "max": 381.9
+        },
+        "firstReplyMs": {
+          "min": 328.6,
+          "p50": 428.9,
+          "p95": 510.6,
+          "max": 522.6
+        },
+        "firstOwnerHintMs": {
+          "min": 342.1,
+          "p50": 475,
+          "p95": 547.9,
+          "max": 548
+        },
+        "firstVisibleMs": {
+          "min": 490.8,
+          "p50": 590.5,
+          "p95": 638,
+          "max": 655.7
+        },
+        "visibleWithin1s": 104,
+        "answers": 310,
+        "visible": 310,
+        "fallbackReads": 0,
+        "assigned": 310,
+        "recipients": 310,
+        "dirty": 511,
+        "total": {
+          "statements": 3924,
+          "rowsRead": 136541,
+          "rowsWritten": 19341,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 310,
+          "rewards": 310,
+          "distinctRewards": 310,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 310,
+          "wallets": 310000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 10980,
+        "openingD1": {
+          "statements": 2949,
+          "rowsRead": 136427,
+          "rowsWritten": 20437,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 7297.8,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 10976,
+        "acks": 10976,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 174.5,
+          "p50": 287.9,
+          "p95": 339.6,
+          "max": 346.3
+        },
+        "firstReplyMs": {
+          "min": 271.5,
+          "p50": 387.1,
+          "p95": 470,
+          "max": 470.1
+        },
+        "firstOwnerHintMs": {
+          "min": 294.9,
+          "p50": 413.8,
+          "p95": 522,
+          "max": 522.1
+        },
+        "firstVisibleMs": {
+          "min": 411.5,
+          "p50": 535,
+          "p95": 592.1,
+          "max": 593
+        },
+        "visibleWithin1s": 104,
+        "answers": 288,
+        "visible": 288,
+        "fallbackReads": 0,
+        "assigned": 288,
+        "recipients": 288,
+        "dirty": 480,
+        "total": {
+          "statements": 3820,
+          "rowsRead": 124250,
+          "rowsWritten": 18583,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 288,
+          "rewards": 288,
+          "distinctRewards": 288,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 290,
+          "wallets": 288000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": false,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 10883.7,
+        "openingD1": {
+          "statements": 2929,
+          "rowsRead": 137291,
+          "rowsWritten": 20427,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 7356.4,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 10987,
+        "acks": 10987,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 188.9,
+          "p50": 261.2,
+          "p95": 303.8,
+          "max": 306
+        },
+        "firstReplyMs": {
+          "min": 250,
+          "p50": 345.8,
+          "p95": 422.1,
+          "max": 422.2
+        },
+        "firstOwnerHintMs": {
+          "min": 264.6,
+          "p50": 365.8,
+          "p95": 473.8,
+          "max": 473.9
+        },
+        "firstVisibleMs": {
+          "min": 363.8,
+          "p50": 484.8,
+          "p95": 562.4,
+          "max": 563.2
+        },
+        "visibleWithin1s": 104,
+        "answers": 292,
+        "visible": 292,
+        "fallbackReads": 0,
+        "assigned": 292,
+        "recipients": 292,
+        "dirty": 487,
+        "total": {
+          "statements": 3726,
+          "rowsRead": 123298,
+          "rowsWritten": 18450,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 292,
+          "rewards": 292,
+          "distinctRewards": 292,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 297,
+          "wallets": 292000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      },
+      {
+        "users": 10000,
+        "questions": 104,
+        "batch": 64,
+        "activeSync": true,
+        "status": "ok",
+        "stage": "audit",
+        "elapsedMs": 12157.1,
+        "activeMs": 774.5,
+        "activeAcks": 10000,
+        "recent": 10000,
+        "activeD1": {
+          "statements": 173,
+          "rowsRead": 51155,
+          "rowsWritten": 10000,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openingD1": {
+          "statements": 2940,
+          "rowsRead": 136774,
+          "rowsWritten": 20445,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "openMs": 7651.3,
+        "connected": 10000,
+        "ready": 10000,
+        "unexpectedClose": 0,
+        "sends": 21032,
+        "acks": 21032,
+        "unanswered": 0,
+        "missedAskers": 0,
+        "missedRecipients": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 186.1,
+          "p50": 236.1,
+          "p95": 336.5,
+          "max": 344.9
+        },
+        "firstReplyMs": {
+          "min": 229.6,
+          "p50": 335.6,
+          "p95": 450,
+          "max": 478.4
+        },
+        "firstOwnerHintMs": {
+          "min": 239.2,
+          "p50": 369.3,
+          "p95": 487.4,
+          "max": 488.8
+        },
+        "firstVisibleMs": {
+          "min": 366.6,
+          "p50": 539.6,
+          "p95": 603.3,
+          "max": 637.2
+        },
+        "visibleWithin1s": 104,
+        "answers": 308,
+        "visible": 308,
+        "fallbackReads": 0,
+        "assigned": 308,
+        "recipients": 308,
+        "dirty": 516,
+        "total": {
+          "statements": 3530,
+          "rowsRead": 120157,
+          "rowsWritten": 19283,
+          "missing": 0,
+          "crossContextErrors": 0
+        },
+        "emp": {
+          "prompts": 104,
+          "hits": 10104,
+          "answers": 308,
+          "rewards": 308,
+          "distinctRewards": 308,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 311,
+          "wallets": 308000000,
+          "low": 0,
+          "mismatches": 0
+        }
+      }
+    ],
+    "first-read-upgrade-failure": {
+      "users": 10000,
+      "questions": 104,
+      "batch": 64,
+      "activeSync": false,
+      "status": "failed",
+      "stage": "connect",
+      "elapsedMs": 10793.1,
+      "connected": 9132,
+      "ready": 9088,
+      "unexpectedClose": 1,
+      "sends": 9132,
+      "acks": 9088,
+      "fallbackReads": 0,
+      "dirty": 0,
+      "httpStatus": 500
+    }
+  },
+  "pairs": {
+    "basis": [
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T09:30:55.616Z",
+        "ended": "2026-12-28T09:31:33.842Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "68dfafbbf986a783030a1821ad3176dc65c36fe4bcb51c26042f297dda909133",
+        "driverSha256": "92e1033388b36812a0ff0a41290ec6fd3c22c99b2aaa2ada0fb6080dc7ec0488",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 5379,
+        "availableMiB": 5927,
+        "ready": 10000,
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 29,
+          "expiredRenewals": 0,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 61116,
+          "acks": 13546,
+          "over5s": 3035,
+          "maxEvidenceGapMs": 5793,
+          "maxReadGapMs": 20367,
+          "peakBytes": 13029376,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 10000,
+          "minResponders": 9894,
+          "maxSampleLagMs": 5,
+          "maxSampleDBMs": 4,
+          "d1": {
+            "statements": 8836,
+            "rowsRead": 692835,
+            "rowsWritten": 55881,
+            "missing": 0
+          },
+          "elapsedMs": 30010,
+          "closed": 0,
+          "receipts": 318,
+          "maxReadAgeMs": 14604,
+          "maxEvidenceAgeMs": 3848,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 318,
+          "visible": 318,
+          "firstVisibleMs": {
+            "min": 32,
+            "p50": 661,
+            "p95": 815,
+            "max": 836
+          },
+          "maxQueueLagMs": 200,
+          "syncPerSecond": 451.3828723758747,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "lastRamp": {
+          "ready": 10000,
+          "elapsedMs": 4657
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 130000,
+          "answers": 318,
+          "rewards": 318,
+          "distinctRewards": 318,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 318,
+          "wallets": 318000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "held": 10000,
+        "open": 10000,
+        "openAtEnd": 10000,
+        "postSync": {
+          "ms": 1316,
+          "busyMs": 1316,
+          "maxLaunchLagMs": 1289,
+          "acks": 10000,
+          "recent": 10000,
+          "recentResponders": 9894,
+          "sizeAfterBytes": 13041664,
+          "d1": {
+            "statements": 512,
+            "rowsRead": 142024,
+            "rowsWritten": 27436,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 106,
+        "visibleWithin1s": 106,
+        "sent": 34182,
+        "acked": 34182,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 15,
+          "p50": 290.5,
+          "p95": 368,
+          "max": 375
+        },
+        "firstReplyMs": {
+          "min": 26,
+          "p50": 465,
+          "p95": 559,
+          "max": 564
+        },
+        "firstVisibleMs": {
+          "min": 32,
+          "p50": 661,
+          "p95": 815,
+          "max": 836
+        },
+        "answers": 318,
+        "visible": 318,
+        "registrationMs": 4657,
+        "dirty": 990,
+        "read": 990
+      }
+    ],
+    "all-at-once": [
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T09:32:38.735Z",
+        "ended": "2026-12-28T09:33:17.047Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "aa26d62c0236c5423e9dbc68ff62f97d509e8da6294e979c26e7e9be3ae45019",
+        "driverSha256": "92e1033388b36812a0ff0a41290ec6fd3c22c99b2aaa2ada0fb6080dc7ec0488",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 5912,
+        "availableMiB": 6835,
+        "ready": 10000,
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 29,
+          "expiredRenewals": 0,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 56172,
+          "acks": 15819,
+          "over5s": 5324,
+          "maxEvidenceGapMs": 6151,
+          "maxReadGapMs": 20314,
+          "peakBytes": 13615104,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 10000,
+          "minResponders": 9894,
+          "maxSampleLagMs": 32,
+          "maxSampleDBMs": 50,
+          "d1": {
+            "statements": 8657,
+            "rowsRead": 714134,
+            "rowsWritten": 62310,
+            "missing": 0
+          },
+          "elapsedMs": 30004,
+          "closed": 0,
+          "receipts": 312,
+          "maxReadAgeMs": 14687,
+          "maxEvidenceAgeMs": 4886,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 312,
+          "visible": 312,
+          "firstVisibleMs": {
+            "min": 36,
+            "p50": 1847.5,
+            "p95": 2208,
+            "max": 2249
+          },
+          "maxQueueLagMs": 850,
+          "syncPerSecond": 527.2297027063058,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "lastRamp": {
+          "ready": 10000,
+          "elapsedMs": 4715
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 130000,
+          "answers": 312,
+          "rewards": 312,
+          "distinctRewards": 312,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 318,
+          "wallets": 312000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "held": 10000,
+        "open": 10000,
+        "openAtEnd": 10000,
+        "postSync": {
+          "ms": 1143,
+          "busyMs": 1141,
+          "maxLaunchLagMs": 1122,
+          "acks": 10000,
+          "recent": 10000,
+          "recentResponders": 9894,
+          "sizeAfterBytes": 13627392,
+          "d1": {
+            "statements": 402,
+            "rowsRead": 128980,
+            "rowsWritten": 22858,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 15,
+        "visibleWithin1s": 2,
+        "sent": 36449,
+        "acked": 36449,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 24,
+          "p50": 686,
+          "p95": 915,
+          "max": 945
+        },
+        "firstReplyMs": {
+          "min": 29,
+          "p50": 1846,
+          "p95": 2207,
+          "max": 2246
+        },
+        "firstVisibleMs": {
+          "min": 36,
+          "p50": 1847.5,
+          "p95": 2208,
+          "max": 2249
+        },
+        "answers": 312,
+        "visible": 312,
+        "registrationMs": 4715,
+        "dirty": 908,
+        "read": 908
+      }
+    ],
+    "early-capacity-release": [
+      {
+        "state": "failed",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T09:35:19.405Z",
+        "ended": "2026-12-28T09:35:21.100Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "9aa8bed11a03026878cd56df74943ad55aeac38d92b0315ad5d49e7af0190e75",
+        "driverSha256": "92e1033388b36812a0ff0a41290ec6fd3c22c99b2aaa2ada0fb6080dc7ec0488",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 6991,
+        "availableMiB": 6991,
+        "reason": "D1_ERROR: SQL code did not contain a statement.",
+        "checks": {
+          "completed": false,
+          "config": false,
+          "duration": false,
+          "connections": false,
+          "activity": false,
+          "cadence": false,
+          "replies": false,
+          "accounting": false
+        },
+        "allPaceChecks": false,
+        "fullScaleDay": false,
+        "status": "failed"
+      },
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T09:35:45.669Z",
+        "ended": "2026-12-28T09:36:27.366Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "9aa8bed11a03026878cd56df74943ad55aeac38d92b0315ad5d49e7af0190e75",
+        "driverSha256": "92e1033388b36812a0ff0a41290ec6fd3c22c99b2aaa2ada0fb6080dc7ec0488",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 4705,
+        "availableMiB": 5498,
+        "ready": 10000,
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 29,
+          "expiredRenewals": 0,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 60382,
+          "acks": 14154,
+          "over5s": 3415,
+          "maxEvidenceGapMs": 7006,
+          "maxReadGapMs": 20473,
+          "peakBytes": 13606912,
+          "startsDuringPosts": 14,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 10000,
+          "minResponders": 9894,
+          "maxSampleLagMs": 15,
+          "maxSampleDBMs": 10,
+          "d1": {
+            "statements": 8792,
+            "rowsRead": 694122,
+            "rowsWritten": 63893,
+            "missing": 0
+          },
+          "elapsedMs": 30027,
+          "closed": 0,
+          "receipts": 313,
+          "maxReadAgeMs": 14931,
+          "maxEvidenceAgeMs": 4952,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 313,
+          "visible": 313,
+          "firstVisibleMs": {
+            "min": 29,
+            "p50": 821,
+            "p95": 997,
+            "max": 1009
+          },
+          "maxQueueLagMs": 300,
+          "syncPerSecond": 471.3757618143671,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "lastRamp": {
+          "ready": 10000,
+          "elapsedMs": 4977
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 130000,
+          "answers": 313,
+          "rewards": 313,
+          "distinctRewards": 313,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 318,
+          "wallets": 313000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "held": 10000,
+        "open": 10000,
+        "openAtEnd": 10000,
+        "postSync": {
+          "ms": 3943,
+          "busyMs": 3943,
+          "maxLaunchLagMs": 3771,
+          "acks": 10000,
+          "recent": 10000,
+          "recentResponders": 9894,
+          "sizeAfterBytes": 13615104,
+          "d1": {
+            "statements": 920,
+            "rowsRead": 135223,
+            "rowsWritten": 26582,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 103,
+        "visibleWithin1s": 102,
+        "sent": 34785,
+        "acked": 34785,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 19,
+          "p50": 440.5,
+          "p95": 496,
+          "max": 500
+        },
+        "firstReplyMs": {
+          "min": 23,
+          "p50": 820,
+          "p95": 996,
+          "max": 1008
+        },
+        "firstVisibleMs": {
+          "min": 29,
+          "p50": 821,
+          "p95": 997,
+          "max": 1009
+        },
+        "answers": 313,
+        "visible": 313,
+        "registrationMs": 4977,
+        "dirty": 962,
+        "read": 962
+      }
+    ],
+    "early-capacity-with-signals": [
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T09:37:30.221Z",
+        "ended": "2026-12-28T09:38:08.997Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "2d79127a5432e485db2192587d5fa8c842a53ceec33ef413b91ad46f02d1f982",
+        "driverSha256": "92e1033388b36812a0ff0a41290ec6fd3c22c99b2aaa2ada0fb6080dc7ec0488",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 4321,
+        "availableMiB": 5872,
+        "ready": 10000,
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 29,
+          "expiredRenewals": 0,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 61223,
+          "acks": 13649,
+          "over5s": 3184,
+          "maxEvidenceGapMs": 5602,
+          "maxReadGapMs": 20461,
+          "peakBytes": 12349440,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 10000,
+          "minResponders": 9894,
+          "maxSampleLagMs": 2,
+          "maxSampleDBMs": 4,
+          "d1": {
+            "statements": 8336,
+            "rowsRead": 655942,
+            "rowsWritten": 52944,
+            "missing": 0
+          },
+          "elapsedMs": 30009,
+          "closed": 0,
+          "receipts": 315,
+          "maxReadAgeMs": 14744,
+          "maxEvidenceAgeMs": 4943,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 315,
+          "visible": 315,
+          "firstVisibleMs": {
+            "min": 31,
+            "p50": 736,
+            "p95": 998,
+            "max": 998
+          },
+          "maxQueueLagMs": 150,
+          "syncPerSecond": 454.83021760138627,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "lastRamp": {
+          "ready": 10000,
+          "elapsedMs": 4819
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 130000,
+          "answers": 315,
+          "rewards": 315,
+          "distinctRewards": 315,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 318,
+          "wallets": 315000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "held": 10000,
+        "open": 10000,
+        "openAtEnd": 10000,
+        "postSync": {
+          "ms": 1015,
+          "busyMs": 1015,
+          "maxLaunchLagMs": 992,
+          "acks": 10000,
+          "recent": 10000,
+          "recentResponders": 9894,
+          "sizeAfterBytes": 13541376,
+          "d1": {
+            "statements": 454,
+            "rowsRead": 150025,
+            "rowsWritten": 36752,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 106,
+        "visibleWithin1s": 106,
+        "sent": 34282,
+        "acked": 34282,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 18,
+          "p50": 360,
+          "p95": 443,
+          "max": 443
+        },
+        "firstReplyMs": {
+          "min": 25,
+          "p50": 509,
+          "p95": 953,
+          "max": 953
+        },
+        "firstVisibleMs": {
+          "min": 31,
+          "p50": 736,
+          "p95": 998,
+          "max": 998
+        },
+        "answers": 315,
+        "visible": 315,
+        "registrationMs": 4819,
+        "dirty": 889,
+        "read": 889
+      }
+    ],
+    "day-experimental-auth": [
+      {
+        "state": "stopped",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "100000x199",
+        "began": "2026-12-28T09:41:36.563Z",
+        "ended": "2026-12-28T09:46:12.869Z",
+        "config": {
+          "SOAK_SECONDS": 86400,
+          "POST_WAVES": 96,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "29fa5e3ade6482aaad151092dba625de953c2b00304d812e35badd46a58b8565",
+        "driverSha256": "92e1033388b36812a0ff0a41290ec6fd3c22c99b2aaa2ada0fb6080dc7ec0488",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 1516,
+        "availableMiB": 1748,
+        "ready": 100000,
+        "progress": {
+          "maxPresenceBoundSec": 44,
+          "expiredRenewals": 0,
+          "targetRounds": 17280,
+          "rounds": 24,
+          "lateRounds": 0,
+          "proofs": 1915166,
+          "acks": 550180,
+          "over5s": 360872,
+          "maxEvidenceGapMs": 28043,
+          "maxReadGapMs": 43354,
+          "peakBytes": 137822208,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "deferred": 0,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxSampleLagMs": 1252,
+          "maxSampleDBMs": 26,
+          "d1": {
+            "statements": 39267,
+            "rowsRead": 12429517,
+            "rowsWritten": 1927890,
+            "missing": 0
+          },
+          "elapsedMs": 120127,
+          "closed": 0,
+          "receipts": 312,
+          "maxReadAgeMs": 43354,
+          "maxEvidenceAgeMs": 28043,
+          "posted": 104,
+          "answered": 104,
+          "confirmed": 312,
+          "visible": 312,
+          "firstVisibleMs": {
+            "min": 1563,
+            "p50": 1661,
+            "p95": 1781,
+            "max": 2964
+          },
+          "maxQueueLagMs": 23250
+        },
+        "progressAt": "2026-12-28T09:45:40.967Z",
+        "stopReason": "memory reserve reached",
+        "checks": {
+          "completed": false,
+          "config": false,
+          "duration": false,
+          "connections": false,
+          "activity": false,
+          "cadence": false,
+          "replies": false,
+          "accounting": false
+        },
+        "allPaceChecks": false,
+        "fullScaleDay": false,
+        "lateSamples": [
+          {
+            "i": 1,
+            "lag": 3800,
+            "lateMs": 20,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 23716,
+            "acks": 8988,
+            "proofs": 40664,
+            "statements": 7124
+          },
+          {
+            "i": 2,
+            "lag": 6700,
+            "lateMs": 37,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 22334,
+            "acks": 60092,
+            "proofs": 94930,
+            "statements": 8347
+          },
+          {
+            "i": 7,
+            "lag": 3200,
+            "lateMs": 70,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 23303,
+            "acks": 179790,
+            "proofs": 575288,
+            "statements": 17724
+          },
+          {
+            "i": 8,
+            "lag": 7100,
+            "lateMs": 147,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 27117,
+            "acks": 197226,
+            "proofs": 637304,
+            "statements": 18391
+          },
+          {
+            "i": 9,
+            "lag": 7600,
+            "lateMs": 45,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 25445,
+            "acks": 235031,
+            "proofs": 708833,
+            "statements": 20123
+          },
+          {
+            "i": 17,
+            "lag": 2100,
+            "lateMs": 1252,
+            "sampleMs": 11,
+            "n": 100000,
+            "readAge": 23319,
+            "acks": 441693,
+            "proofs": 1485177,
+            "statements": 33219
+          },
+          {
+            "i": 18,
+            "lag": 4850,
+            "lateMs": 37,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 24908,
+            "acks": 458205,
+            "proofs": 1553826,
+            "statements": 34622
+          },
+          {
+            "i": 19,
+            "lag": 4500,
+            "lateMs": 90,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 24590,
+            "acks": 483350,
+            "proofs": 1623559,
+            "statements": 35660
+          },
+          {
+            "i": 20,
+            "lag": 8000,
+            "lateMs": 158,
+            "sampleMs": 17,
+            "n": 100000,
+            "readAge": 28128,
+            "acks": 500950,
+            "proofs": 1701785,
+            "statements": 36367
+          },
+          {
+            "i": 21,
+            "lag": 12100,
+            "lateMs": 97,
+            "sampleMs": 18,
+            "n": 100000,
+            "readAge": 32262,
+            "acks": 514531,
+            "proofs": 1776679,
+            "statements": 37122
+          },
+          {
+            "i": 22,
+            "lag": 16500,
+            "lateMs": 54,
+            "sampleMs": 15,
+            "n": 100000,
+            "readAge": 33488,
+            "acks": 522976,
+            "proofs": 1837208,
+            "statements": 37671
+          },
+          {
+            "i": 23,
+            "lag": 19550,
+            "lateMs": 750,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 39179,
+            "acks": 540836,
+            "proofs": 1878874,
+            "statements": 38968
+          },
+          {
+            "i": 24,
+            "lag": 23250,
+            "lateMs": 110,
+            "sampleMs": 17,
+            "n": 100000,
+            "readAge": 43354,
+            "acks": 550180,
+            "proofs": 1915166,
+            "statements": 39267
+          },
+          {
+            "i": 25,
+            "lag": 25850,
+            "lateMs": 190,
+            "sampleMs": 17,
+            "n": 100000,
+            "readAge": 42649,
+            "acks": 573332,
+            "proofs": 1958949,
+            "statements": 40218
+          },
+          {
+            "i": 26,
+            "lag": 27550,
+            "lateMs": 96,
+            "sampleMs": 12,
+            "n": 100000,
+            "readAge": 43280,
+            "acks": 587788,
+            "proofs": 2009473,
+            "statements": 40891
+          },
+          {
+            "i": 27,
+            "lag": 24000,
+            "lateMs": 36,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 29244,
+            "acks": 616353,
+            "proofs": 2070079,
+            "statements": 41842
+          },
+          {
+            "i": 28,
+            "lag": 20450,
+            "lateMs": 41,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 25919,
+            "acks": 639452,
+            "proofs": 2147034,
+            "statements": 43725
+          }
+        ],
+        "lastRamp": {
+          "ready": 100000,
+          "elapsedMs": 115418
+        }
+      }
+    ],
+    "before-first-read-fix-day": [
+      {
+        "state": "stopped",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "100000x199",
+        "began": "2026-12-28T09:51:47.526Z",
+        "ended": "2026-12-28T09:58:53.287Z",
+        "config": {
+          "SOAK_SECONDS": 86400,
+          "POST_WAVES": 96,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "0d5f98c6574985a2993c46c5d6e6eeb1c8bd733302fb7cfec736da18da124011",
+        "driverSha256": "e2238820b52d18f5d035f1a1c6db38b66b2fd08f23335fde467e3e3dfb42b3ae",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 1525,
+        "peakObservedRss": {
+          "atMs": 10046,
+          "processes": 1,
+          "rssKiB": 339476,
+          "anonymousKiB": 302408,
+          "largestKiB": 339476,
+          "availableMiB": 6880
+        },
+        "lowestObservedRoom": {
+          "atMs": 425741,
+          "processes": 1,
+          "rssKiB": 192560,
+          "anonymousKiB": 155392,
+          "largestKiB": 192560,
+          "availableMiB": 1525
+        },
+        "loadMemory": {
+          "atMs": 425741,
+          "processes": 1,
+          "rssKiB": 192560,
+          "anonymousKiB": 155392,
+          "largestKiB": 192560,
+          "availableMiB": 1525
+        },
+        "availableMiB": 1525,
+        "ready": 100000,
+        "progress": {
+          "maxPresenceBoundSec": 35,
+          "expiredRenewals": 0,
+          "targetRounds": 17280,
+          "rounds": 60,
+          "lateRounds": 0,
+          "proofs": 5528800,
+          "acks": 1527313,
+          "over5s": 839269,
+          "maxEvidenceGapMs": 13306,
+          "maxReadGapMs": 28011,
+          "peakBytes": 138477568,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "deferred": 0,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxSampleLagMs": 972,
+          "maxSampleDBMs": 16,
+          "d1": {
+            "statements": 108744,
+            "rowsRead": 34009041,
+            "rowsWritten": 5378772,
+            "missing": 0
+          },
+          "elapsedMs": 300110,
+          "closed": 0,
+          "receipts": 312,
+          "maxReadAgeMs": 21744,
+          "maxEvidenceAgeMs": 6618,
+          "posted": 104,
+          "answered": 104,
+          "confirmed": 312,
+          "visible": 312,
+          "firstVisibleMs": {
+            "min": 1431,
+            "p50": 1533,
+            "p95": 2049,
+            "max": 2179
+          },
+          "maxQueueLagMs": 8200
+        },
+        "progressAt": "2026-12-28T09:58:24.624Z",
+        "stopReason": "memory reserve reached",
+        "checks": {
+          "completed": false,
+          "config": false,
+          "duration": false,
+          "connections": false,
+          "activity": false,
+          "cadence": false,
+          "replies": false,
+          "accounting": false
+        },
+        "allPaceChecks": false,
+        "fullScaleDay": false,
+        "MALLOC_ARENA_MAX": 2,
+        "rssScope": "Node driver only. Linux /task/*/children was unavailable in this run.",
+        "lateSamples": [
+          {
+            "i": 1,
+            "lag": 4600,
+            "lateMs": 37,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 24657,
+            "acks": 7524,
+            "proofs": 52788,
+            "statements": 7346
+          },
+          {
+            "i": 2,
+            "lag": 7700,
+            "lateMs": 48,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 27813,
+            "acks": 41550,
+            "proofs": 112563,
+            "statements": 8331
+          },
+          {
+            "i": 9,
+            "lag": 3250,
+            "lateMs": 53,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 23214,
+            "acks": 229106,
+            "proofs": 760715,
+            "statements": 21385
+          },
+          {
+            "i": 32,
+            "lag": 4050,
+            "lateMs": 274,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 24151,
+            "acks": 811931,
+            "proofs": 2924167,
+            "statements": 61318
+          },
+          {
+            "i": 33,
+            "lag": 5750,
+            "lateMs": 47,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 25756,
+            "acks": 843196,
+            "proofs": 3003145,
+            "statements": 62797
+          },
+          {
+            "i": 34,
+            "lag": 3800,
+            "lateMs": 100,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 23860,
+            "acks": 869266,
+            "proofs": 3093854,
+            "statements": 64869
+          },
+          {
+            "i": 36,
+            "lag": 3100,
+            "lateMs": 97,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 23241,
+            "acks": 915269,
+            "proofs": 3282329,
+            "statements": 67633
+          },
+          {
+            "i": 51,
+            "lag": 4450,
+            "lateMs": 32,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 21489,
+            "acks": 1302537,
+            "proofs": 4690498,
+            "statements": 92552
+          },
+          {
+            "i": 64,
+            "lag": 3200,
+            "lateMs": 157,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 23348,
+            "acks": 1635958,
+            "proofs": 5892051,
+            "statements": 114467
+          }
+        ],
+        "lastRamp": {
+          "ready": 100000,
+          "elapsedMs": 88923
+        }
+      }
+    ],
+    "before-first-read-fix": [
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T09:59:15.811Z",
+        "ended": "2026-12-28T09:59:52.778Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "0d5f98c6574985a2993c46c5d6e6eeb1c8bd733302fb7cfec736da18da124011",
+        "driverSha256": "efd68b175fc336d1e7775af29377aa097e7ec60063927bc88dbf14131da59921",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 6747,
+        "peakObservedRss": {
+          "atMs": 35232,
+          "processes": 2,
+          "rssKiB": 929312,
+          "anonymousKiB": 841916,
+          "largestKiB": 752380,
+          "availableMiB": 6778
+        },
+        "lowestObservedRoom": {
+          "atMs": 35232,
+          "processes": 2,
+          "rssKiB": 929312,
+          "anonymousKiB": 841916,
+          "largestKiB": 752380,
+          "availableMiB": 6778
+        },
+        "loadMemory": {
+          "atMs": 35232,
+          "processes": 2,
+          "rssKiB": 929312,
+          "anonymousKiB": 841916,
+          "largestKiB": 752380,
+          "availableMiB": 6778
+        },
+        "availableMiB": 7441,
+        "ready": 10000,
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 29,
+          "expiredRenewals": 0,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 62232,
+          "acks": 13338,
+          "over5s": 3132,
+          "maxEvidenceGapMs": 5592,
+          "maxReadGapMs": 20152,
+          "peakBytes": 12554240,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 10000,
+          "minResponders": 9894,
+          "maxSampleLagMs": 1,
+          "maxSampleDBMs": 6,
+          "d1": {
+            "statements": 9474,
+            "rowsRead": 1021678,
+            "rowsWritten": 56288,
+            "missing": 0
+          },
+          "elapsedMs": 30005,
+          "closed": 0,
+          "receipts": 432,
+          "maxReadAgeMs": 17859,
+          "maxEvidenceAgeMs": 4908,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 432,
+          "visible": 432,
+          "firstVisibleMs": {
+            "min": 25,
+            "p50": 570.5,
+            "p95": 630,
+            "max": 640
+          },
+          "maxQueueLagMs": 0,
+          "syncPerSecond": 444.525912347942,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "sampledMemory": [
+          {
+            "atMs": 9,
+            "processes": 1,
+            "rssKiB": 1944,
+            "anonymousKiB": 192,
+            "largestKiB": 1944,
+            "availableMiB": 7584
+          },
+          {
+            "atMs": 15147,
+            "processes": 2,
+            "rssKiB": 836204,
+            "anonymousKiB": 748812,
+            "largestKiB": 659476,
+            "availableMiB": 6813
+          },
+          {
+            "atMs": 30210,
+            "processes": 2,
+            "rssKiB": 906940,
+            "anonymousKiB": 819548,
+            "largestKiB": 730060,
+            "availableMiB": 6783
+          }
+        ],
+        "lastRamp": {
+          "ready": 10000,
+          "elapsedMs": 3909
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 130000,
+          "answers": 432,
+          "rewards": 317,
+          "distinctRewards": 317,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 437,
+          "wallets": 317000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "held": 10000,
+        "open": 10000,
+        "openAtEnd": 10000,
+        "postSync": {
+          "ms": 868,
+          "busyMs": 868,
+          "maxLaunchLagMs": 854,
+          "acks": 10000,
+          "recent": 10000,
+          "recentResponders": 9894,
+          "sizeAfterBytes": 12554240,
+          "d1": {
+            "statements": 618,
+            "rowsRead": 135958,
+            "rowsWritten": 27950,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 106,
+        "visibleWithin1s": 106,
+        "sent": 34201,
+        "acked": 34201,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 16,
+          "p50": 262.5,
+          "p95": 299,
+          "max": 303
+        },
+        "firstReplyMs": {
+          "min": 21,
+          "p50": 411.5,
+          "p95": 474,
+          "max": 481
+        },
+        "firstVisibleMs": {
+          "min": 25,
+          "p50": 570.5,
+          "p95": 630,
+          "max": 640
+        },
+        "answers": 432,
+        "visible": 432,
+        "registrationMs": 3910,
+        "dirty": 1072,
+        "read": 1072
+      }
+    ],
+    "candidate-10k": [
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T10:02:26.476Z",
+        "ended": "2026-12-28T10:03:03.781Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "e672087b4a3c6fec3ccc15458873e2156f39a10fee3d32cedad3a2be78522569",
+        "driverSha256": "efd68b175fc336d1e7775af29377aa097e7ec60063927bc88dbf14131da59921",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 6620,
+        "peakObservedRss": {
+          "atMs": 35208,
+          "processes": 2,
+          "rssKiB": 891676,
+          "anonymousKiB": 805104,
+          "largestKiB": 715240,
+          "availableMiB": 6863
+        },
+        "lowestObservedRoom": {
+          "atMs": 30180,
+          "processes": 2,
+          "rssKiB": 881632,
+          "anonymousKiB": 795064,
+          "largestKiB": 705260,
+          "availableMiB": 6641
+        },
+        "loadMemory": {
+          "atMs": 35208,
+          "processes": 2,
+          "rssKiB": 891676,
+          "anonymousKiB": 805104,
+          "largestKiB": 715240,
+          "availableMiB": 6863
+        },
+        "availableMiB": 6897,
+        "ready": 10000,
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 29,
+          "expiredRenewals": 0,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 62573,
+          "acks": 13241,
+          "over5s": 2716,
+          "maxEvidenceGapMs": 5379,
+          "maxReadGapMs": 20146,
+          "peakBytes": 12296192,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 10000,
+          "minResponders": 9894,
+          "maxSampleLagMs": 2,
+          "maxSampleDBMs": 4,
+          "d1": {
+            "statements": 7898,
+            "rowsRead": 688346,
+            "rowsWritten": 51891,
+            "missing": 0
+          },
+          "elapsedMs": 30005,
+          "closed": 0,
+          "receipts": 311,
+          "maxReadAgeMs": 13466,
+          "maxEvidenceAgeMs": 4917,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 311,
+          "visible": 311,
+          "firstVisibleMs": {
+            "min": 32,
+            "p50": 502,
+            "p95": 663,
+            "max": 933
+          },
+          "maxQueueLagMs": 0,
+          "syncPerSecond": 441.29311781369773,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "sampledMemory": [
+          {
+            "atMs": 11,
+            "processes": 1,
+            "rssKiB": 2752,
+            "anonymousKiB": 252,
+            "largestKiB": 2752,
+            "availableMiB": 7687
+          },
+          {
+            "atMs": 15106,
+            "processes": 2,
+            "rssKiB": 856960,
+            "anonymousKiB": 770392,
+            "largestKiB": 680668,
+            "availableMiB": 6886
+          },
+          {
+            "atMs": 30180,
+            "processes": 2,
+            "rssKiB": 881632,
+            "anonymousKiB": 795064,
+            "largestKiB": 705260,
+            "availableMiB": 6641
+          }
+        ],
+        "lastRamp": {
+          "ready": 10000,
+          "elapsedMs": 3893
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 130000,
+          "answers": 311,
+          "rewards": 311,
+          "distinctRewards": 311,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 318,
+          "wallets": 311000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "held": 10000,
+        "open": 10000,
+        "openAtEnd": 10000,
+        "postSync": {
+          "ms": 1152,
+          "busyMs": 1152,
+          "maxLaunchLagMs": 1111,
+          "acks": 10000,
+          "recent": 10000,
+          "recentResponders": 9894,
+          "sizeAfterBytes": 13553664,
+          "d1": {
+            "statements": 669,
+            "rowsRead": 155272,
+            "rowsWritten": 37798,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 106,
+        "visibleWithin1s": 106,
+        "sent": 33870,
+        "acked": 33870,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 18,
+          "p50": 250.5,
+          "p95": 292,
+          "max": 310
+        },
+        "firstReplyMs": {
+          "min": 24,
+          "p50": 500.5,
+          "p95": 662,
+          "max": 674
+        },
+        "firstVisibleMs": {
+          "min": 32,
+          "p50": 502,
+          "p95": 663,
+          "max": 933
+        },
+        "answers": 311,
+        "visible": 311,
+        "registrationMs": 3893,
+        "dirty": 939,
+        "read": 939
+      }
+    ],
+    "candidate-day": [
+      {
+        "state": "stopped",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "100000x199",
+        "began": "2026-12-28T10:06:05.425Z",
+        "ended": "2026-12-28T10:11:18.298Z",
+        "config": {
+          "SOAK_SECONDS": 86400,
+          "POST_WAVES": 96,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "e672087b4a3c6fec3ccc15458873e2156f39a10fee3d32cedad3a2be78522569",
+        "driverSha256": "efd68b175fc336d1e7775af29377aa097e7ec60063927bc88dbf14131da59921",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 1527,
+        "peakObservedRss": {
+          "atMs": 306510,
+          "processes": 2,
+          "rssKiB": 5082400,
+          "anonymousKiB": 4995592,
+          "largestKiB": 4890032,
+          "availableMiB": 2189
+        },
+        "lowestObservedRoom": {
+          "atMs": 312834,
+          "processes": 2,
+          "rssKiB": 5080204,
+          "anonymousKiB": 4993396,
+          "largestKiB": 4887836,
+          "availableMiB": 1527
+        },
+        "loadMemory": {
+          "atMs": 312834,
+          "processes": 2,
+          "rssKiB": 5080204,
+          "anonymousKiB": 4993396,
+          "largestKiB": 4887836,
+          "availableMiB": 1527
+        },
+        "availableMiB": 1527,
+        "ready": 100000,
+        "progress": {
+          "maxPresenceBoundSec": 43,
+          "expiredRenewals": 0,
+          "targetRounds": 17280,
+          "rounds": 36,
+          "lateRounds": 0,
+          "proofs": 2890958,
+          "acks": 856292,
+          "over5s": 734075,
+          "maxEvidenceGapMs": 18259,
+          "maxReadGapMs": 32676,
+          "peakBytes": 138739712,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "deferred": 0,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxSampleLagMs": 2063,
+          "maxSampleDBMs": 15,
+          "d1": {
+            "statements": 57474,
+            "rowsRead": 19193688,
+            "rowsWritten": 3044753,
+            "missing": 0
+          },
+          "elapsedMs": 180381,
+          "closed": 0,
+          "receipts": 312,
+          "maxReadAgeMs": 25172,
+          "maxEvidenceAgeMs": 9896,
+          "posted": 104,
+          "answered": 104,
+          "confirmed": 312,
+          "visible": 312,
+          "firstVisibleMs": {
+            "min": 735,
+            "p50": 1571.5,
+            "p95": 2063,
+            "max": 2133
+          },
+          "maxQueueLagMs": 13050
+        },
+        "progressAt": "2026-12-28T10:11:11.638Z",
+        "stopReason": "memory reserve reached",
+        "checks": {
+          "completed": false,
+          "config": false,
+          "duration": false,
+          "connections": false,
+          "activity": false,
+          "cadence": false,
+          "replies": false,
+          "accounting": false
+        },
+        "allPaceChecks": false,
+        "fullScaleDay": false,
+        "MALLOC_ARENA_MAX": 2,
+        "lateSamples": [
+          {
+            "i": 1,
+            "lag": 3750,
+            "lateMs": 43,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 23820,
+            "acks": 13313,
+            "proofs": 58189,
+            "statements": 7270
+          },
+          {
+            "i": 2,
+            "lag": 7250,
+            "lateMs": 655,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 27316,
+            "acks": 48421,
+            "proofs": 122161,
+            "statements": 8399
+          },
+          {
+            "i": 3,
+            "lag": 4900,
+            "lateMs": 53,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 24945,
+            "acks": 74832,
+            "proofs": 205784,
+            "statements": 10451
+          },
+          {
+            "i": 6,
+            "lag": 4550,
+            "lateMs": 33,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 24589,
+            "acks": 133336,
+            "proofs": 493947,
+            "statements": 14465
+          },
+          {
+            "i": 7,
+            "lag": 3200,
+            "lateMs": 237,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 23013,
+            "acks": 169065,
+            "proofs": 558848,
+            "statements": 16963
+          },
+          {
+            "i": 8,
+            "lag": 4850,
+            "lateMs": 89,
+            "sampleMs": 12,
+            "n": 100000,
+            "readAge": 24944,
+            "acks": 196704,
+            "proofs": 637780,
+            "statements": 17856
+          },
+          {
+            "i": 9,
+            "lag": 5150,
+            "lateMs": 2063,
+            "sampleMs": 11,
+            "n": 100000,
+            "readAge": 27012,
+            "acks": 213311,
+            "proofs": 730067,
+            "statements": 18966
+          },
+          {
+            "i": 10,
+            "lag": 8500,
+            "lateMs": 22,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 28662,
+            "acks": 222200,
+            "proofs": 777852,
+            "statements": 21259
+          },
+          {
+            "i": 11,
+            "lag": 10200,
+            "lateMs": 117,
+            "sampleMs": 11,
+            "n": 100000,
+            "readAge": 30272,
+            "acks": 254380,
+            "proofs": 827683,
+            "statements": 22207
+          },
+          {
+            "i": 12,
+            "lag": 13000,
+            "lateMs": 75,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 32419,
+            "acks": 277356,
+            "proofs": 897476,
+            "statements": 22933
+          },
+          {
+            "i": 13,
+            "lag": 9400,
+            "lateMs": 45,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 26229,
+            "acks": 299210,
+            "proofs": 983266,
+            "statements": 24737
+          },
+          {
+            "i": 14,
+            "lag": 7550,
+            "lateMs": 234,
+            "sampleMs": 11,
+            "n": 100000,
+            "readAge": 27653,
+            "acks": 319183,
+            "proofs": 1061086,
+            "statements": 25464
+          },
+          {
+            "i": 15,
+            "lag": 6700,
+            "lateMs": 94,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 23477,
+            "acks": 350557,
+            "proofs": 1128565,
+            "statements": 27704
+          },
+          {
+            "i": 16,
+            "lag": 8450,
+            "lateMs": 107,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 25254,
+            "acks": 377140,
+            "proofs": 1210289,
+            "statements": 28824
+          },
+          {
+            "i": 17,
+            "lag": 8950,
+            "lateMs": 92,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 25644,
+            "acks": 402100,
+            "proofs": 1298608,
+            "statements": 29609
+          },
+          {
+            "i": 18,
+            "lag": 9500,
+            "lateMs": 274,
+            "sampleMs": 15,
+            "n": 100000,
+            "readAge": 26216,
+            "acks": 409208,
+            "proofs": 1371113,
+            "statements": 30698
+          },
+          {
+            "i": 19,
+            "lag": 6350,
+            "lateMs": 58,
+            "sampleMs": 13,
+            "n": 100000,
+            "readAge": 23164,
+            "acks": 452219,
+            "proofs": 1423619,
+            "statements": 31587
+          },
+          {
+            "i": 20,
+            "lag": 5350,
+            "lateMs": 80,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 25411,
+            "acks": 477493,
+            "proofs": 1506654,
+            "statements": 33012
+          },
+          {
+            "i": 25,
+            "lag": 3250,
+            "lateMs": 1213,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 23069,
+            "acks": 605357,
+            "proofs": 1961304,
+            "statements": 41344
+          },
+          {
+            "i": 26,
+            "lag": 4500,
+            "lateMs": 120,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 24623,
+            "acks": 616364,
+            "proofs": 2040507,
+            "statements": 42669
+          },
+          {
+            "i": 27,
+            "lag": 3500,
+            "lateMs": 69,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 23568,
+            "acks": 648343,
+            "proofs": 2116111,
+            "statements": 43557
+          },
+          {
+            "i": 28,
+            "lag": 6300,
+            "lateMs": 24,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 26215,
+            "acks": 677411,
+            "proofs": 2197107,
+            "statements": 45143
+          },
+          {
+            "i": 33,
+            "lag": 4750,
+            "lateMs": 33,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 24828,
+            "acks": 786636,
+            "proofs": 2642106,
+            "statements": 51765
+          },
+          {
+            "i": 34,
+            "lag": 3400,
+            "lateMs": 97,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 23578,
+            "acks": 817620,
+            "proofs": 2716319,
+            "statements": 54472
+          },
+          {
+            "i": 35,
+            "lag": 6000,
+            "lateMs": 183,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 26051,
+            "acks": 838746,
+            "proofs": 2805510,
+            "statements": 55633
+          },
+          {
+            "i": 36,
+            "lag": 4950,
+            "lateMs": 370,
+            "sampleMs": 11,
+            "n": 100000,
+            "readAge": 25172,
+            "acks": 856292,
+            "proofs": 2890958,
+            "statements": 57474
+          },
+          {
+            "i": 37,
+            "lag": 6350,
+            "lateMs": 99,
+            "sampleMs": 10,
+            "n": 100000,
+            "readAge": 26443,
+            "acks": 870616,
+            "proofs": 2962543,
+            "statements": 58181
+          }
+        ],
+        "sampledMemory": [
+          {
+            "atMs": 10,
+            "processes": 1,
+            "rssKiB": 2088,
+            "anonymousKiB": 208,
+            "largestKiB": 2088,
+            "availableMiB": 7607
+          },
+          {
+            "atMs": 15201,
+            "processes": 2,
+            "rssKiB": 994952,
+            "anonymousKiB": 908428,
+            "largestKiB": 802984,
+            "availableMiB": 6599
+          },
+          {
+            "atMs": 30343,
+            "processes": 2,
+            "rssKiB": 1893396,
+            "anonymousKiB": 1806828,
+            "largestKiB": 1701944,
+            "availableMiB": 5718
+          },
+          {
+            "atMs": 45391,
+            "processes": 2,
+            "rssKiB": 2625232,
+            "anonymousKiB": 2538660,
+            "largestKiB": 2433420,
+            "availableMiB": 4984
+          },
+          {
+            "atMs": 60433,
+            "processes": 2,
+            "rssKiB": 3239832,
+            "anonymousKiB": 3153260,
+            "largestKiB": 3047668,
+            "availableMiB": 4369
+          },
+          {
+            "atMs": 75526,
+            "processes": 2,
+            "rssKiB": 3495444,
+            "anonymousKiB": 3408812,
+            "largestKiB": 3303148,
+            "availableMiB": 4089
+          },
+          {
+            "atMs": 90654,
+            "processes": 2,
+            "rssKiB": 4014624,
+            "anonymousKiB": 3927992,
+            "largestKiB": 3822304,
+            "availableMiB": 3562
+          },
+          {
+            "atMs": 105723,
+            "processes": 2,
+            "rssKiB": 4363648,
+            "anonymousKiB": 4277016,
+            "largestKiB": 4171328,
+            "availableMiB": 3234
+          },
+          {
+            "atMs": 120777,
+            "processes": 2,
+            "rssKiB": 4636012,
+            "anonymousKiB": 4549380,
+            "largestKiB": 4443692,
+            "availableMiB": 2956
+          },
+          {
+            "atMs": 135803,
+            "processes": 2,
+            "rssKiB": 4844456,
+            "anonymousKiB": 4757640,
+            "largestKiB": 4652124,
+            "availableMiB": 2755
+          },
+          {
+            "atMs": 150846,
+            "processes": 2,
+            "rssKiB": 4855440,
+            "anonymousKiB": 4768624,
+            "largestKiB": 4663108,
+            "availableMiB": 2717
+          },
+          {
+            "atMs": 165914,
+            "processes": 2,
+            "rssKiB": 4864944,
+            "anonymousKiB": 4778128,
+            "largestKiB": 4672608,
+            "availableMiB": 2575
+          },
+          {
+            "atMs": 180975,
+            "processes": 2,
+            "rssKiB": 4900540,
+            "anonymousKiB": 4813724,
+            "largestKiB": 4708204,
+            "availableMiB": 2371
+          },
+          {
+            "atMs": 196035,
+            "processes": 2,
+            "rssKiB": 4910748,
+            "anonymousKiB": 4823932,
+            "largestKiB": 4718412,
+            "availableMiB": 2628
+          },
+          {
+            "atMs": 211143,
+            "processes": 2,
+            "rssKiB": 4946928,
+            "anonymousKiB": 4860120,
+            "largestKiB": 4754592,
+            "availableMiB": 2539
+          },
+          {
+            "atMs": 226213,
+            "processes": 2,
+            "rssKiB": 4961724,
+            "anonymousKiB": 4874916,
+            "largestKiB": 4769388,
+            "availableMiB": 2540
+          },
+          {
+            "atMs": 241266,
+            "processes": 2,
+            "rssKiB": 5015116,
+            "anonymousKiB": 4928308,
+            "largestKiB": 4822772,
+            "availableMiB": 2514
+          },
+          {
+            "atMs": 256316,
+            "processes": 2,
+            "rssKiB": 5036012,
+            "anonymousKiB": 4949204,
+            "largestKiB": 4843668,
+            "availableMiB": 2455
+          },
+          {
+            "atMs": 271373,
+            "processes": 2,
+            "rssKiB": 5032280,
+            "anonymousKiB": 4945472,
+            "largestKiB": 4839912,
+            "availableMiB": 2500
+          },
+          {
+            "atMs": 286424,
+            "processes": 2,
+            "rssKiB": 5051028,
+            "anonymousKiB": 4964220,
+            "largestKiB": 4858660,
+            "availableMiB": 2483
+          },
+          {
+            "atMs": 301488,
+            "processes": 2,
+            "rssKiB": 5038568,
+            "anonymousKiB": 4951760,
+            "largestKiB": 4846200,
+            "availableMiB": 2438
+          }
+        ],
+        "lastRamp": {
+          "ready": 100000,
+          "elapsedMs": 117929
+        }
+      }
+    ],
+    "candidate-audit": [
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "100000x106",
+        "began": "2026-12-28T10:03:12.552Z",
+        "ended": "2026-12-28T10:05:57.113Z",
+        "config": {
+          "SOAK_SECONDS": 65,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "e672087b4a3c6fec3ccc15458873e2156f39a10fee3d32cedad3a2be78522569",
+        "driverSha256": "efd68b175fc336d1e7775af29377aa097e7ec60063927bc88dbf14131da59921",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 2727,
+        "peakObservedRss": {
+          "atMs": 155522,
+          "processes": 2,
+          "rssKiB": 4923492,
+          "anonymousKiB": 4836296,
+          "largestKiB": 4732356,
+          "availableMiB": 2733
+        },
+        "lowestObservedRoom": {
+          "atMs": 150513,
+          "processes": 2,
+          "rssKiB": 4922404,
+          "anonymousKiB": 4835208,
+          "largestKiB": 4731268,
+          "availableMiB": 2728
+        },
+        "loadMemory": {
+          "atMs": 160537,
+          "processes": 2,
+          "rssKiB": 4912400,
+          "anonymousKiB": 4825204,
+          "largestKiB": 4721264,
+          "availableMiB": 2755
+        },
+        "availableMiB": 7480,
+        "ready": 100000,
+        "progress": {
+          "maxPresenceBoundSec": 38,
+          "expiredRenewals": 0,
+          "targetRounds": 13,
+          "rounds": 12,
+          "lateRounds": 0,
+          "proofs": 1058094,
+          "acks": 307927,
+          "over5s": 192423,
+          "maxEvidenceGapMs": 10367,
+          "maxReadGapMs": 25158,
+          "peakBytes": 131919872,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "deferred": 0,
+          "minRecent": 100000,
+          "minResponders": 99894,
+          "maxSampleLagMs": 170,
+          "maxSampleDBMs": 11,
+          "d1": {
+            "statements": 28065,
+            "rowsRead": 7992575,
+            "rowsWritten": 1013371,
+            "missing": 0
+          },
+          "elapsedMs": 60092,
+          "closed": 0,
+          "receipts": 317,
+          "maxReadAgeMs": 20595,
+          "maxEvidenceAgeMs": 6190,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 317,
+          "visible": 317,
+          "firstVisibleMs": {
+            "min": 33,
+            "p50": 1609.5,
+            "p95": 2008,
+            "max": 2025
+          },
+          "maxQueueLagMs": 5250
+        },
+        "progressAt": "2026-12-28T10:05:38.080Z",
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 38,
+          "expiredRenewals": 0,
+          "targetRounds": 13,
+          "rounds": 13,
+          "lateRounds": 0,
+          "proofs": 1164300,
+          "acks": 324445,
+          "over5s": 202919,
+          "maxEvidenceGapMs": 10367,
+          "maxReadGapMs": 25158,
+          "peakBytes": 131932160,
+          "startsDuringPosts": 1024,
+          "acksDuringPosts": 512,
+          "deferred": 0,
+          "minRecent": 100000,
+          "minResponders": 99894,
+          "maxSampleLagMs": 170,
+          "maxSampleDBMs": 11,
+          "d1": {
+            "statements": 29244,
+            "rowsRead": 8370568,
+            "rowsWritten": 1059343,
+            "missing": 0
+          },
+          "elapsedMs": 65101,
+          "closed": 0,
+          "receipts": 317,
+          "maxReadAgeMs": 21983,
+          "maxEvidenceAgeMs": 6994,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 317,
+          "visible": 317,
+          "firstVisibleMs": {
+            "min": 33,
+            "p50": 1609.5,
+            "p95": 2008,
+            "max": 2025
+          },
+          "maxQueueLagMs": 5250,
+          "syncPerSecond": 4983.717608024454,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "MALLOC_ARENA_MAX": 2,
+        "lateSamples": [
+          {
+            "i": 1,
+            "lag": 3350,
+            "lateMs": 29,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 23373,
+            "acks": 8673,
+            "proofs": 55095,
+            "statements": 7493
+          },
+          {
+            "i": 7,
+            "lag": 3100,
+            "lateMs": 159,
+            "sampleMs": 9,
+            "n": 100000,
+            "readAge": 23273,
+            "acks": 174459,
+            "proofs": 596879,
+            "statements": 17501
+          },
+          {
+            "i": 10,
+            "lag": 3900,
+            "lateMs": 22,
+            "sampleMs": 8,
+            "n": 100000,
+            "readAge": 23927,
+            "acks": 246695,
+            "proofs": 867586,
+            "statements": 24707
+          }
+        ],
+        "sampledMemory": [
+          {
+            "atMs": 23,
+            "processes": 1,
+            "rssKiB": 3872,
+            "anonymousKiB": 692,
+            "largestKiB": 3872,
+            "availableMiB": 7756
+          },
+          {
+            "atMs": 15086,
+            "processes": 2,
+            "rssKiB": 1202832,
+            "anonymousKiB": 1116016,
+            "largestKiB": 935604,
+            "availableMiB": 6511
+          },
+          {
+            "atMs": 30131,
+            "processes": 2,
+            "rssKiB": 2098868,
+            "anonymousKiB": 2011924,
+            "largestKiB": 1908600,
+            "availableMiB": 5660
+          },
+          {
+            "atMs": 45186,
+            "processes": 2,
+            "rssKiB": 3141648,
+            "anonymousKiB": 3054700,
+            "largestKiB": 2951336,
+            "availableMiB": 4637
+          },
+          {
+            "atMs": 60222,
+            "processes": 2,
+            "rssKiB": 3802852,
+            "anonymousKiB": 3715904,
+            "largestKiB": 3612180,
+            "availableMiB": 3936
+          },
+          {
+            "atMs": 75272,
+            "processes": 2,
+            "rssKiB": 4343912,
+            "anonymousKiB": 4256904,
+            "largestKiB": 4152928,
+            "availableMiB": 3345
+          },
+          {
+            "atMs": 90314,
+            "processes": 2,
+            "rssKiB": 4690984,
+            "anonymousKiB": 4603784,
+            "largestKiB": 4499848,
+            "availableMiB": 2997
+          },
+          {
+            "atMs": 105365,
+            "processes": 2,
+            "rssKiB": 4804576,
+            "anonymousKiB": 4717376,
+            "largestKiB": 4613440,
+            "availableMiB": 2877
+          },
+          {
+            "atMs": 120410,
+            "processes": 2,
+            "rssKiB": 4849216,
+            "anonymousKiB": 4762016,
+            "largestKiB": 4658080,
+            "availableMiB": 2819
+          },
+          {
+            "atMs": 135461,
+            "processes": 2,
+            "rssKiB": 4845124,
+            "anonymousKiB": 4757924,
+            "largestKiB": 4653988,
+            "availableMiB": 2753
+          },
+          {
+            "atMs": 150513,
+            "processes": 2,
+            "rssKiB": 4922404,
+            "anonymousKiB": 4835208,
+            "largestKiB": 4731268,
+            "availableMiB": 2728
+          }
+        ],
+        "lastRamp": {
+          "ready": 100000,
+          "elapsedMs": 78559
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 220000,
+          "answers": 317,
+          "rewards": 317,
+          "distinctRewards": 317,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 318,
+          "wallets": 317000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "held": 100000,
+        "open": 100000,
+        "openAtEnd": 100000,
+        "postSync": {
+          "ms": 13499,
+          "busyMs": 13499,
+          "maxLaunchLagMs": 13473,
+          "acks": 100000,
+          "recent": 100000,
+          "recentResponders": 99894,
+          "sizeAfterBytes": 131813376,
+          "d1": {
+            "statements": 3864,
+            "rowsRead": 1825510,
+            "rowsWritten": 282506,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 74,
+        "visibleWithin1s": 12,
+        "sent": 727581,
+        "acked": 727581,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 24,
+          "p50": 620.5,
+          "p95": 902,
+          "max": 931
+        },
+        "firstReplyMs": {
+          "min": 29,
+          "p50": 869,
+          "p95": 1642,
+          "max": 1683
+        },
+        "firstVisibleMs": {
+          "min": 33,
+          "p50": 1609.5,
+          "p95": 2008,
+          "max": 2025
+        },
+        "answers": 317,
+        "visible": 317,
+        "registrationMs": 78581,
+        "dirty": 978,
+        "read": 978
+      }
+    ],
+    "paired-10k": [
+      {
+        "state": "complete",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "10000x106",
+        "began": "2026-12-28T10:11:53.456Z",
+        "ended": "2026-12-28T10:12:34.418Z",
+        "config": {
+          "SOAK_SECONDS": 30,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "e672087b4a3c6fec3ccc15458873e2156f39a10fee3d32cedad3a2be78522569",
+        "driverSha256": "4e8336c2f14fcaf291a72bc18c71e5002100ab4f393bf5e309fb7a528140e271",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 4020,
+        "peakObservedRss": {
+          "atMs": 40390,
+          "processes": 2,
+          "rssKiB": 912632,
+          "anonymousKiB": 826116,
+          "largestKiB": 744252,
+          "availableMiB": 6225
+        },
+        "lowestObservedRoom": {
+          "atMs": 25238,
+          "processes": 2,
+          "rssKiB": 838388,
+          "anonymousKiB": 751876,
+          "largestKiB": 670168,
+          "availableMiB": 4262
+        },
+        "loadMemory": {
+          "atMs": 40390,
+          "processes": 2,
+          "rssKiB": 912632,
+          "anonymousKiB": 826116,
+          "largestKiB": 744252,
+          "availableMiB": 6225
+        },
+        "availableMiB": 6224,
+        "ready": 10000,
+        "checks": {
+          "completed": true,
+          "config": true,
+          "duration": true,
+          "connections": true,
+          "activity": true,
+          "cadence": true,
+          "replies": true,
+          "accounting": true
+        },
+        "finalSoak": {
+          "maxPresenceBoundSec": 33,
+          "expiredRenewals": 0,
+          "targetRounds": 6,
+          "rounds": 6,
+          "lateRounds": 0,
+          "proofs": 60189,
+          "acks": 14375,
+          "over5s": 4093,
+          "maxEvidenceGapMs": 5860,
+          "maxReadGapMs": 20726,
+          "peakBytes": 12996608,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 10000,
+          "minResponders": 9894,
+          "maxSampleLagMs": 566,
+          "maxSampleDBMs": 7,
+          "d1": {
+            "statements": 8850,
+            "rowsRead": 695310,
+            "rowsWritten": 59844,
+            "missing": 0
+          },
+          "elapsedMs": 30147,
+          "closed": 0,
+          "receipts": 311,
+          "maxReadAgeMs": 19069,
+          "maxEvidenceAgeMs": 4977,
+          "posted": 106,
+          "answered": 106,
+          "confirmed": 311,
+          "visible": 311,
+          "firstVisibleMs": {
+            "min": 21,
+            "p50": 1075.5,
+            "p95": 1162,
+            "max": 1170
+          },
+          "maxQueueLagMs": 450,
+          "paired": {
+            "matchedPrompts": 106,
+            "deliveryToAckMs": {
+              "min": 5,
+              "p50": 236,
+              "p95": 259,
+              "max": 260
+            },
+            "ackToVisibleMs": {
+              "min": 1,
+              "p50": 298.5,
+              "p95": 313,
+              "max": 315
+            },
+            "visibleBeforeAck": 0,
+            "matchedReads": 106,
+            "readBeforeAck": 26,
+            "ackToReadStartMs": {
+              "min": -1,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "readStartToVisibleMs": {
+              "min": 1,
+              "p50": 299,
+              "p95": 314,
+              "max": 315
+            }
+          },
+          "syncPerSecond": 476.8301986930706,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "strictFiveSeconds": false,
+        "allPaceChecks": true,
+        "fullScaleDay": false,
+        "MALLOC_ARENA_MAX": 2,
+        "sampledMemory": [
+          {
+            "atMs": 12,
+            "processes": 1,
+            "rssKiB": 2516,
+            "anonymousKiB": 232,
+            "largestKiB": 2516,
+            "availableMiB": 7034
+          },
+          {
+            "atMs": 15124,
+            "processes": 2,
+            "rssKiB": 817656,
+            "anonymousKiB": 731144,
+            "largestKiB": 648596,
+            "availableMiB": 5257
+          },
+          {
+            "atMs": 30317,
+            "processes": 2,
+            "rssKiB": 878720,
+            "anonymousKiB": 792208,
+            "largestKiB": 710456,
+            "availableMiB": 6100
+          }
+        ],
+        "lastRamp": {
+          "ready": 10000,
+          "elapsedMs": 7606
+        },
+        "status": "ok",
+        "stage": "complete",
+        "emp": {
+          "prompts": 106,
+          "hits": 130000,
+          "answers": 311,
+          "rewards": 311,
+          "distinctRewards": 311,
+          "wrongRecipient": 0,
+          "wrongPayout": 0,
+          "net": 0,
+          "assignments": 311,
+          "wallets": 311000000,
+          "low": 0,
+          "mismatches": 0
+        },
+        "paired": {
+          "matchedPrompts": 106,
+          "deliveryToAckMs": {
+            "min": 5,
+            "p50": 236,
+            "p95": 259,
+            "max": 260
+          },
+          "ackToVisibleMs": {
+            "min": 1,
+            "p50": 298.5,
+            "p95": 313,
+            "max": 315
+          },
+          "visibleBeforeAck": 0,
+          "matchedReads": 106,
+          "readBeforeAck": 26,
+          "ackToReadStartMs": {
+            "min": -1,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "readStartToVisibleMs": {
+            "min": 1,
+            "p50": 299,
+            "p95": 314,
+            "max": 315
+          }
+        },
+        "held": 10000,
+        "open": 10000,
+        "openAtEnd": 10000,
+        "postSync": {
+          "ms": 796,
+          "busyMs": 795,
+          "maxLaunchLagMs": 778,
+          "acks": 10000,
+          "recent": 10000,
+          "recentResponders": 9894,
+          "sizeAfterBytes": 13004800,
+          "d1": {
+            "statements": 482,
+            "rowsRead": 124488,
+            "rowsWritten": 25666,
+            "missing": 0
+          }
+        },
+        "noHint": 0,
+        "pullOnlyWithoutHint": 0,
+        "answeredWithin1s": 106,
+        "visibleWithin1s": 29,
+        "sent": 35110,
+        "acked": 35110,
+        "closed": 0,
+        "unanswered": 0,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "missedVisible": 0,
+        "firstDeliveryMs": {
+          "min": 15,
+          "p50": 532,
+          "p95": 632,
+          "max": 644
+        },
+        "firstReplyMs": {
+          "min": 20,
+          "p50": 768,
+          "p95": 880,
+          "max": 896
+        },
+        "firstVisibleMs": {
+          "min": 21,
+          "p50": 1075.5,
+          "p95": 1162,
+          "max": 1170
+        },
+        "answers": 311,
+        "visible": 311,
+        "registrationMs": 7606,
+        "dirty": 976,
+        "read": 976
+      }
+    ],
+    "paired-100k": [
+      {
+        "state": "stopped",
+        "scope": "Single local workerd request, synthetic sessions, in-memory WebSocketPairs. Sampled activity only.",
+        "profile": "100000x106",
+        "began": "2026-12-28T10:13:29.933Z",
+        "ended": "2026-12-28T10:18:48.488Z",
+        "config": {
+          "SOAK_SECONDS": 65,
+          "POST_WAVES": 3,
+          "PRIOR_HITS": 120000,
+          "IDLE_PUSH": 1,
+          "CADENCE_MS": 5000,
+          "CONNECT_BATCH": 128,
+          "ACTIVE_BATCH": 512,
+          "PIPELINE": 1,
+          "RESERVE_MIB": 1536
+        },
+        "workerSha256": "e672087b4a3c6fec3ccc15458873e2156f39a10fee3d32cedad3a2be78522569",
+        "driverSha256": "4e8336c2f14fcaf291a72bc18c71e5002100ab4f393bf5e309fb7a528140e271",
+        "node": "v24.24.0",
+        "hostOomKillsAtStart": 2,
+        "hostOomKillsAtEnd": 2,
+        "minAvailableMiB": 1534,
+        "peakObservedRss": {
+          "atMs": 318528,
+          "processes": 2,
+          "rssKiB": 4673788,
+          "anonymousKiB": 4598108,
+          "largestKiB": 4482880,
+          "availableMiB": 1534
+        },
+        "lowestObservedRoom": {
+          "atMs": 318528,
+          "processes": 2,
+          "rssKiB": 4673788,
+          "anonymousKiB": 4598108,
+          "largestKiB": 4482880,
+          "availableMiB": 1534
+        },
+        "loadMemory": {
+          "atMs": 318528,
+          "processes": 2,
+          "rssKiB": 4673788,
+          "anonymousKiB": 4598108,
+          "largestKiB": 4482880,
+          "availableMiB": 1534
+        },
+        "availableMiB": 1534,
+        "ready": 95104,
+        "stopReason": "memory reserve reached",
+        "checks": {
+          "completed": false,
+          "config": false,
+          "duration": false,
+          "connections": false,
+          "activity": false,
+          "cadence": false,
+          "replies": false,
+          "accounting": false
+        },
+        "allPaceChecks": false,
+        "fullScaleDay": false,
+        "MALLOC_ARENA_MAX": 2,
+        "sampledMemory": [
+          {
+            "atMs": 11,
+            "processes": 1,
+            "rssKiB": 2464,
+            "anonymousKiB": 228,
+            "largestKiB": 2464,
+            "availableMiB": 6932
+          },
+          {
+            "atMs": 15246,
+            "processes": 2,
+            "rssKiB": 717256,
+            "anonymousKiB": 630788,
+            "largestKiB": 378840,
+            "availableMiB": 5549
+          },
+          {
+            "atMs": 30350,
+            "processes": 2,
+            "rssKiB": 1567868,
+            "anonymousKiB": 1481200,
+            "largestKiB": 1377832,
+            "availableMiB": 4739
+          },
+          {
+            "atMs": 45460,
+            "processes": 2,
+            "rssKiB": 1984164,
+            "anonymousKiB": 1897492,
+            "largestKiB": 1794124,
+            "availableMiB": 3659
+          },
+          {
+            "atMs": 60605,
+            "processes": 2,
+            "rssKiB": 2195456,
+            "anonymousKiB": 2108720,
+            "largestKiB": 2005412,
+            "availableMiB": 3255
+          },
+          {
+            "atMs": 75877,
+            "processes": 2,
+            "rssKiB": 2223984,
+            "anonymousKiB": 2137248,
+            "largestKiB": 2033940,
+            "availableMiB": 2391
+          },
+          {
+            "atMs": 91072,
+            "processes": 2,
+            "rssKiB": 2285328,
+            "anonymousKiB": 2198592,
+            "largestKiB": 2095216,
+            "availableMiB": 2913
+          },
+          {
+            "atMs": 106379,
+            "processes": 2,
+            "rssKiB": 2411752,
+            "anonymousKiB": 2325016,
+            "largestKiB": 2221444,
+            "availableMiB": 3280
+          },
+          {
+            "atMs": 121557,
+            "processes": 2,
+            "rssKiB": 2821672,
+            "anonymousKiB": 2734936,
+            "largestKiB": 2631132,
+            "availableMiB": 3834
+          },
+          {
+            "atMs": 136715,
+            "processes": 2,
+            "rssKiB": 3145856,
+            "anonymousKiB": 3059120,
+            "largestKiB": 2955128,
+            "availableMiB": 2900
+          },
+          {
+            "atMs": 151814,
+            "processes": 2,
+            "rssKiB": 3475780,
+            "anonymousKiB": 3389044,
+            "largestKiB": 3284876,
+            "availableMiB": 2416
+          },
+          {
+            "atMs": 167009,
+            "processes": 2,
+            "rssKiB": 3705240,
+            "anonymousKiB": 3618504,
+            "largestKiB": 3514336,
+            "availableMiB": 2568
+          },
+          {
+            "atMs": 182117,
+            "processes": 2,
+            "rssKiB": 3930184,
+            "anonymousKiB": 3843448,
+            "largestKiB": 3739280,
+            "availableMiB": 2447
+          },
+          {
+            "atMs": 197278,
+            "processes": 2,
+            "rssKiB": 4190324,
+            "anonymousKiB": 4113896,
+            "largestKiB": 3999424,
+            "availableMiB": 2476
+          },
+          {
+            "atMs": 212405,
+            "processes": 2,
+            "rssKiB": 4305888,
+            "anonymousKiB": 4229460,
+            "largestKiB": 4114988,
+            "availableMiB": 2382
+          },
+          {
+            "atMs": 227557,
+            "processes": 2,
+            "rssKiB": 4334868,
+            "anonymousKiB": 4258444,
+            "largestKiB": 4143960,
+            "availableMiB": 2608
+          },
+          {
+            "atMs": 242731,
+            "processes": 2,
+            "rssKiB": 4387708,
+            "anonymousKiB": 4311284,
+            "largestKiB": 4196800,
+            "availableMiB": 2666
+          },
+          {
+            "atMs": 257892,
+            "processes": 2,
+            "rssKiB": 4419156,
+            "anonymousKiB": 4343764,
+            "largestKiB": 4228248,
+            "availableMiB": 2361
+          },
+          {
+            "atMs": 273025,
+            "processes": 2,
+            "rssKiB": 4481328,
+            "anonymousKiB": 4405876,
+            "largestKiB": 4290420,
+            "availableMiB": 2524
+          },
+          {
+            "atMs": 288144,
+            "processes": 2,
+            "rssKiB": 4553184,
+            "anonymousKiB": 4477248,
+            "largestKiB": 4362276,
+            "availableMiB": 2730
+          },
+          {
+            "atMs": 303334,
+            "processes": 2,
+            "rssKiB": 4610688,
+            "anonymousKiB": 4534752,
+            "largestKiB": 4419780,
+            "availableMiB": 2592
+          },
+          {
+            "atMs": 318428,
+            "processes": 2,
+            "rssKiB": 4671552,
+            "anonymousKiB": 4595872,
+            "largestKiB": 4480644,
+            "availableMiB": 1537
+          }
+        ],
+        "lastRamp": {
+          "ready": 95104,
+          "elapsedMs": 302634
+        }
+      }
+    ]
+  },
+  "registry": {
+    "old": {
+      "scope": "Node localHints only, in-memory listeners, no WebSocket, network, authentication or D1",
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "clockMHz": 2596.098,
+      "distinctSubscribers": 100000,
+      "registerMs": 91.263,
+      "targeted": {
+        "recipients": 312,
+        "duplicate": true,
+        "drainMs": 2.94,
+        "callbackFromBurstStartMs": {
+          "p50": 2.076,
+          "p95": 2.743,
+          "max": 2.825
+        }
+      },
+      "full": [
+        {
+          "recipients": 100000,
+          "duplicate": false,
+          "drainMs": 111.325,
+          "callbackFromBurstStartMs": {
+            "p50": 38.525,
+            "p95": 93.933,
+            "max": 101.209
+          }
+        },
+        {
+          "recipients": 100000,
+          "duplicate": true,
+          "drainMs": 358.233,
+          "callbackFromBurstStartMs": {
+            "p50": 339.137,
+            "p95": 357.312,
+            "max": 357.885
+          }
+        }
+      ],
+      "afterReconnect": {
+        "recipients": 312,
+        "duplicate": false,
+        "drainMs": 0.202,
+        "callbackFromBurstStartMs": {
+          "p50": 0.163,
+          "p95": 0.173,
+          "max": 0.174
+        }
+      },
+      "unsubscribeMs": 33.691,
+      "remaining": 0,
+      "gcSnapshots": true,
+      "memoryBytes": {
+        "start": {
+          "heapUsed": 16033616,
+          "rss": 68300800
+        },
+        "fixture": {
+          "heapUsed": 23225720,
+          "rss": 77213696
+        },
+        "registered": {
+          "heapUsed": 111043552,
+          "rss": 196493312
+        },
+        "afterBursts": {
+          "heapUsed": 111097568,
+          "rss": 300769280
+        },
+        "released": {
+          "heapUsed": 22470144,
+          "rss": 295403520
+        }
+      },
+      "maxRssKiB": 297048
+    },
+    "new": {
+      "scope": "Node localHints only, in-memory listeners, no WebSocket, network, authentication or D1",
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "clockMHz": 2596.098,
+      "distinctSubscribers": 100000,
+      "registerMs": 121.729,
+      "targeted": {
+        "recipients": 312,
+        "duplicate": true,
+        "drainMs": 3.139,
+        "callbackFromBurstStartMs": {
+          "p50": 2.375,
+          "p95": 2.924,
+          "max": 3.015
+        }
+      },
+      "full": [
+        {
+          "recipients": 100000,
+          "duplicate": false,
+          "drainMs": 76.992,
+          "callbackFromBurstStartMs": {
+            "p50": 37.535,
+            "p95": 69.509,
+            "max": 76.881
+          }
+        },
+        {
+          "recipients": 100000,
+          "duplicate": true,
+          "drainMs": 204.075,
+          "callbackFromBurstStartMs": {
+            "p50": 125.58,
+            "p95": 190.974,
+            "max": 203.856
+          }
+        }
+      ],
+      "afterReconnect": {
+        "recipients": 312,
+        "duplicate": false,
+        "drainMs": 0.236,
+        "callbackFromBurstStartMs": {
+          "p50": 0.139,
+          "p95": 0.185,
+          "max": 0.189
+        }
+      },
+      "unsubscribeMs": 35.355,
+      "remaining": 0,
+      "gcSnapshots": true,
+      "memoryBytes": {
+        "start": {
+          "heapUsed": 16034624,
+          "rss": 68104192
+        },
+        "fixture": {
+          "heapUsed": 23227728,
+          "rss": 77541376
+        },
+        "registered": {
+          "heapUsed": 95046208,
+          "rss": 184758272
+        },
+        "afterBursts": {
+          "heapUsed": 95061696,
+          "rss": 284512256
+        },
+        "released": {
+          "heapUsed": 22468088,
+          "rss": 279236608
+        }
+      },
+      "maxRssKiB": 281300
+    }
+  },
+  "verification": {
+    "focused": 167,
+    "additional": 30,
+    "virtualClockIncludingRegular": 22,
+    "historicalFirstRun": [
+      "check 1 old=1",
+      "emp-connection ok",
+      "envelope ok",
+      "expiry93 1 old=1",
+      "free91 1 old=1",
+      "history88 ok",
+      "idle93 ok",
+      "independent 1 old=1",
+      "issuance ok",
+      "length-economy ok",
+      "participation ok",
+      "share-market ok",
+      "share-ring 1 old=1",
+      "shortage-ring 1 old=1",
+      "typing 1 old=1",
+      "wait-credit ok",
+      "wait-lottery ok",
+      "wait-market ok",
+      "wait-pressure ok",
+      "availability ok",
+      "continuous-emp ok"
+    ],
+    "expiry93WithFixtures": "ok",
+    "currentOnlyCheckpoint": true,
+    "free91WithFixtures": [
+      {
+        "version": "v90",
+        "start": 0,
+        "prices": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "posts": 0,
+        "answers": 0,
+        "minted": 0,
+        "balances": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "idle": {
+          "reads": 60,
+          "writes": 14,
+          "sql": 26
+        },
+        "reads": 88,
+        "writes": 26,
+        "sql": 34
+      },
+      {
+        "version": "v91",
+        "start": 0,
+        "prices": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "posts": 4,
+        "answers": 4,
+        "minted": 4,
+        "balances": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "idle": {
+          "reads": 40,
+          "writes": 14,
+          "sql": 6
+        },
+        "reads": 1275,
+        "writes": 437,
+        "sql": 93
+      },
+      {
+        "version": "v90",
+        "start": 1,
+        "prices": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "posts": 0,
+        "answers": 0,
+        "minted": 0,
+        "balances": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "idle": {
+          "reads": 71,
+          "writes": 14,
+          "sql": 26
+        },
+        "reads": 99,
+        "writes": 26,
+        "sql": 34
+      },
+      {
+        "version": "v91",
+        "start": 1,
+        "prices": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "posts": 4,
+        "answers": 4,
+        "minted": 4,
+        "balances": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "idle": {
+          "reads": 79,
+          "writes": 14,
+          "sql": 18
+        },
+        "reads": 1324,
+        "writes": 436,
+        "sql": 105
+      },
+      {
+        "version": "v90",
+        "start": 2,
+        "prices": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "posts": 0,
+        "answers": 0,
+        "minted": 0,
+        "balances": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "idle": {
+          "reads": 71,
+          "writes": 14,
+          "sql": 26
+        },
+        "reads": 99,
+        "writes": 26,
+        "sql": 34
+      },
+      {
+        "version": "v91",
+        "start": 2,
+        "prices": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "posts": 4,
+        "answers": 4,
+        "minted": 4,
+        "balances": [
+          0,
+          3,
+          0,
+          0
+        ],
+        "idle": {
+          "reads": 79,
+          "writes": 14,
+          "sql": 18
+        },
+        "reads": 1592,
+        "writes": 466,
+        "sql": 122
+      },
+      {
+        "version": "v90",
+        "start": 3,
+        "prices": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "posts": 4,
+        "answers": 4,
+        "minted": 4,
+        "balances": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "idle": {
+          "reads": 71,
+          "writes": 14,
+          "sql": 26
+        },
+        "reads": 1259,
+        "writes": 464,
+        "sql": 117
+      },
+      {
+        "version": "v91",
+        "start": 3,
+        "prices": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "posts": 4,
+        "answers": 4,
+        "minted": 4,
+        "balances": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "idle": {
+          "reads": 79,
+          "writes": 14,
+          "sql": 18
+        },
+        "reads": 1363,
+        "writes": 468,
+        "sql": 101
+      }
+    ]
+  },
+  "quietD1": {
+    "actors": 64,
+    "reads": [
+      198,
+      6,
+      6,
+      196
+    ],
+    "writes": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "appBudgetCandidate": {
+    "scope": "24h modeled demand at constant D1 size, unchanged application budget, no UTC month rollover. Negative spare means excess demand. No provider cost or capacity assertion. Only quota page deltas are local SQLite measurements.",
+    "prior": 20000,
+    "observedBytes": 138739712,
+    "headroom": [
+      {
+        "bytes": 0,
+        "firstStoppedHit": 425001,
+        "availableHits": 405000,
+        "spareAfterUpgrades": 305000,
+        "spareAfterCachedLaunch": 205000,
+        "spareAfterHttpFirstLaunch": 105000,
+        "spareAfterBundledColdLaunch": 105000,
+        "spareAfterInlineColdLaunch": 205000
+      },
+      {
+        "bytes": 67108864,
+        "firstStoppedHit": 371876,
+        "availableHits": 351875,
+        "spareAfterUpgrades": 251875,
+        "spareAfterCachedLaunch": 151875,
+        "spareAfterHttpFirstLaunch": 51875,
+        "spareAfterBundledColdLaunch": 51875,
+        "spareAfterInlineColdLaunch": 151875
+      },
+      {
+        "bytes": 134217728,
+        "firstStoppedHit": 318751,
+        "availableHits": 298750,
+        "spareAfterUpgrades": 198750,
+        "spareAfterCachedLaunch": 98750,
+        "spareAfterHttpFirstLaunch": -1250,
+        "spareAfterBundledColdLaunch": -1250,
+        "spareAfterInlineColdLaunch": 98750
+      },
+      {
+        "bytes": 138739712,
+        "firstStoppedHit": 315171,
+        "availableHits": 295170,
+        "spareAfterUpgrades": 195170,
+        "spareAfterCachedLaunch": 95170,
+        "spareAfterHttpFirstLaunch": -4830,
+        "spareAfterBundledColdLaunch": -4830,
+        "spareAfterInlineColdLaunch": 95170
+      },
+      {
+        "bytes": 167772160,
+        "firstStoppedHit": 292188,
+        "availableHits": 272187,
+        "spareAfterUpgrades": 172187,
+        "spareAfterCachedLaunch": 72187,
+        "spareAfterHttpFirstLaunch": -27813,
+        "spareAfterBundledColdLaunch": -27813,
+        "spareAfterInlineColdLaunch": 72187
+      },
+      {
+        "bytes": 268435456,
+        "firstStoppedHit": 212501,
+        "availableHits": 192500,
+        "spareAfterUpgrades": 92500,
+        "spareAfterCachedLaunch": -7500,
+        "spareAfterHttpFirstLaunch": -107500,
+        "spareAfterBundledColdLaunch": -107500,
+        "spareAfterInlineColdLaunch": -7500
+      },
+      {
+        "bytes": 402653184,
+        "firstStoppedHit": 106251,
+        "availableHits": 86250,
+        "spareAfterUpgrades": -13750,
+        "spareAfterCachedLaunch": -113750,
+        "spareAfterHttpFirstLaunch": -213750,
+        "spareAfterBundledColdLaunch": -213750,
+        "spareAfterInlineColdLaunch": -113750
+      },
+      {
+        "bytes": 419430400,
+        "firstStoppedHit": 92969,
+        "availableHits": 72968,
+        "spareAfterUpgrades": -27032,
+        "spareAfterCachedLaunch": -127032,
+        "spareAfterHttpFirstLaunch": -227032,
+        "spareAfterBundledColdLaunch": -227032,
+        "spareAfterInlineColdLaunch": -127032
+      },
+      {
+        "bytes": 536870912,
+        "firstStoppedHit": 0,
+        "availableHits": 0,
+        "spareAfterUpgrades": -100000,
+        "spareAfterCachedLaunch": -200000,
+        "spareAfterHttpFirstLaunch": -300000,
+        "spareAfterBundledColdLaunch": -300000,
+        "spareAfterInlineColdLaunch": -200000
+      }
+    ],
+    "withoutRollover": {
+      "cachedFastLaunch": 200000,
+      "remaining": 95170,
+      "launchesAfterFirst": 0
+    }
+  },
+  "appBudget": {
+    "scope": "24h modeled demand at constant D1 size, unchanged application budget, no UTC month rollover. Negative spare means excess demand. No provider cost or capacity assertion. Only quota page deltas are local SQLite measurements.",
+    "prior": 20000,
+    "observedBytes": 137822208,
+    "headroom": [
+      {
+        "bytes": 0,
+        "firstStoppedHit": 425001,
+        "availableHits": 405000,
+        "spareAfterUpgrades": 305000,
+        "spareAfterCachedLaunch": 205000,
+        "spareAfterHttpFirstLaunch": 105000,
+        "spareAfterBundledColdLaunch": 105000,
+        "spareAfterInlineColdLaunch": 205000
+      },
+      {
+        "bytes": 67108864,
+        "firstStoppedHit": 371876,
+        "availableHits": 351875,
+        "spareAfterUpgrades": 251875,
+        "spareAfterCachedLaunch": 151875,
+        "spareAfterHttpFirstLaunch": 51875,
+        "spareAfterBundledColdLaunch": 51875,
+        "spareAfterInlineColdLaunch": 151875
+      },
+      {
+        "bytes": 134217728,
+        "firstStoppedHit": 318751,
+        "availableHits": 298750,
+        "spareAfterUpgrades": 198750,
+        "spareAfterCachedLaunch": 98750,
+        "spareAfterHttpFirstLaunch": -1250,
+        "spareAfterBundledColdLaunch": -1250,
+        "spareAfterInlineColdLaunch": 98750
+      },
+      {
+        "bytes": 137822208,
+        "firstStoppedHit": 315897,
+        "availableHits": 295896,
+        "spareAfterUpgrades": 195896,
+        "spareAfterCachedLaunch": 95896,
+        "spareAfterHttpFirstLaunch": -4104,
+        "spareAfterBundledColdLaunch": -4104,
+        "spareAfterInlineColdLaunch": 95896
+      },
+      {
+        "bytes": 167772160,
+        "firstStoppedHit": 292188,
+        "availableHits": 272187,
+        "spareAfterUpgrades": 172187,
+        "spareAfterCachedLaunch": 72187,
+        "spareAfterHttpFirstLaunch": -27813,
+        "spareAfterBundledColdLaunch": -27813,
+        "spareAfterInlineColdLaunch": 72187
+      },
+      {
+        "bytes": 268435456,
+        "firstStoppedHit": 212501,
+        "availableHits": 192500,
+        "spareAfterUpgrades": 92500,
+        "spareAfterCachedLaunch": -7500,
+        "spareAfterHttpFirstLaunch": -107500,
+        "spareAfterBundledColdLaunch": -107500,
+        "spareAfterInlineColdLaunch": -7500
+      },
+      {
+        "bytes": 402653184,
+        "firstStoppedHit": 106251,
+        "availableHits": 86250,
+        "spareAfterUpgrades": -13750,
+        "spareAfterCachedLaunch": -113750,
+        "spareAfterHttpFirstLaunch": -213750,
+        "spareAfterBundledColdLaunch": -213750,
+        "spareAfterInlineColdLaunch": -113750
+      },
+      {
+        "bytes": 419430400,
+        "firstStoppedHit": 92969,
+        "availableHits": 72968,
+        "spareAfterUpgrades": -27032,
+        "spareAfterCachedLaunch": -127032,
+        "spareAfterHttpFirstLaunch": -227032,
+        "spareAfterBundledColdLaunch": -227032,
+        "spareAfterInlineColdLaunch": -127032
+      },
+      {
+        "bytes": 536870912,
+        "firstStoppedHit": 0,
+        "availableHits": 0,
+        "spareAfterUpgrades": -100000,
+        "spareAfterCachedLaunch": -200000,
+        "spareAfterHttpFirstLaunch": -300000,
+        "spareAfterBundledColdLaunch": -300000,
+        "spareAfterInlineColdLaunch": -200000
+      }
+    ],
+    "withoutRollover": {
+      "cachedFastLaunch": 200000,
+      "remaining": 95896,
+      "launchesAfterFirst": 0
+    }
+  }
+}
