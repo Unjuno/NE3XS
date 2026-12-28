@@ -1,5 +1,7 @@
 # NE3XS — EMP Resource Economy & Controlled Mining Protocol
 
+> **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
+
 **Governing Spec:** `docs/MASTER_SPEC.md` (Decisions #05, #06, #07, #08)  
 **Nature of EMP:** Non-monetary internal utility point. **Not purchasable with money, not redeemable for money, not convertible to cryptocurrency, and not transferable outside NE3XS.**
 

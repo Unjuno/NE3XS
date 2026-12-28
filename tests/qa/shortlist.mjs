@@ -114,6 +114,6 @@ test("fresh roots seek and wrap, recheck eligibility, and expand sparse windows"
     sparse.results.map((row) => row.id),
     [id(700)],
   );
-  await query("update users set seen=unixepoch()-46 where id=?", id(700)).run();
+  await query("update users set seen=unixepoch()-120 where id=?", id(700)).run();
   assert.equal((await shortlist(id(1))).results.length, 0);
 });

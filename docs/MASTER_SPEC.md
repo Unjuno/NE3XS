@@ -1,5 +1,7 @@
 # NE3XS — Master Build Specification (v2.0)
 
+> **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
+
 **Status:** Authoritative Engineering Specification (Supersedes EMP Chat v1.0 Draft)  
 **Project Name:** NE3XS (*Connect Intelligence.*)  
 **Repository:** `Unjuno/NE3XS` (Public)  

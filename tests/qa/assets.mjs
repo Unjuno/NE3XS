@@ -23,6 +23,12 @@ for (const dir of [process.argv[2], "."]) {
     html.match(/href="(\/style\.css\?v=[0-9a-f]{64})"/)[1],
   ]) {
     const bytes = await request(path);
+    if(dir==="."){
+      const head=await worker.fetch(new Request("https://ne3xs.com"+path,{method:"HEAD"}),{DB});
+      assert.equal(head.status,200);
+      assert.equal((await head.arrayBuffer()).byteLength,0);
+      assert.match(head.headers.get("Cache-Control"),/immutable/);
+    }
     console.log(dir, path, bytes.length, gzipSync(bytes).length);
   }
   const samples = new Map();

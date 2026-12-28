@@ -1,5 +1,7 @@
 # NE3XS — Specification Inspection & Implementation Traceability Matrix
 
+> **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
+
 Use this checklist to **inspect and audit Dots's implementation** against the NE3XS specification safely and efficiently. Every requirement and hard invariant maps directly to its governing spec, database table(s), API endpoint(s), verification test ID, and ready-to-run read-only SQL audit query.
 
 ---

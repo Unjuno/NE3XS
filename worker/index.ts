@@ -151,16 +151,17 @@ const worker = {
     // Wake local socket subscribers for fallback HTTP writes as well.
     if(request.method==="POST" && !runtime.notices && !runtime.hub && !runtime.feed)
       Object.assign(runtime,{notices:localHints(db.routingScope ?? db)});
+    const head=request.method==="HEAD";
     const response =
       path === bundlePath
-        ? new Response(clientSource, {
+        ? new Response(head ? null : clientSource, {
             headers: { "Content-Type": "text/javascript;charset=utf-8" },
           })
         : path.startsWith("/api/")
           ? await api(request, runtime)
           : path === "/"
             ? new Response(
-                shell
+                head ? null : shell
                   .replace(
                     '<body class="guest">',
                     /(?:^|; *)__Host-ne3xs=[a-f0-9-]+/.test(
@@ -176,7 +177,7 @@ const worker = {
               )
             : path === "/context.mjs"
               ? new Response(
-                  contextSource,
+                  head ? null : contextSource,
                   {
                     headers: {
                       "Content-Type": "text/javascript;charset=utf-8",
@@ -184,13 +185,13 @@ const worker = {
                   },
                 )
               : path === "/ui.js"
-                ? new Response(clientSource, {
+                ? new Response(head ? null : clientSource, {
                     headers: {
                       "Content-Type": "text/javascript;charset=utf-8",
                     },
                   })
                 : path === "/style.css"
-                  ? new Response(css, {
+                  ? new Response(head ? null : css, {
                       headers: { "Content-Type": "text/css;charset=utf-8" },
                     })
                   : new Response("Not found", { status: 404 });

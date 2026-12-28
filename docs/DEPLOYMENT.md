@@ -1,5 +1,7 @@
 # NE3XS — Deployment, ChatGPT Sites PoC & Autonomous Operations Guide
 
+> **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
+
 **Governing Spec:** `docs/MASTER_SPEC.md` (Decisions #22, #23, #24)  
 **Target Domain:** `https://ne3xs.com` (Porkbun)  
 **Target Hosting:** ChatGPT Sites (free-tier Plus/Pro hosting through 2027-01-31 per platform terms; 10 GB persistent storage cap)

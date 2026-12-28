@@ -126,12 +126,6 @@ function ledgerName(kind) {
 }
 // Local activity only. Never persist arrival times or presentation identities.
 let arrivals=new Map();
-// Mark only newly received replies, never restored history or a redraw.
-const freshAnswers=new Set();
-function markArrival(r){
-  if(!r.mine && r.p===active && mode==="ask" && !document.hidden && !dialog.open)
-    freshAnswers.add(r.id);
-}
 function recentReply(r,seconds){
   return performance.now()-(arrivals.get(r.id)??-Infinity)<=seconds*1000;
 }
@@ -424,84 +418,6 @@ const tips=new Set(), paying=new Set();
 let deckRows=[];
 const reader=$("#scroll");
 const visibleReplies=new Set();
-// Keep the original text node intact for wrapping, selection and assistive
-// technology. Only the paint of the unread suffix changes between frames.
-const motion=matchMedia("(prefers-reduced-motion: reduce)");
-const revealing=new Map(), maxReveals=3;
-let revealFrame=0, suffixes, leading, graphemes;
-function finishReveal(el){
-  const run=revealing.get(el);
-  if(!run)return;
-  suffixes.delete(run.range);
-  leading.delete(run.edge);
-  revealing.delete(el);
-  if(!revealing.size){
-    CSS.highlights.delete("reply-suffix");
-    CSS.highlights.delete("reply-edge");
-    cancelAnimationFrame(revealFrame);
-    revealFrame=0;
-  }
-}
-function finishReveals(){
-  for(const el of revealing.keys())finishReveal(el);
-}
-function paintReplies(now){
-  revealFrame=0;
-  for(const [el,run] of revealing){
-    const elapsed=(now-run.start)/run.step;
-    let n=run.n;
-    while(n<run.ends.length && elapsed>=run.beats[n])n++;
-    if(!el.isConnected || dialog.open || n>=run.ends.length)finishReveal(el);
-    else if(n!==run.n){
-      run.range.setStart(run.node,run.ends[n-1]);
-      run.edge.setEnd(run.node,run.ends[n-1]);
-      run.edge.setStart(run.node,run.ends[n-2]);
-      run.n=n;
-    }
-  }
-  if(revealing.size)revealFrame=requestAnimationFrame(paintReplies);
-}
-function planReveal(el){
-  const node=el.querySelector(".replyText")?.firstChild;
-  if(!node || node.nodeType!==Node.TEXT_NODE || node.length<2 || motion.matches ||
-     !Intl.Segmenter || !CSS.highlights || !window.Highlight)return;
-  graphemes??=new Intl.Segmenter(undefined,{granularity:"grapheme"});
-  // Hold punctuation briefly, but keep one time budget for the entire
-  // message. A dropped frame never causes a growing backlog of characters.
-  const ends=[],beats=[];
-  let beat=0;
-  for(const {index,segment} of graphemes.segment(node.data)){
-    ends.push(index+segment.length);
-    beats.push(beat);
-    beat+=/[。！？.!?\n]/u.test(segment)?3:/[、，,]/u.test(segment)?2:1;
-  }
-  if(ends.length<2)return;
-  return {el,node,ends,beats};
-}
-function revealReply({el,node,ends,beats}){
-  if(revealing.size>=maxReveals)finishReveal(revealing.keys().next().value);
-  const range=new Range();
-  range.setStart(node,ends[0]);
-  range.setEnd(node,node.length);
-  suffixes??=new Highlight();
-  suffixes.add(range);
-  const edge=new Range();
-  edge.setStart(node,0);
-  edge.setEnd(node,ends[0]);
-  leading??=new Highlight();
-  leading.add(edge);
-  if(!revealing.size){
-    CSS.highlights.set("reply-suffix",suffixes);
-    CSS.highlights.set("reply-edge",leading);
-  }
-  revealing.set(el,{range,edge,node,ends,beats,n:1,start:performance.now(),step:Math.min(40,1800/beats.at(-1))});
-  if(!revealFrame)revealFrame=requestAnimationFrame(paintReplies);
-}
-motion.addEventListener("change",finishReveals);
-document.addEventListener("visibilitychange",finishReveals);
-reader.addEventListener("pointerdown",finishReveals,{passive:true});
-reader.addEventListener("scroll",finishReveals,{passive:true});
-document.addEventListener("keydown",finishReveals);
 // Viewing is separate from the local unread marker.
 const dwell=new Map(), receipts=new Set();
 function cancelDwell(){
@@ -1105,7 +1021,6 @@ function liveRead(path, body, token) {
             if(p && data.replies.length<300){
               if(data.replies.some(x=>x.id===r.id))return;
               threadNotice(p,r);
-              markArrival(r);
               arrivals.set(r.id,performance.now());
               const replies=[r,...data.replies];
               data={...data,replies,prompts:data.prompts.map(x=>
@@ -2119,7 +2034,6 @@ async function sync(force = false, starter) {
     for(const r of v.replies){
       if(sameAccount && arrivals.has(r.id))nextTimes.set(r.id,arrivals.get(r.id));
       else if(sameAccount && !oldIds.has(r.id)){
-        markArrival(r);
         nextTimes.set(r.id,performance.now());
       }
     }
@@ -2608,11 +2522,11 @@ function replyContent(r){
     fileLinks(r);
 }
 // Cache only the inputs that affect an attached row. Never retain a whole
-// snapshot. Wallet changes replace controls without interrupting a reveal,
+// snapshot. Wallet changes replace controls without interrupting
 // text selection or an audio clip in the same article.
 const displayedAnswers=new WeakMap();
 function updateAnswers(list,{rows,live,award}){
-  const canTip=live && !tipReason(), newCards=[];
+  const canTip=live && !tipReason();
   let cursor=list.firstElementChild, byId, changed=false;
   for(const r of rows){
     // Normal delivery appends in order. Build an index only for a reordering
@@ -2639,7 +2553,6 @@ function updateAnswers(list,{rows,live,award}){
         el.dataset.answer=r.id;
       }
       if(!same){
-        finishReveal(el);
         el.innerHTML=replyContent(r)+'<div class="row actions"></div>';
         changed=true;
       }
@@ -2651,20 +2564,6 @@ function updateAnswers(list,{rows,live,award}){
     }
     if(el!==cursor)list.insertBefore(el,cursor);
     cursor=el.nextElementSibling;
-    if(!old && freshAnswers.delete(r.id) && !document.hidden && !dialog.open){
-      el.classList.add("justArrived");
-      newCards.push(el);
-    }
-  }
-  // Only the last three eligible arrivals can animate. A catch-up snapshot
-  // should not segment hundreds of long replies just to cancel them immediately.
-  if(newCards.length){
-    const plans=[];
-    for(let i=newCards.length-1;i>=0 && plans.length<maxReveals;i--){
-      const plan=planReveal(newCards[i]);
-      if(plan)plans.push(plan);
-    }
-    for(const plan of plans.reverse())revealReply(plan);
   }
   while(cursor){
     const next=cursor.nextElementSibling;
@@ -3015,7 +2914,6 @@ function render() {
     updateAnswers(list,stream);
     trackReader();
   }
-  freshAnswers.clear();
   quickForm();
   if (keepCaret && !quick.hidden && document.activeElement === shortText) {
     requestAnimationFrame(() => {

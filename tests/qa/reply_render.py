@@ -33,7 +33,7 @@ window.feedTest=(count,repeat=1)=>{
   drawTest(rows);
   return rows;
 };
-window.freshTest=rows=>{for(const r of rows)freshAnswers.add(r.id);drawTest(rows)};
+window.freshTest=rows=>{if(typeof freshAnswers!=="undefined")for(const r of rows)freshAnswers.add(r.id);drawTest(rows)};
 """
 
 
@@ -106,10 +106,10 @@ def check(browser):
       drawTest([]);
       assert(!all().length,"empty");
       freshTest([{...d,body:"👩‍💻試験です。"}]);
-      assert([...CSS.highlights.get("reply-edge")][0].toString()==="👩‍💻","grapheme");
+      assert(all()[0].querySelector(".replyText").textContent==="👩‍💻試験です。" && !CSS.highlights?.has("reply-suffix"),"immediate full text");
       const anchor=all()[0].querySelector(".replyText");
       drawTest([{...d,body:"👩‍💻試験です。"}],1000000);
-      assert(anchor.isConnected && CSS.highlights.has("reply-edge"),"animation survives");
+      assert(anchor.isConnected && !CSS.highlights?.has("reply-edge"),"wallet update retains text");
       window.composerWrites=0;
       const mo=new MutationObserver(changes=>window.composerWrites+=changes.length);
       mo.observe(document.querySelector("#composer"),{subtree:true,attributes:true,childList:true});
@@ -121,9 +121,9 @@ def check(browser):
       const batch=Array.from({length:104},(_,i)=>({id:"burst"+i,p:"question",body:"長い回答です。".repeat(50)}));
       batch.push({id:"short",p:"question",body:"👍"});
       freshTest(batch);
-      const animated=[...CSS.highlights.get("reply-edge")]
-        .map(r=>r.startContainer.parentElement.dataset.reply).join(",");
-      if(animated!=="burst101,burst102,burst103")throw Error(animated);
+      if(document.querySelectorAll(".answerStream .response").length!==105 ||
+         CSS.highlights?.has("reply-suffix") || CSS.highlights?.has("reply-edge"))
+        throw Error("burst must be fully visible immediately");
     }""")
     page.emulate_media(reduced_motion="reduce")
     page.wait_for_function("!CSS.highlights.has('reply-edge')")

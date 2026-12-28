@@ -2478,29 +2478,6 @@ body[data-mode] #sheet :is(input,select){background:var(--tint);color:var(--ink)
 body[data-mode] :is(.a1mark,header .miniBrand){filter:invert(1) hue-rotate(180deg) brightness(1.6);mix-blend-mode:screen}
 body[data-mode] #hero h1:before{background:radial-gradient(ellipse closest-side,#6241a64a,transparent)}
 
-/* Keep the type and the action targets stationary. Light fades from the
-   speaker dot, without moving the row or dimming the first characters. */
-::highlight(reply-suffix){color:transparent;text-shadow:none}
-::highlight(reply-edge){color:#fbf9ff;text-shadow:0 0 7px #d4c0ff99}
-@media(prefers-reduced-motion:no-preference){
-  @keyframes replyGlow{
-    from{opacity:.95;transform:scaleX(.58)}
-    to{opacity:0;transform:scaleX(1)}
-  }
-  @keyframes replyPulse{
-    0%{box-shadow:0 0 0 0 currentColor;transform:scale(.82)}
-    22%{box-shadow:0 0 12px 1px currentColor;transform:scale(1.24)}
-    100%{box-shadow:0 0 14px 5px transparent;transform:none}
-  }
-  .answerStream .justArrived .replyText:not(:empty):before{
-    color:var(--voice);animation:replyPulse 1.05s ease-out
-  }
-  .answerStream .justArrived .replyText:not(:empty):after{
-    content:"";position:absolute;inset:-13px 0 -13px -12px;opacity:0;pointer-events:none;
-    background:radial-gradient(ellipse 85% 52% at 18% 50%,color-mix(in srgb,var(--voice) 13%,transparent),transparent);
-    transform-origin:left center;animation:replyGlow 1.65s cubic-bezier(.2,.6,.3,1)
-  }
-}
 body[data-mode] #model button:has(.unreadCount){gap:6px}
 #model .unreadCount{
   display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;

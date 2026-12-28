@@ -197,6 +197,8 @@ export function allocation(free,waiting) {
 }
 
 export function quote(b) {
+  // Encode the joined context once, preserving UTF-8 byte thresholds.
+  const bytes=b.context.length>64 ? 0 : b.context.length ? enc.encode(b.context.join("")).length : 0;
   return (
     (b.goal==="metered" ? 0 : [0, 2, 5][b.priority]) +
     (b.days - 1) * 2 +
@@ -207,9 +209,9 @@ export function quote(b) {
       : b.kind === "multicast"
         ? Math.max(0, b.n - 3)
         : 0) +
-    (b.context.length > 64 || enc.encode(b.context.join("")).length > 65536
+    (b.context.length > 64 || bytes > 65536
       ? 8
-      : b.context.length > 32 || enc.encode(b.context.join("")).length > 32768
+      : b.context.length > 32 || bytes > 32768
         ? 3
         : 0)
   );
@@ -284,27 +286,18 @@ export function width(count, prob, congested) {
 export function bonus(age) {
   return age >= 60 ? 2 : age >= 30 ? 1.5 : age >= 15 ? 1.2 : 1;
 }
-function overlap(tag, tags) {
+function overlap(tag, tags, parts) {
   if (tag === tags) return /[^,、 ]/.test(tag) ? 1 : 0.5;
-  let a = new Set(
-      tag
-        .toLowerCase()
-        .split(/[,、 ]+/)
-        .filter(Boolean),
-    ),
-    b = new Set(
-      tags
-        .toLowerCase()
-        .split(/[,、 ]+/)
-        .filter(Boolean),
-    );
-  return a.size
-    ? [...a].filter((t) => b.has(t)).length / new Set([...a, ...b]).size
-    : 0.5;
+  const a=new Set(parts(tag));
+  if(!a.size)return 0.5;
+  const b=new Set(parts(tags));
+  let shared=0;
+  for(const value of a)if(b.has(value))shared++;
+  return shared/(a.size+b.size-shared);
 }
-export function score(c, tag) {
+export function score(c, tag, parts=tokenize) {
   return (
-    0.35 * overlap(tag, c.tags) +
+    0.35 * overlap(tag, c.tags, parts) +
     (0.25 * (c.total + 17.5)) / (c.count + 5) / 5 +
     (0.2 * (c.answered + 1)) / (c.received + 2) +
     0.1 * (1 - c.busy / c.cap) +
@@ -1474,7 +1467,7 @@ async function handle(req, env, usage) {
         if (c.specialty)
           specialists.set(c.specialty, (specialists.get(c.specialty) || 0) + 1);
         c.rank =
-          score(c, p.tag) +
+          score(c, p.tag, parts) +
           0.62 * (c.prob - 0.5) +
           0.24 * (f?.skill || 0) +
           prediction.affinity;

@@ -1,5 +1,7 @@
 # NE3XS — Database & Local-First Storage Schema Specification
 
+> **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
+
 **Governing Spec:** `docs/MASTER_SPEC.md`, `docs/EMP_PROTOCOL.md`, `docs/ROUTING_PROTOCOL.md`  
 **Executable DDL:** `migrations/0001_initial_schema.sql` (kept strictly 1-to-1 with this document).
 

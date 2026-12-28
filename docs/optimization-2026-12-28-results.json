@@ -1,0 +1,628 @@
+{
+  "baseline_http_100k": {
+    "users": 100000,
+    "questions": 104,
+    "mode": "targeted",
+    "concurrency": 512,
+    "seenAge": 0,
+    "rolling": false,
+    "timeoutSeconds": 900,
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "scope": "compiled Worker, local HTTP + Miniflare D1; no live network or sockets",
+    "status": "ok",
+    "seedMs": 4956.7,
+    "routedMs": 263.8,
+    "initiallyNotified": null,
+    "initialSignals": null,
+    "signals": null,
+    "polled": 208,
+    "syncMs": {
+      "min": 62.9,
+      "p50": 158.3,
+      "p95": 238.1,
+      "max": 241.2
+    },
+    "noDelivery": 0,
+    "firstDeliveryMs": {
+      "min": 348.9,
+      "p50": 425.6,
+      "p95": 489.4,
+      "max": 539.8
+    },
+    "deliveries": 208,
+    "recipients": 208,
+    "deliveriesPerPolledUser": {
+      "histogram": {
+        "1": 208
+      },
+      "mean": 1,
+      "cv": 0
+    },
+    "deliveryMs": {
+      "min": 348.9,
+      "p50": 454.1,
+      "p95": 537.5,
+      "max": 541.1
+    },
+    "answers": 208,
+    "unanswered": 0,
+    "unansweredRate": 0,
+    "answersPerQuestion": {
+      "histogram": {
+        "2": 104
+      },
+      "mean": 2,
+      "cv": 0
+    },
+    "firstReplyMs": {
+      "min": 527.6,
+      "p50": 601.5,
+      "p95": 699.4,
+      "max": 709.6
+    },
+    "answeredWithin1s": 104,
+    "replyPhaseMs": 709.8,
+    "doneMs": 892.2,
+    "total": {
+      "requests": 728,
+      "statements": 3139,
+      "rowsRead": 66511,
+      "rowsWritten": 13047
+    },
+    "phases": {
+      "prompt": {
+        "requests": 104,
+        "statements": 853,
+        "rowsRead": 37060,
+        "rowsWritten": 4687
+      },
+      "receive": {
+        "requests": 208,
+        "statements": 673,
+        "rowsRead": 4856,
+        "rowsWritten": 434
+      },
+      "reply": {
+        "requests": 208,
+        "statements": 861,
+        "rowsRead": 11900,
+        "rowsWritten": 5004
+      },
+      "collect": {
+        "requests": 104,
+        "statements": 336,
+        "rowsRead": 3756,
+        "rowsWritten": 217
+      },
+      "viewed": {
+        "requests": 104,
+        "statements": 416,
+        "rowsRead": 8939,
+        "rowsWritten": 2705
+      }
+    },
+    "emp": {
+      "prompts": 104,
+      "hits": 728,
+      "answers": 208,
+      "rewards": 208,
+      "distinctRewards": 208,
+      "wrongRecipient": 0,
+      "wrongPayout": 0,
+      "net": 0,
+      "assignments": 208,
+      "wallets": 208000000,
+      "low": 0,
+      "mismatches": 0
+    }
+  },
+  "baseline_ws_1000": {
+    "users": 1000,
+    "questions": 104,
+    "batch": 64,
+    "quietMs": 500,
+    "fallbackMs": 0,
+    "traceSend": false,
+    "frameTimeoutMs": 6500,
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "scope": "compiled Worker in local workerd; loopback WebSocket, first dirty-triggered read, one immediate top-prompt reply per responder; no browser, WAN or thinking time",
+    "status": "ok",
+    "stage": "audit",
+    "elapsedMs": 4075.6,
+    "metrics": {
+      "connected": 1000,
+      "ready": 1000,
+      "local": 1000,
+      "sends": 1718,
+      "acks": 1718,
+      "dirty": 307,
+      "dirtyReads": 307,
+      "fallbackReads": 0,
+      "bytesIn": 684115,
+      "bytesOut": 80773,
+      "unexpectedClose": 0,
+      "openMs": 1175.1,
+      "routedMs": 230.4,
+      "burstMs": 780,
+      "assigned": 203,
+      "recipients": 203,
+      "missedRecipients": 0,
+      "missedAskers": 0,
+      "missedVisible": 0,
+      "visible": 203,
+      "answers": 203,
+      "unanswered": 0,
+      "unansweredRate": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "1": 5,
+          "2": 99
+        },
+        "mean": 1.9519230769230769,
+        "cv": 0.10959899242013298
+      },
+      "firstDeliveryMs": {
+        "min": 195.4,
+        "p50": 303.3,
+        "p95": 437.3,
+        "max": 438.6
+      },
+      "firstReplyMs": {
+        "min": 307,
+        "p50": 504.4,
+        "p95": 629.9,
+        "max": 716.2
+      },
+      "firstVisibleMs": {
+        "min": 611.6,
+        "p50": 739.7,
+        "p95": 777.3,
+        "max": 780
+      },
+      "answeredWithin1s": 104,
+      "visibleWithin1s": 104,
+      "openingD1": {
+        "statements": 227,
+        "rowsRead": 11274,
+        "rowsWritten": 2049,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "burstD1": {
+        "statements": 2113,
+        "rowsRead": 82301,
+        "rowsWritten": 9491,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "reconcileD1": {
+        "statements": 624,
+        "rowsRead": 31198,
+        "rowsWritten": 2754,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "total": {
+        "statements": 2737,
+        "rowsRead": 113499,
+        "rowsWritten": 12245,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 1104,
+        "answers": 203,
+        "rewards": 203,
+        "distinctRewards": 203,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 212,
+        "wallets": 203000000,
+        "low": 0,
+        "mismatches": 0
+      }
+    }
+  },
+  "candidate_http_10k": {
+    "users": 10000,
+    "questions": 104,
+    "mode": "targeted",
+    "concurrency": 512,
+    "seenAge": 0,
+    "rolling": false,
+    "timeoutSeconds": 900,
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "scope": "compiled Worker, local HTTP + Miniflare D1; no live network or sockets",
+    "status": "ok",
+    "seedMs": 1290.7,
+    "routedMs": 436.3,
+    "initiallyNotified": null,
+    "initialSignals": null,
+    "signals": null,
+    "polled": 209,
+    "syncMs": {
+      "min": 98.6,
+      "p50": 181.5,
+      "p95": 272.6,
+      "max": 276.1
+    },
+    "noDelivery": 0,
+    "firstDeliveryMs": {
+      "min": 563.4,
+      "p50": 652.1,
+      "p95": 727.4,
+      "max": 755.2
+    },
+    "deliveries": 209,
+    "recipients": 209,
+    "deliveriesPerPolledUser": {
+      "histogram": {
+        "1": 209
+      },
+      "mean": 1,
+      "cv": 0
+    },
+    "deliveryMs": {
+      "min": 563.4,
+      "p50": 670.8,
+      "p95": 774.2,
+      "max": 777.9
+    },
+    "answers": 209,
+    "unanswered": 0,
+    "unansweredRate": 0,
+    "answersPerQuestion": {
+      "histogram": {
+        "2": 103,
+        "3": 1
+      },
+      "mean": 2.0096153846153846,
+      "cv": 0.04855928978513024
+    },
+    "firstReplyMs": {
+      "min": 778.3,
+      "p50": 855.5,
+      "p95": 987.7,
+      "max": 990.5
+    },
+    "answeredWithin1s": 104,
+    "replyPhaseMs": 991.8,
+    "doneMs": 1278.9,
+    "total": {
+      "requests": 730,
+      "statements": 3127,
+      "rowsRead": 66744,
+      "rowsWritten": 13084
+    },
+    "phases": {
+      "prompt": {
+        "requests": 104,
+        "statements": 853,
+        "rowsRead": 37186,
+        "rowsWritten": 4695
+      },
+      "receive": {
+        "requests": 209,
+        "statements": 665,
+        "rowsRead": 4866,
+        "rowsWritten": 431
+      },
+      "reply": {
+        "requests": 209,
+        "statements": 860,
+        "rowsRead": 11953,
+        "rowsWritten": 5027
+      },
+      "collect": {
+        "requests": 104,
+        "statements": 333,
+        "rowsRead": 3764,
+        "rowsWritten": 215
+      },
+      "viewed": {
+        "requests": 104,
+        "statements": 416,
+        "rowsRead": 8975,
+        "rowsWritten": 2716
+      }
+    },
+    "emp": {
+      "prompts": 104,
+      "hits": 730,
+      "answers": 209,
+      "rewards": 209,
+      "distinctRewards": 209,
+      "wrongRecipient": 0,
+      "wrongPayout": 0,
+      "net": 0,
+      "assignments": 209,
+      "wallets": 209000000,
+      "low": 0,
+      "mismatches": 0
+    }
+  },
+  "candidate_http_100k": {
+    "users": 100000,
+    "questions": 104,
+    "mode": "targeted",
+    "concurrency": 512,
+    "seenAge": 0,
+    "rolling": false,
+    "timeoutSeconds": 900,
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "scope": "compiled Worker, local HTTP + Miniflare D1; no live network or sockets",
+    "status": "ok",
+    "seedMs": 4800.1,
+    "routedMs": 286.2,
+    "initiallyNotified": null,
+    "initialSignals": null,
+    "signals": null,
+    "polled": 208,
+    "syncMs": {
+      "min": 42.7,
+      "p50": 124.2,
+      "p95": 202.9,
+      "max": 206.4
+    },
+    "noDelivery": 0,
+    "firstDeliveryMs": {
+      "min": 347.2,
+      "p50": 398,
+      "p95": 486.2,
+      "max": 504.4
+    },
+    "deliveries": 208,
+    "recipients": 208,
+    "deliveriesPerPolledUser": {
+      "histogram": {
+        "1": 208
+      },
+      "mean": 1,
+      "cv": 0
+    },
+    "deliveryMs": {
+      "min": 347.2,
+      "p50": 432.7,
+      "p95": 514.4,
+      "max": 518.2
+    },
+    "answers": 208,
+    "unanswered": 0,
+    "unansweredRate": 0,
+    "answersPerQuestion": {
+      "histogram": {
+        "2": 104
+      },
+      "mean": 2,
+      "cv": 0
+    },
+    "firstReplyMs": {
+      "min": 505.1,
+      "p50": 577.2,
+      "p95": 711.6,
+      "max": 712.4
+    },
+    "answeredWithin1s": 104,
+    "replyPhaseMs": 712.9,
+    "doneMs": 979.6,
+    "total": {
+      "requests": 728,
+      "statements": 3127,
+      "rowsRead": 66444,
+      "rowsWritten": 13041
+    },
+    "phases": {
+      "prompt": {
+        "requests": 104,
+        "statements": 853,
+        "rowsRead": 36991,
+        "rowsWritten": 4687
+      },
+      "receive": {
+        "requests": 208,
+        "statements": 668,
+        "rowsRead": 4853,
+        "rowsWritten": 431
+      },
+      "reply": {
+        "requests": 208,
+        "statements": 858,
+        "rowsRead": 11905,
+        "rowsWritten": 5003
+      },
+      "collect": {
+        "requests": 104,
+        "statements": 332,
+        "rowsRead": 3756,
+        "rowsWritten": 215
+      },
+      "viewed": {
+        "requests": 104,
+        "statements": 416,
+        "rowsRead": 8939,
+        "rowsWritten": 2705
+      }
+    },
+    "emp": {
+      "prompts": 104,
+      "hits": 728,
+      "answers": 208,
+      "rewards": 208,
+      "distinctRewards": 208,
+      "wrongRecipient": 0,
+      "wrongPayout": 0,
+      "net": 0,
+      "assignments": 208,
+      "wallets": 208000000,
+      "low": 0,
+      "mismatches": 0
+    }
+  },
+  "candidate_ws_1000": {
+    "users": 1000,
+    "questions": 104,
+    "batch": 64,
+    "quietMs": 500,
+    "fallbackMs": 0,
+    "traceSend": false,
+    "frameTimeoutMs": 6500,
+    "node": "v24.24.0",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "scope": "compiled Worker in local workerd; loopback WebSocket, first dirty-triggered read, one immediate top-prompt reply per responder; no browser, WAN or thinking time",
+    "status": "ok",
+    "stage": "audit",
+    "elapsedMs": 3158.8,
+    "metrics": {
+      "connected": 1000,
+      "ready": 1000,
+      "local": 1000,
+      "sends": 1708,
+      "acks": 1708,
+      "dirty": 302,
+      "dirtyReads": 302,
+      "fallbackReads": 0,
+      "bytesIn": 681155,
+      "bytesOut": 79963,
+      "unexpectedClose": 0,
+      "openMs": 717.2,
+      "routedMs": 189.3,
+      "burstMs": 612.2,
+      "assigned": 198,
+      "recipients": 198,
+      "missedRecipients": 0,
+      "missedAskers": 0,
+      "missedVisible": 0,
+      "visible": 198,
+      "answers": 198,
+      "unanswered": 0,
+      "unansweredRate": 0,
+      "answersPerQuestion": {
+        "histogram": {
+          "1": 10,
+          "2": 94
+        },
+        "mean": 1.9038461538461537,
+        "cv": 0.15484555269450406
+      },
+      "firstDeliveryMs": {
+        "min": 156.4,
+        "p50": 291.6,
+        "p95": 345.4,
+        "max": 346.3
+      },
+      "firstReplyMs": {
+        "min": 263.8,
+        "p50": 413.5,
+        "p95": 546.7,
+        "max": 546.8
+      },
+      "firstVisibleMs": {
+        "min": 379.4,
+        "p50": 574.6,
+        "p95": 611.5,
+        "max": 612.2
+      },
+      "answeredWithin1s": 104,
+      "visibleWithin1s": 104,
+      "openingD1": {
+        "statements": 217,
+        "rowsRead": 11260,
+        "rowsWritten": 2047,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "burstD1": {
+        "statements": 2075,
+        "rowsRead": 80636,
+        "rowsWritten": 9345,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "reconcileD1": {
+        "statements": 624,
+        "rowsRead": 30928,
+        "rowsWritten": 2699,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "total": {
+        "statements": 2699,
+        "rowsRead": 111564,
+        "rowsWritten": 12044,
+        "missing": 0,
+        "crossContextErrors": 0
+      },
+      "emp": {
+        "prompts": 104,
+        "hits": 1104,
+        "answers": 198,
+        "rewards": 198,
+        "distinctRewards": 198,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 209,
+        "wallets": 198000000,
+        "low": 0,
+        "mismatches": 0
+      }
+    }
+  },
+  "candidate_sync4": [
+    {
+      "home": "dist",
+      "count": 4,
+      "trial": 1,
+      "durationMs": 18,
+      "hits": 4,
+      "total": 4,
+      "bad": 0,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "node": "v24.24.0"
+    },
+    {
+      "home": "dist",
+      "count": 4,
+      "trial": 2,
+      "durationMs": 8,
+      "hits": 8,
+      "total": 8,
+      "bad": 0,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "node": "v24.24.0"
+    },
+    {
+      "home": "dist",
+      "count": 4,
+      "trial": 3,
+      "durationMs": 9,
+      "hits": 12,
+      "total": 12,
+      "bad": 0,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "node": "v24.24.0"
+    }
+  ],
+  "candidate_seek": {
+    "accounts": 100000,
+    "answerers": 999,
+    "rowsRead": [
+      [
+        1567,
+        1568,
+        1717
+      ],
+      [
+        1567,
+        1568,
+        1717
+      ]
+    ]
+  }
+}

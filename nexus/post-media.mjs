@@ -26,11 +26,20 @@ export async function stage({req,env,sql,u,now,pressure}){
   // Cap both declared and streamed lengths before writing anything to storage.
   const buf=new Uint8Array(total), reader=req.body.getReader();
   let pos=0;
-  for(;;){
-    const {done,value}=await reader.read();
-    if(done)break;
-    if(pos+value.length>total)bad("MEDIA_LIMIT",413);
-    buf.set(value,pos);pos+=value.length;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(pos+value.length>total)bad("MEDIA_LIMIT",413);
+      buf.set(value,pos);pos+=value.length;
+    }
+  }catch(error){
+    // Stop reading an oversized or broken upload. Cancellation is best-effort:
+    // a stalled sender must not keep the rejection or D1 request open.
+    void reader.cancel().catch(()=>{});
+    throw error;
+  }finally{
+    reader.releaseLock();
   }
   if(pos!==total)bad("MEDIA_FORMAT");
   pos=0;

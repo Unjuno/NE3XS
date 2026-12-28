@@ -13,8 +13,9 @@ Before planning or optimizing, read `docs/PRODUCT_BASELINE-2026-12-27.md`. It re
 ## 1. Authority & Source of Truth Hierarchy
 
 When resolving any ambiguity during implementation, follow this strict precedence:
-1. `docs/MASTER_SPEC.md` (Authoritative requirements & acceptance gates)
-2. Domain protocol specifications:
+1. `docs/PRODUCT_BASELINE-2026-12-27.md` (latest owner-directed product scope; only for explicit product decisions) and `docs/SPEC_RECONCILIATION-2026-12-28.md` (conflict matrix and release blockers). Safety, privacy, ledger, economic and release gates remain binding; unresolved conflicts are not permission to change behavior.
+2. `docs/MASTER_SPEC.md` (legacy engineering requirements & acceptance gates, subject to the explicit scope reconciliation)
+3. Domain protocol specifications:
    - `docs/EMP_PROTOCOL.md` (Economy & ledger invariants)
    - `docs/ROUTING_PROTOCOL.md` (Routing & load control)
    - `docs/SECURITY.md` (Auth, anonymity, moderation, secrets)
@@ -23,7 +24,7 @@ When resolving any ambiguity during implementation, follow this strict precedenc
    - `docs/DATABASE_SCHEMA.md` & `migrations/0001_initial_schema.sql` (Data model)
    - `docs/ARCHITECTURE.md` & `docs/DEPLOYMENT.md` (Infra, ChatGPT Sites PoC, operations)
    - `docs/SPEC_INSPECTION_CHECKLIST.md` & `scripts/verify_spec.py` (Inspection matrix, SQL audits & automated verifier)
-3. Existing verified tests in `tests/`.
+4. Existing verified tests in `tests/` (evidence, not authority to change product or safety rules).
 
 If a specification conflict is discovered, **do not silently guess**—document the conflict, propose a spec PR, or pause with status `UNCERTAIN`.
 

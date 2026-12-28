@@ -1,5 +1,7 @@
 # NE3XS — Adaptive Parallel Routing & Human-MoE Protocol
 
+> **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
+
 **Governing Spec:** `docs/MASTER_SPEC.md` (Decisions #01, #03, #04, #12, #13, #14, #15, #20, #23)  
 **Primary Objective:** Minimize unanswered prompt rates and time-to-first-response (TTFR) without overloading human responders or incurring paid auto-scaling costs.
 

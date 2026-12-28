@@ -1,5 +1,7 @@
 # NE3XS — Testing & Acceptance Verification Matrix
 
+> **2026-12-28 reconciliation:** This document retains the legacy engineering reference and its safety/release gates. For current product scope and known implementation divergences, read [PRODUCT_BASELINE](PRODUCT_BASELINE-2026-12-27.md) and [SPEC_RECONCILIATION](SPEC_RECONCILIATION-2026-12-28.md). A legacy feature description is not authorization to revive it; unresolved safety/economy conflicts remain release blockers.
+
 **Governing Spec:** `docs/MASTER_SPEC.md` §7, `AGENTS.md` §5  
 **Rule:** Mocks alone are NEVER sufficient for `PASS`. Every category below must be green before reporting milestone completion.
 
