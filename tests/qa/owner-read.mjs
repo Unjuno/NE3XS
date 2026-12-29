@@ -8,7 +8,7 @@ import { api } from "../../nexus/api.mjs";
 import { fixture } from "../fixture85.mjs";
 import { checkpoint, migrateD1 } from "./schema.mjs";
 
-async function setup(t) {
+async function setup(t, beforePost = false) {
   const { db, mf } = await fixture(checkpoint);
   t.after(() => mf.dispose());
   await migrateD1(db);
@@ -29,6 +29,10 @@ async function setup(t) {
     ),
     q("insert into sessions values(?,?,unixepoch()+600)", session, owner),
     q("insert into keys values(?,?,'key',0)", randomUUID(), owner),
+    q("insert or replace into config values('gc',unixepoch()+600)"),
+  ]);
+  const initial = beforePost ? await sync({}, false, 200, owner, null) : null;
+  await db.batch([
     q(
       "insert into prompts values(?,?,'hello','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+600,0)",
       p,
@@ -50,12 +54,11 @@ async function setup(t) {
       p,
       p,
     ),
-    q(
+    ...(beforePost ? [] : [q(
       "insert into movements values(?,'mint',?,3000000,'fixture',null,null,unixepoch(),null)",
       randomUUID(),
       owner,
-    ),
-    q("insert or replace into config values('gc',unixepoch()+600)"),
+    )]),
   ]);
   const answer = async (i, live = true) => {
     const r = randomUUID(),
@@ -131,8 +134,7 @@ async function setup(t) {
     const request = new Request(
       "https://example.org/api/sync/events?cursor=" +
         (original.cursor ?? 0) +
-        "&wait=" +
-        waitFor,
+        (waitFor ? "&wait=" + waitFor : ""),
       {
         headers: {
           cookie: "__Host-ne3xs=" + token,
@@ -155,6 +157,8 @@ async function setup(t) {
     delete data.serverTime;
     return { data, stream, calls, read, written, elapsed };
   }
+  if (beforePost)
+    return { owner, p, db, q, recipients, answer, stream: initial.stream, sync };
   const { stream, data } = await sync({}, false);
   assert.equal(data.prompts[0].delivered, 1);
   assert.equal(data.prompts[0].covered, 0);
@@ -188,17 +192,23 @@ test("a notified owner receives the identical first reply, media and cursor in o
     direct.push(fast);
     ordinary.push(slow);
   }
-  // Each new UTC minute inserts a key and one expiry-index row. All
-  // subsequent reads in that minute write only the counter.
-  const { reads, buckets } = await q(
-    "select sum(n) reads,count(*) buckets from limits where k like ?",
+  // Migration 0048 removes the expiry index. Even a UTC minute
+  // crossing must still charge exactly one counter write per read.
+  const { reads } = await q(
+    "select sum(n) reads from limits where k like ?",
     owner + ":r%",
   ).first();
   assert.equal(reads, 1 + 2 * n);
   assert.equal(
     [...ordinary, ...direct].reduce((sum, x) => sum + x.written, 0),
-    2 * n + buckets - 1,
+    2 * n,
   );
+  reportTimes("retained", ordinary, direct);
+});
+
+function reportTimes(phase, ordinary, direct) {
+  const n = direct.length;
+  assert.equal(n, ordinary.length);
   const distribution = (list) =>
     Object.fromEntries(
       ["calls", "read", "written", "elapsed"].map((key) => {
@@ -219,6 +229,7 @@ test("a notified owner receives the identical first reply, media and cursor in o
   console.log(
     JSON.stringify({
       node: process.version,
+      phase,
       cpu: cpus()[0].model,
       mhz: cpus()[0].speed || null,
       n,
@@ -226,7 +237,7 @@ test("a notified owner receives the identical first reply, media and cursor in o
       notified: distribution(direct),
     }),
   );
-});
+}
 
 test("coalesced replies preserve order, expiry and every event, falling back above four", async (t) => {
   const { answer, stream, sync } = await setup(t);
@@ -309,4 +320,54 @@ test("a notified read still enforces blocks in both directions, actor binding, r
   await q("delete from sessions where u=?", owner).run();
   const revoked = await sync(stream, true, 401);
   assert.equal(revoked.data.replies, undefined);
+});
+
+
+test("first reply can beat the first waiting read on a formerly empty owner socket", async (t) => {
+  const { owner, q, answer, stream, sync, p, recipients } = await setup(t, true);
+  assert.equal(stream.waitFor, null);
+  assert.equal(stream.rows.prompts.length, 0);
+  assert.equal(stream.rows.replies.length, 0);
+  const first = await answer(0);
+  const ordinary = [], direct = [];
+  for (let i = 0; i < 24; i++) {
+    const a = await sync(stream, !!(i % 2));
+    const b = await sync(stream, !(i % 2));
+    const [quick, slow] = i % 2 ? [a, b] : [b, a];
+    assert.deepEqual(quick.data, slow.data);
+    assert.equal(quick.calls, 1);
+    assert.equal(slow.calls, 2);
+    assert.equal(quick.written, 1);
+    assert.equal(slow.written, 1);
+    ordinary.push(slow);
+    direct.push(quick);
+  }
+  reportTimes("beforeFirstWait", ordinary, direct);
+  const fast = direct[0];
+  assert.equal(fast.data.replies[0].id, first);
+  assert.equal(fast.data.prompts[0].id, p);
+  assert.equal(fast.data.replies[0].media, "ai");
+  assert.equal(fast.data.balance, 0);
+  assert.equal((await sync(stream, true, 401, recipients[0])).data.replies, undefined);
+  await q("insert into blocks values(?,?)", owner, recipients[0]).run();
+  const blocked = await sync(stream, true);
+  assert.deepEqual(blocked.data, (await sync(stream, false)).data);
+  assert.deepEqual(blocked.data.replies, []);
+  await q("delete from sessions where u=?", owner).run();
+  assert.equal((await sync(stream, true, 401)).data.replies, undefined);
+});
+
+test("a new owner thread cannot mask a wallet change or another thread", async (t) => {
+  const { owner, q, answer, stream, sync } = await setup(t, true);
+  await answer(0);
+  await q("insert into movements values(?,'mint',?,4000000,'fixture',null,null,unixepoch(),null)", randomUUID(), owner).run();
+  const wallet = await sync(stream, true);
+  assert.deepEqual(wallet.data, (await sync(stream, false)).data);
+  assert.equal(wallet.data.balance, 4000000);
+  assert(wallet.calls > 1);
+  await q("insert into prompts values(?,?,'other','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+600,0)", randomUUID(), owner).run();
+  const other = await sync(stream, true);
+  assert.deepEqual(other.data, (await sync(stream, false)).data);
+  assert.equal(other.data.prompts.length, 2);
+  assert(other.calls > 1);
 });

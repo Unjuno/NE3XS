@@ -306,6 +306,15 @@ async function exercise(worker, data, env, ctx, makeTiming) {
         m.soak.maxReadGapMs = Math.max(m.soak.maxReadGapMs, t - c.checked);
         m.soak.acks++;
       }
+      // Estimate only when ordering already-due work. A read sent at
+      // least 10 s after the previous ACK can renew an answering client
+      // even if the following proofs are shortened or never arrive.
+      // While reads are closer together, allow for reuse of a recent pulse.
+      // Using the issue time avoids hiding a slow response in the estimate.
+      const reuse = c.i < questions ? 15000 : 10000;
+      c.estimatedPulse = !c.checked || c.issued - c.checked >= reuse
+        ? c.issued
+        : Math.max(c.estimatedPulse, c.issued - reuse);
       c.checked = t;
       evidence(c, t);
     }
@@ -621,11 +630,7 @@ async function exercise(worker, data, env, ctx, makeTiming) {
           plan(c, now + 1);
           continue;
         }
-        // A full grant is possible only when the last DB presence was
-        // recent. A short or missing one gives less room to defer a read.
-        const allowance = c.i < questions ? 15000
-          : c.grant && c.grant - c.issued >= 27000 ? 0 : 10000;
-        const ageBucket = Math.floor((c.checked - allowance) / step);
+        const ageBucket = Math.floor(c.estimatedPulse / step);
         let q = ready.get(ageBucket);
         if (!q) ready.set(ageBucket, (q = { clients: [], index: 0 }));
         oldest = Math.min(oldest, ageBucket);

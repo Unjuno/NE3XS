@@ -984,15 +984,18 @@ async function handle(req, env, usage) {
     const localFrame=!usage && env.feed?.localHint && !env.hub;
     const batchCommand=post && ((usage && !env.feed) || localFrame) && (path==="prompt" || path==="reply")
       && id.safeParse(requestId).success;
-    // A notification is a scheduling hint only. For an unanswered, retained
-    // owner thread, fetch up to four replies in the quota statement itself.
-    // Revalidate ownership here and verify the journal before use below.
-    const cursor=sameWait && Number(url.searchParams.get("cursor")??0);
-    if(localFrame && sameWait && env.notified && env.socketActor && !composing &&
+    // A first reply can arrive before the first waiting read. In that case
+    // require a retained empty inbox. Never infer access from a notification.
+    // Both paths verify ownership in SQL and the journal before use below.
+    const firstWait=watchLive && env.stream?.waitFor===null && !env.stream.refill &&
+      env.stream.emptyInbox && env.stream.rows?.prompts.length===0 &&
+      env.stream.rows.replies.length===0;
+    const cursor=(sameWait || firstWait) && Number(url.searchParams.get("cursor")??0);
+    if(localFrame && (sameWait || firstWait) && env.notified && env.socketActor && !composing &&
        !url.searchParams.has("work") && Number.isSafeInteger(cursor) && cursor>=0 &&
        now<env.stream.rows?.until && now<env.stream.empView?.until &&
-       env.stream.rows.prompts.some(p=>p.id===watching && p.mine && p.kind==="adaptive" &&
-         !p.closed && !p.covered && p.delivered && p.context==="[]")){
+       (firstWait || env.stream.rows.prompts.some(p=>p.id===watching && p.mine && p.kind==="adaptive" &&
+         !p.closed && !p.covered && p.delivered && p.context==="[]"))){
       const thread=new Set([watching]);
       ownerProjection=packSnapshot(snapshotQueries(env.socketActor,now,cursor,
         {ps:thread,threads:thread,rs:new Set()},true));
