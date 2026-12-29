@@ -149,6 +149,14 @@ test(
     const report = monitor(t, {}, "16", true);
     const row = report.loadMemory;
     assert(row?.processes >= 2);
+    assert.equal(row.roles.controller.processes, 1);
+    assert(row.roles.other.processes >= 1);
+    const groups = Object.values(row.roles);
+    assert(row.ticksPerSecond === null || row.ticksPerSecond > 0);
+    assert(groups.every(r => Number.isSafeInteger(r.cpuTicks) && r.cpuTicks >= 0));
+    for (const key of ["processes", "rssKiB", "anonymousKiB"])
+      assert.equal(groups.reduce((n,r) => n + r[key], 0), row[key]);
+    assert.match(report.migrationsSha256, /^[a-f0-9]{64}$/);
     assert(row.largestKiB > 0 && row.largestKiB <= row.rssKiB);
     assert(row.anonymousKiB >= 0 && row.anonymousKiB <= row.rssKiB);
     assert(row.availableMiB >= report.minAvailableMiB);

@@ -4,7 +4,7 @@
 // ENDURANCE_DIR sets the parent of a fresh run directory. No resumption.
 // All traffic stays in the local pair-scale fixture. No clock substitution.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
@@ -88,6 +88,8 @@ const status = {
     "dist/server/wrangler.json",
     ...globSync("dist/server/**/*.js"),
   ]),
+  // SQL-only candidates can change every row cost with identical JS.
+  migrationsSha256: digest(globSync("drizzle/[0-9][0-9][0-9][0-9]_*.sql")),
   driverSha256: digest([
     entry,
     "tests/qa/scale.mjs",
@@ -169,6 +171,21 @@ function hostKills() {
 // Observe the dedicated test process group only. A host-wide drop in
 // available memory is not evidence that this worker used all of it.
 // RSS can double-count shared pages. Track anonymous RSS separately.
+// CPU is cumulative per current group member. A role can lose CPU ticks
+// when a child exits. Never add cutime/cstime to the child processes again.
+// In pair-scale workerd contains both ends of the sockets and local D1.
+function tickRate() {
+  if (process.platform !== "linux") return null;
+  try {
+    const hz = Number(execFileSync("getconf", ["CLK_TCK"], {
+      encoding: "utf8", timeout: 1000, stdio: ["ignore", "pipe", "ignore"],
+    }));
+    return Number.isSafeInteger(hz) && hz > 0 ? hz : null;
+  } catch {
+    return null;
+  }
+}
+const ticksPerSecond = tickRate();
 let memoryDue = 0;
 function observeLoadMemory() {
   if (process.platform !== "linux" || !child.pid) return;
@@ -180,6 +197,7 @@ function observeLoadMemory() {
   } catch {
     return;
   }
+  const roles = {};
   let processes = 0,
     rssKiB = 0,
     anonymousKiB = 0,
@@ -189,15 +207,26 @@ function observeLoadMemory() {
     try {
       const proc = "/proc/" + pid;
       const stat = readFileSync(proc + "/stat", "utf8");
-      if (
-        Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]) !==
-        child.pid
-      )
-        continue;
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      if (Number(fields[2]) !== child.pid) continue;
       const usage = readFileSync(proc + "/status", "utf8");
       const rss = Number(usage.match(/^VmRSS:\s+(\d+)/m)?.[1]);
       const anon = Number(usage.match(/^RssAnon:\s+(\d+)/m)?.[1]);
       if (!Number.isFinite(rss) || !Number.isFinite(anon)) continue;
+      // Report whitelisted roles only, never names, PIDs or command lines.
+      const role = Number(pid) === child.pid ? "controller"
+        : /^Name:\s+workerd$/m.test(usage) ? "workerd" : "other";
+      const entry = (roles[role] ??= {
+        processes: 0, rssKiB: 0, anonymousKiB: 0, cpuTicks: 0,
+      });
+      entry.processes++;
+      entry.rssKiB += rss;
+      entry.anonymousKiB += anon;
+      // fields starts at /proc/PID/stat field 3. utime and stime are 14/15.
+      const ticks = Number(fields[11]) + Number(fields[12]);
+      if (Number.isSafeInteger(ticks) && ticks >= 0 && entry.cpuTicks !== null)
+        entry.cpuTicks += ticks;
+      else entry.cpuTicks = null;
       processes++;
       rssKiB += rss;
       anonymousKiB += anon;
@@ -213,6 +242,8 @@ function observeLoadMemory() {
     rssKiB,
     anonymousKiB,
     largestKiB,
+    ticksPerSecond,
+    roles,
     availableMiB: status.availableMiB,
   };
   status.loadMemory = row;
