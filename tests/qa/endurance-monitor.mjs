@@ -109,7 +109,9 @@ test("the local DB witness records a repaired 46 second lapse, but not an on-tim
   const trigger = fixture.match(/(create trigger qa_renewal [\s\S]*?; end)/)[1];
   let now = 500;
   db.function("unixepoch", () => now);
-  db.exec("create table users(seen integer); insert into users values(500);");
+  db.exec(
+    "create table users(seen integer,mode text); insert into users values(500,'answer');",
+  );
   db.exec(create);
   db.exec(trigger);
   const refresh = db.prepare("update users set seen=unixepoch()");
@@ -126,10 +128,10 @@ test("the local DB witness records a repaired 46 second lapse, but not an on-tim
   assert.equal(count.get().n, 1);
   assert.deepEqual(
     db
-      .prepare("select age from qa_lapse")
+      .prepare("select age,mode from qa_lapse")
       .all()
-      .map((r) => r.age),
-    [46],
+      .map(({ age, mode }) => [age, mode]),
+    [[46, "answer"]],
   );
 });
 
