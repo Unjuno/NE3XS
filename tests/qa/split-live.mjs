@@ -409,10 +409,20 @@ async function coordinate() {
   } finally {
     clearInterval(interval);
     report.elapsedMs = round(clock() - t);
-    console.log(JSON.stringify(report));
+    report.coordinatorLoopMs ??= stats(eventLoop, 1e6);
     if (report.status !== "ok") process.exitCode = 1;
     child?.kill();
-    await mf.dispose();
+    // Finish writing the report even when the runtime is stuck in teardown.
+    // On a diagnostic timeout, samples contains only completed periodic probes.
+    try {
+      await new Promise((resolve, reject) =>
+        process.stdout.write(JSON.stringify(report) + "\n", (err) =>
+          err ? reject(err) : resolve(),
+        ),
+      );
+    } finally {
+      await mf.dispose();
+    }
   }
 }
 
@@ -440,6 +450,7 @@ async function driver({ origin, actors }) {
   const clients = [],
     frame = createHistogram(),
     lag = createHistogram(),
+    activeLag = createHistogram(),
     activeFrame = createHistogram();
   const posted = new Map(),
     delivered = new Map(),
@@ -568,14 +579,16 @@ async function driver({ origin, actors }) {
     if (c.busy || stage === "stop") return;
     const due = Math.max(
       c.grant,
-      c.checked + (c.p && !reply.has(c.p) ? 2000 : 5000),
+      c.checked + (c.p && !visible.has(c.p) ? 2000 : 5000),
     );
     if (c.post || c.dirty) return act(c).catch(fail);
     if (stage === "drain") return;
     c.timer = setTimeout(
       () => {
         if (clock() < due || c.grant > due) return plan(c);
-        record(lag, clock() - due);
+        const delayMs = clock() - due;
+        record(lag, delayMs);
+        if (stage === "active") record(activeLag, delayMs);
         act(c).catch(fail);
       },
       Math.max(0, Math.ceil(due - clock())),
@@ -746,7 +759,21 @@ async function driver({ origin, actors }) {
     reason = e.message.slice(0, 180);
     console.error(e.stack?.slice(0, 350));
   }
+  // Latency histograms contain completed operations only. Preserve the age
+  // of outstanding frames and quiet clients at the same terminal instant,
+  // including clients still waiting when the first deadline was missed.
+  const terminal = clock();
   const cpu = process.cpuUsage();
+  let pendingFrames = 0, oldestPending = 0, oldestRead = 0, oldestEvidence = 0;
+  for (const c of clients) {
+    if (c.pending) {
+      pendingFrames++;
+      oldestPending = Math.max(oldestPending, terminal - c.issued);
+    }
+    if (c.checked) oldestRead = Math.max(oldestRead, terminal - c.checked);
+    if (c.evidence)
+      oldestEvidence = Math.max(oldestEvidence, terminal - c.evidence);
+  }
   const result = {
     status: reason ? "failed" : "ok",
     stage,
@@ -757,10 +784,16 @@ async function driver({ origin, actors }) {
     driverLoopMs: stats(eventLoop, 1e6),
     metrics: {
       ...m,
-      activeMs: start ? round(clock() - start) : 0,
+      activeMs: start ? round(terminal - start) : 0,
+      unackedFrames: m.sent - m.acked,
+      pendingFrames,
+      oldestPendingMs: pendingFrames ? round(oldestPending) : null,
+      maxReadAgeMs: m.ready ? round(oldestRead) : null,
+      maxEvidenceAgeMs: m.ready ? round(oldestEvidence) : null,
       frameMs: stats(frame),
       activeFrameMs: stats(activeFrame),
       periodicLaunchLagMs: stats(lag),
+      activePeriodicLaunchLagMs: stats(activeLag),
       posted: posted.size,
       answers: answers.size,
       decoded: decoded.size,
@@ -776,6 +809,9 @@ async function driver({ origin, actors }) {
     clearTimeout(c.timer);
     clearTimeout(c.pending?.timer);
   }
+  // Emit the driver counters independently in case the coordinator or
+  // the worker stops responding before the terminal audit can finish.
+  console.error("tcp driver", JSON.stringify(result));
   // Leave sockets open for the coordinator's terminal Worker and EMP audit.
   process.send(result);
 }

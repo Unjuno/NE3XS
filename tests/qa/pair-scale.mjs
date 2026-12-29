@@ -580,19 +580,19 @@ async function exercise(worker, data, env, ctx) {
     acksDuringPosts: 0,
     acks: 0,
   };
-  // A single queue slot per client. Services due buckets in order,
-  // including those that came due while processing an earlier cohort.
-  // New proof frames never enter the queue or advance c.checked.
-  const deadlines = new Map(),
-    step = 50;
-  let cursor = 0,
-    bucket,
-    index = 0,
-    lag = 0;
+  // One pending timer or ready slot per client. A lost proof can make
+  // a whole room due at once. Serve already-due reads in order of the
+  // estimated oldest presence, never before the client deadline. An idle
+  // asker can reuse a 15s pulse; an answer screen can reuse a 10s renewal.
+  // Estimate from client-visible state only. Keep the actual oldest
+  // outstanding deadline and DB lapse witness independent of this order.
+  const deadlines = new Map(), ready = new Map(), outstanding = new Map();
+  const step = 50;
+  let cursor = 0, oldest = Infinity, lag = 0;
   function nextRead(c) {
     return Math.max(
       c.grant || 0,
-      c.checked + (c.p && !firstReply.has(c.p) ? 2000 : 5000),
+      c.checked + (c.p && !firstVisible.has(c.p) ? 2000 : 5000),
     );
   }
   function plan(c, after = 0) {
@@ -606,19 +606,47 @@ async function exercise(worker, data, env, ctx) {
     const now = Date.now(),
       target = Math.floor(now / step);
     if (!cursor) cursor = target;
-    while (periodic < activeBatch * pipeline) {
-      if (!bucket || index >= bucket.length) {
-        if (cursor >= target) break;
-        bucket = deadlines.get(++cursor);
-        deadlines.delete(cursor);
-        index = 0;
-        if (!bucket) continue;
+    while (cursor < target) {
+      const bucket = deadlines.get(++cursor);
+      if (!bucket) continue;
+      deadlines.delete(cursor);
+      for (const c of bucket) {
+        if (now < nextRead(c) || c.busy || c.pending || c.queued) {
+          plan(c, now + 1);
+          continue;
+        }
+        // A full grant is possible only when the last DB presence was
+        // recent. A short or missing one gives less room to defer a read.
+        const allowance = c.i < questions ? 15000
+          : c.grant && c.grant - c.issued >= 27000 ? 0 : 10000;
+        const ageBucket = Math.floor((c.checked - allowance) / step);
+        let q = ready.get(ageBucket);
+        if (!q) ready.set(ageBucket, (q = { clients: [], index: 0 }));
+        oldest = Math.min(oldest, ageBucket);
+        c.due = cursor;
+        q.clients.push(c);
+        outstanding.set(cursor, (outstanding.get(cursor) || 0) + 1);
       }
-      const c = bucket[index++];
+    }
+    while (ready.size && periodic < activeBatch * pipeline) {
+      const q = ready.get(oldest);
+      if (!q) { oldest++; continue; }
+      const c = q.clients[q.index++];
+      if (q.index === q.clients.length) {
+        ready.delete(oldest);
+        if (!ready.size) oldest = Infinity;
+      }
+      const remaining = outstanding.get(c.due) - 1;
+      if (remaining) outstanding.set(c.due, remaining);
+      else outstanding.delete(c.due);
       if (c.busy || c.pending || c.queued || now < nextRead(c)) {
         plan(c, now + 1);
         continue;
       }
+      const delayMs = now - nextRead(c);
+      m.maxLaunchDelayMs = Math.max(m.maxLaunchDelayMs || 0, delayMs);
+      if (stage === "soak")
+        m.soak.maxLaunchDelayMs = Math.max(m.soak.maxLaunchDelayMs || 0, delayMs);
       periodic++;
       const counts = stage === "soak" ? m.soak : ramp;
       scheduled(c, counts)
@@ -628,11 +656,16 @@ async function exercise(worker, data, env, ctx) {
           plan(c);
         });
     }
-    lag = (target - cursor) * step;
-    m.maxQueueLagMs = Math.max(m.maxQueueLagMs || 0, lag);
+    lag = outstanding.size
+      ? (target - outstanding.keys().next().value) * step : 0;
+    m.maxQueueLagMs = Math.max(m.maxQueueLagMs || 0, lag, m.maxLaunchDelayMs || 0);
+    if (stage === "soak")
+      m.soak.maxQueueLagMs = Math.max(
+        m.soak.maxQueueLagMs || 0, lag, m.soak.maxLaunchDelayMs || 0,
+      );
     timer = setTimeout(
       pump,
-      lag > 0 || (bucket && index < bucket.length)
+      ready.size
         ? 4
         : Math.max(1, (cursor + 1) * step - Date.now()),
     );
@@ -658,7 +691,19 @@ async function exercise(worker, data, env, ctx) {
     for (let i = 0; i < actors.length; i += batch) {
       // Hold back NEW connections when authenticated readers are overdue.
       // All established clients stay live throughout the entire ramp.
-      if (idlePush) while (lag > 250) await delay(20);
+      if (idlePush) {
+        let reportAt = Date.now() + 5000;
+        while (lag > 250) {
+          await delay(20);
+          if (Date.now() >= reportAt) {
+            console.warn("ramp backlog", JSON.stringify({
+              ready: m.ready, lag, periodic, sent: m.sent, acked: m.acked,
+              proofs: m.rampProofs ?? 0, rowsWritten: d1.rowsWritten,
+            }));
+            reportAt = Date.now() + 5000;
+          }
+        }
+      }
       const part = actors.slice(i, i + batch);
       // Refresh this cohort in the fixture so long registration does not launch
       // thousands of synthetic catch-up sweeps. Excluded from application counters.
@@ -798,11 +843,11 @@ async function exercise(worker, data, env, ctx) {
     if (idlePush) {
       // QA-only witness. No user, rate limit or timestamp writes. Catch a
       // lapse even when a read restores presence before the next sample.
-      await env.DB.prepare("create table qa_lapse (age integer)").run();
+      await env.DB.prepare("create table qa_lapse (age integer, mode text)").run();
       await env.DB.prepare(
         `create trigger qa_renewal before update of seen on users
         when old.seen<unixepoch()-45 or new.seen<unixepoch()-45
-        begin insert into qa_lapse values(unixepoch()-min(old.seen,new.seen)); end`,
+        begin insert into qa_lapse values(unixepoch()-min(old.seen,new.seen),old.mode); end`,
       ).run();
       const recent = async () =>
         await env.DB.prepare(
@@ -865,6 +910,10 @@ async function exercise(worker, data, env, ctx) {
           atSec - oldest,
         );
         stats.expiredRenewals = sample.results[0].expiredRenewals;
+        if (stats.expiredRenewals && !stats.lapses)
+          stats.lapses = (await env.DB.prepare(
+            "select mode, count(*) n, min(age) youngestSec, max(age) oldestSec from qa_lapse group by mode",
+          ).all()).results;
         oldest = sample.results[0].oldest;
         stats.minRecent = Math.min(n, stats.minRecent);
         stats.minResponders = Math.min(recentResponders, stats.minResponders);
@@ -897,7 +946,7 @@ async function exercise(worker, data, env, ctx) {
         stats.visible = visible.size;
         stats.firstVisibleMs = summary(latency(firstVisible));
         if (i % 12 === 0 || i === stats.targetRounds) stats.paired = pairedTimes();
-        stats.maxQueueLagMs = m.maxQueueLagMs;
+        stats.maxQueueLagIncludingRampMs = m.maxQueueLagMs;
         if (
           started - due > 1000 ||
           sampled - started > 1000 ||
@@ -918,7 +967,10 @@ async function exercise(worker, data, env, ctx) {
               statements: d1.statements,
             }),
           );
-        if (i <= 12 || i % 12 === 0) console.warn("soak progress", JSON.stringify(stats));
+        if (i <= 12 || i % 12 === 0 || stats.expiredRenewals ||
+            n < clients.length || recentResponders < clients.length - questions ||
+            stats.maxReadGapMs >= 45000 || stats.lateRounds || m.closed)
+          console.warn("soak progress", JSON.stringify(stats));
       }
       await drain();
       stats.elapsedMs = Date.now() - began;

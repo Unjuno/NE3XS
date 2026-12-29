@@ -45,6 +45,26 @@ export function rememberQuiet(stream, sid, me, state, now) {
   });
 }
 
+// Conservative upper bound on dispatch() in api.mjs. A full wave cannot
+// expand before its next age threshold. Cover the entire hint lifetime,
+// including integer-second boundaries. Never cache this time-limited result
+// as an empty market epoch. A skipped recipient frees a slot immediately.
+const needsWave = (lookahead) => `(select count(*) from assignments
+    where p=prompts.id and skip=0) < case
+    when created>unixepoch()-${15-lookahead} then 3
+    when created>unixepoch()-${45-lookahead} then 6
+    when created>unixepoch()-${60-lookahead} then 10 else 12 end`;
+const actionable = (extended, lookahead) =>
+  `(kind!='follow' and (kind!='adaptive' or
+    (not exists(select 1 from responses where p=prompts.id)
+    ${extended ? "and " + needsWave(lookahead) : ""})))`;
+// For a real read only, the regular handler would lose the same wave lease
+// if at least 64 active responders exist and no first delivery is pending.
+// Never use a one-second lease to justify an asynchronous five-second hint.
+const leased = `((select v from config where k='wave_lease')>unixepoch()
+    and exists(select 1 from users where mode='answer' and active=1
+      and seen>=unixepoch()-45 limit 1 offset 63))`;
+
 // Expired presence does not imply expired authentication. A new validated
 // read can renew an old timestamp, but a zero reset or unserved root must
 // still go through normal routing. Never count the gap as active time.
@@ -62,8 +82,9 @@ const admissionSQL = (extended) => `insert into limits
     and not exists(select 1 from opinion_queue)
     and not exists(select 1 from waiting_first where until_ts>unixepoch())
     and ((select v from config where k='market_epoch')=? or
+      ${extended ? "(?=1 and "+leased+") or" : ""}
       not exists(select 1 from prompts where closed=0 and expires>unixepoch()
-      and (?=0 or (kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))))))
+      and (?=0 or ${actionable(extended, 0)})))
   on conflict(k) do update set n=n+1 where n<90 returning k,n${extended ? ",(select v from config where k='quiet_epoch') epoch" : ""}`;
 const admission = admissionSQL(false);
 // Read the generation in the same statement as the authenticated debit.
@@ -108,6 +129,7 @@ async function flush(scope, group, db) {
         premium,
         erased,
         group.firstOnly ? (coveredEpochs.get(scope) ?? null) : null,
+        ...(group.extended ? [+group.firstOnly] : []),
         +group.firstOnly,
       )
       .all();
@@ -329,7 +351,7 @@ const watchers = new WeakMap();
 // missing generation (including schema 0045) always executes the full join.
 // CASE is lazy. Only the sealed group's unchanged, unexpired members can
 // skip the join. Normal reads, quotas and routing never rely on this proof.
-const checkQuiet = `select
+const checkSQL = (extended) => `select
     (select v from config where k='gc')>unixepoch()
     and coalesce((select v from config where k='premium'),0)=?
     and coalesce((select v from config where k='erasure_epoch'),0)=?
@@ -337,7 +359,7 @@ const checkQuiet = `select
     and not exists(select 1 from waiting_first where until_ts>unixepoch())
     and ((select v from config where k='market_epoch')=? or
       not exists(select 1 from prompts where closed=0 and expires>unixepoch()
-      and (?=0 or (kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id)))))) clear,
+      and (?=0 or ${actionable(extended, 5)}))) clear,
     epoch,
     case when epoch=? and ?>unixepoch() then null else (
       select json_array(min(s.expires),group_concat(case when
@@ -351,12 +373,13 @@ const checkQuiet = `select
       left join users a on a.id=s.u
     ) end membership
     from (select (select v from config where k='quiet_epoch') epoch)`;
+const checkQuiet = checkSQL(false), checkExtended = checkSQL(true);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function probe(scope, group, db, monitor) {
   try {
     // Leave room for a real read before the last proof ages out.
-    const interval = group.extended ? 3500 : 3900;
-    for (let i = 1; i <= (group.extended ? 7 : 4); i++) {
+    const interval = group.extended ? 4000 : 3900;
+    for (let i = 1; i <= (group.extended ? 6 : 4); i++) {
       const due = group.start + interval * i;
       await wait(Math.max(1, due - Date.now()));
       if (watchers.get(scope) === group) watchers.delete(scope);
@@ -372,7 +395,7 @@ async function probe(scope, group, db, monitor) {
       const at = Date.now();
       const query = (payload) =>
         db
-          .prepare(checkQuiet)
+          .prepare(group.extended ? checkExtended : checkQuiet)
           .bind(
             group.premium,
             group.erased,
@@ -519,7 +542,7 @@ export function watchQuiet(env, stream, checked, send, extended = false) {
       if (group.slots.get(sid) === slot) group.slots.delete(sid);
     };
   }
-  const interval = extended ? 3500 : 3900;
+  const interval = extended ? 4000 : 3900;
   let due = group.start + interval;
   let timer = setTimeout(poll, Math.max(1, due + 40 - Date.now()));
   function cancel() {

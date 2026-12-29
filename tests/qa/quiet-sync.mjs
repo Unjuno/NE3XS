@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID as uuid } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { setImmediate as turn } from "node:timers/promises";
+import { setImmediate as turn, setTimeout as wallDelay } from "node:timers/promises";
 import {
   quietRead,
   rememberQuiet,
@@ -69,14 +69,14 @@ function fixture(t, apis = ["Date"]) {
     sql("insert into sessions values(?,?,unixepoch()+2592000)").run(sid, id);
     return { id, sid, token };
   }
-  async function connect(lang, mode, keyId) {
+  async function connect(lang, mode, keyId, v2 = false) {
     const { id, sid, token } = seed(lang, mode, keyId);
     const headers = { Origin: origin, cookie: "__Host-ne3xs=" + token };
     const res = await socket(
-      new Request(origin + "/api/live?q=1&ui=simple", {
+      new Request(origin + "/api/live?q=1&ui=simple" + (v2 ? "&probe=2" : ""), {
         headers: { ...headers, Upgrade: "websocket" },
       }),
-      { DB, batchUpgrade: true },
+      { DB, batchUpgrade: true, ...(v2 ? { defer() {}, runTag: {} } : {}) },
     );
     assert.equal(res.status, 101);
     const wire = res.webSocket;
@@ -795,12 +795,12 @@ test("v2 hints expire by 28s, do not count as reads and never cover a revoked se
   assert.equal(read.get().n, 2);
   const seen = sql("select max(seen) n from users").get().n;
   for (const r of [a, b]) r.watch(Date.now(), true);
-  await advance(18000);
+  await advance(20500);
   assert.equal(a.frames.length, 5);
   sql("delete from sessions where id=?").run(a.sid);
-  await advance(11000);
+  await advance(8500);
   assert.equal(a.frames.at(-1), 0);
-  assert.equal(b.frames.length, 7);
+  assert.equal(b.frames.length, 6);
   assert.equal(b.frames.at(-1), 28000);
   assert.equal(sql("select max(seen) n from users").get().n, seen);
   assert.equal(read.get().n, 2);
@@ -863,6 +863,66 @@ test("large-room secondary work rotates, recovers, and never hides a pending fir
   assert(scheduleExtra(env, now + 6));
 });
 
+test("v2 can cover a full wave only until the next expansion, never the actual recipient", async (t) => {
+  const { reader, seed, sql, advance } = probes(t);
+  const owner = seed("ja", "ask"), free = reader(), recipient = reader();
+  const p = uuid(), other = seed();
+  sql("insert into prompts values(?,?,'test','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+3600,0)").run(p, owner.id);
+  const assign = sql("insert into assignments values(?,?,?,unixepoch(),0)");
+  assign.run(p, recipient.id, uuid());
+  const read = async () => {
+    const result = quietRead(free.env, free.stream, false, true);
+    await advance(300);
+    return result;
+  };
+  assert.equal(await read(), false);
+  assign.run(p, other.id, uuid());
+  assign.run(p, seed().id, uuid());
+  assert.equal(await read(), true);
+  free.watch(Date.now(), true);
+  recipient.watch(Date.now(), true);
+  await advance(12200);
+  assert.deepEqual(recipient.frames, [0]);
+  assert.deepEqual(free.frames, [9000, 13000]);
+  assert.equal(await read(), true);
+  sql("update assignments set skip=1 where p=? and u=?").run(p, other.id);
+  assert.equal(await read(), false);
+  sql("update assignments set skip=0 where p=? and u=?").run(p, other.id);
+  await advance(3000);
+  assert.equal(await read(), false);
+  for (let i = 0; i < 3; i++) assign.run(p, seed().id, uuid());
+  assert.equal(await read(), true);
+  await advance(30000);
+  assert.equal(await read(), false);
+  for (let i = 0; i < 4; i++) assign.run(p, seed().id, uuid());
+  assert.equal(await read(), true);
+  await advance(15000);
+  assert.equal(await read(), false);
+});
+
+test("v2 real reads respect wave lease, first invitation, 64-reader floor and expiry", async (t) => {
+  const { reader, seed, sql, advance } = probes(t);
+  const owner = seed("ja", "ask"), free = reader(), p = uuid();
+  const pool = Array.from({ length: 62 }, () => seed());
+  const read = async () => {
+    const result = quietRead(free.env, free.stream, false, true);
+    await advance(300);
+    return result;
+  };
+  sql("insert into prompts values(?,?,'test','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+3600,0)").run(p, owner.id);
+  sql("insert or replace into config values('wave_lease',unixepoch()+1)").run();
+  sql("insert into assignments values(?,?,?,unixepoch(),0)").run(p, pool[0].id, uuid());
+  assert.equal(await read(), false);
+  seed();
+  assert.equal(await read(), true);
+  await advance(1000);
+  assert.equal(await read(), false);
+  sql("update assignments set skip=1 where p=?").run(p);
+  sql("insert or replace into config values('wave_lease',unixepoch()+1)").run();
+  assert.equal(await read(), false);
+  assert.equal(sql("select sum(n) n from limits where k like '%:r%'").get().n, 1);
+});
+
 test("v2 keeps shared and independent execution owners separate through cancellation", async (t) => {
   const { reader, advance, sql } = probes(t);
   const [a, b, c] = Array.from({ length: 3 }, reader);
@@ -871,11 +931,113 @@ test("v2 keeps shared and independent execution owners separate through cancella
   a.watch(Date.now(), true);
   const cancel = b.watch(Date.now(), true);
   c.watch(Date.now(), true);
-  await advance(3700);
+  await advance(4200);
   cancel();
   sql("delete from sessions where id=?").run(c.sid);
   await advance(27500);
-  assert.equal(a.frames.length, 7);
+  assert.equal(a.frames.length, 6);
   assert.equal(b.frames.length, 1);
-  assert.deepEqual(c.frames, [8500, 0]);
+  assert.deepEqual(c.frames, [9000, 0]);
 });
+
+if (process.env.VIRTUAL_DAY === "1") {
+  test("v2 deadlines across one virtual day preserve real reads, expiry and the daily boundary", async (t) => {
+    const { connect, sql } = fixture(t, ["Date", "setTimeout"]);
+    async function drive(job) {
+      let done = false;
+      const result = job.finally(() => {
+        done = true;
+      });
+      for (let j = 0; !done && j < 1000; j++) {
+        if (j >= 4) await wallDelay(1);
+        else await turn();
+        if (!done) t.mock.timers.tick(j >= 4 ? 1 : 10);
+      }
+      assert(done, "operation stalled");
+      return result;
+    }
+    const actors = await drive(
+      Promise.all(
+        Array.from({ length: 8 }, () => connect("ja", "answer", uuid(), true)),
+      ),
+    );
+    const seen = sql("select unixepoch()-min(seen) age from users");
+    const total = sql("select sum(n) n from limits where k like '%:r%'");
+    const debits = sql(
+      "select coalesce(sum(n),0) n from limits where k in (?,?)",
+    );
+    const end = start + 86400000;
+    let admissions = 0,
+      proofs = 0,
+      maxAge = 0;
+    for (const a of actors) {
+      a.next = start;
+      a.seq = 0;
+    }
+    while (Date.now() < end) {
+      for (const a of actors) {
+        for (const [tag, key, offset] of a.wire.frames) {
+          if (tag !== "quiet") continue;
+          assert.equal(key, a.seq);
+          assert(offset > 5000 && offset <= 28000);
+          assert(a.issued + offset <= Date.now() + 5000);
+          a.next = Math.max(a.next, a.issued + offset);
+          proofs++;
+        }
+        a.wire.frames.length = 0;
+      }
+      const due = actors.filter((a) => a.next <= Date.now());
+      if (due.length) {
+        const before = total.get().n ?? 0;
+        const issued = Date.now(),
+          minute = Math.floor(issued / 60000);
+        // A request may cross a UTC minute during the real async digest or
+        // fall back after the batch clock changes. Verify each actor once.
+        const count = ({ id }) =>
+          debits.get(id + ":r" + minute, id + ":r" + (minute + 1)).n;
+        const counts = due.map(count);
+        for (const a of due) {
+          a.seq++;
+          a.issued = issued;
+        }
+        const frames = await drive(round(due));
+        assert(frames.every((b) => !rows(b).length));
+        assert(Math.floor(Date.now() / 60000) <= minute + 1);
+        for (const [i, actor] of due.entries()) {
+          assert.equal(count(actor), counts[i] + 1, "one read per actor");
+          if (Math.floor(Date.now() / 60000) === minute)
+            assert.equal(
+              debits.get(actor.id + ":r" + minute, null).n,
+              counts[i] + 1,
+            );
+        }
+        assert(total.get().n <= before + due.length);
+        admissions += due.length;
+        for (const a of due) a.next = Date.now() + 5000;
+      }
+      maxAge = Math.max(maxAge, seen.get().age);
+      assert(maxAge <= 35);
+      t.mock.timers.tick(Math.min(250, end - Date.now()));
+      await turn();
+    }
+    assert.equal(Date.now(), end);
+    assert(actors.every((a) => !a.wire.closed));
+    assert(proofs > admissions && admissions < actors.length * 4320);
+    assert.equal(
+      sql("select sum(hits) n from request_meter").get().n,
+      actors.length,
+    );
+    assert.equal(sql("select count(*) n from movements").get().n, 0);
+    assert.equal(
+      sql("select count(*) n from owner_daily where dau=?").get(actors.length)
+        .n,
+      2,
+    );
+    assert(
+      sql("select v from config where k='gc'").get().v > Date.now() / 1000 - 30,
+    );
+    t.diagnostic(
+      JSON.stringify({ actors: actors.length, admissions, proofs, maxAge }),
+    );
+  });
+}
