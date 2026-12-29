@@ -923,6 +923,45 @@ test("v2 real reads respect wave lease, first invitation, 64-reader floor and ex
   assert.equal(sql("select sum(n) n from limits where k like '%:r%'").get().n, 1);
 });
 
+test("one admission alarm per execution-owned group, with independent debits", async (t) => {
+  const { sql, reader, advance } = probes(t);
+  const clients = Array.from({ length: 128 }, reader);
+  const runTag = {};
+  const clock = globalThis.setTimeout;
+  let alarms = 0;
+  globalThis.setTimeout = (...args) => {
+    if (args[1] === 6000) alarms++;
+    return clock(...args);
+  };
+  try {
+    const jobs = clients.map((c, i) => {
+      c.env.runTag = i === 127 ? {} : runTag;
+      return quietRead(c.env, c.stream, false, true);
+    });
+    assert.equal(alarms, 1);
+    await advance(300);
+    assert((await Promise.all(jobs)).every(r => r === true));
+    assert.equal(sql("select count(*) n from limits where n=1").get().n, clients.length);
+    await advance(6200);
+  } finally {
+    globalThis.setTimeout = clock;
+  }
+});
+
+test("a stalled shared admission fails closed for everyone in that execution", async (t) => {
+  const { reader, advance, sql } = probes(t);
+  const clients = [reader(), reader()];
+  const runTag = {};
+  const DB = { prepare() { return { bind: () => ({ all: () => new Promise(() => {}) }) }; } };
+  const jobs = clients.map((c) => {
+    Object.assign(c.env, { DB, runTag });
+    return assert.rejects(quietRead(c.env, c.stream, false, true), /read window expired/);
+  });
+  await advance(6100);
+  await Promise.all(jobs);
+  assert.equal(sql("select count(*) n from limits").get().n, 0);
+});
+
 test("v2 keeps shared and independent execution owners separate through cancellation", async (t) => {
   const { reader, advance, sql } = probes(t);
   const [a, b, c] = Array.from({ length: 3 }, reader);

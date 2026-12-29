@@ -1997,10 +1997,11 @@
       ]
     },
     "day4": {
-      "state": "running",
+      "state": "stopped",
       "began": "2026-12-29T05:14:47.705Z",
-      "wallMs": 2053294,
-      "updated": "2026-12-29T05:49:00.999Z",
+      "ended": "2026-12-29T06:10:21.400Z",
+      "wallMs": 3333696,
+      "updated": "2026-12-29T06:10:21.400Z",
       "profile": "100000x199",
       "config": {
         "SOAK_SECONDS": 86400,
@@ -2018,17 +2019,31 @@
       "node": "v24.24.0",
       "workerSha256": "4ef67028737413cbd108675e03d66ae57df5fe237d38c223cd93d8eefebf4008",
       "driverSha256": "83df6be67993c11896b57cc6388883d56eddc68076d6fbe8120d66284c2d0848",
-      "minAvailableMiB": 1731,
+      "minAvailableMiB": 1507,
       "peakObservedRss": {
-        "atMs": 2027017,
+        "atMs": 3210443,
         "processes": 2,
-        "rssKiB": 6161100,
-        "anonymousKiB": 6084388,
-        "largestKiB": 5970516,
-        "availableMiB": 2437
+        "rssKiB": 7006400,
+        "anonymousKiB": 6930164,
+        "largestKiB": 6815720,
+        "availableMiB": 1815
       },
       "hostOomKillsAtStart": 0,
+      "hostOomKillsAtEnd": 0,
       "ready": 100000,
+      "stopReason": "memory reserve reached",
+      "checks": {
+        "completed": false,
+        "config": false,
+        "duration": false,
+        "connections": false,
+        "activity": false,
+        "cadence": false,
+        "replies": false,
+        "accounting": false
+      },
+      "allPaceChecks": false,
+      "fullScaleDay": false,
       "belowPaceChecks": 12,
       "ramp": [
         "2026-12-29T05:15:00.583Z pairs ready 5120 3524 0 0 0",
@@ -2058,84 +2073,84 @@
         "maxPresenceBoundSec": 49,
         "expiredRenewals": 0,
         "targetRounds": 17280,
-        "rounds": 360,
+        "rounds": 624,
         "lateRounds": 0,
-        "proofs": 32544720,
-        "acks": 6136340,
-        "over5s": 4904962,
+        "proofs": 54430457,
+        "acks": 10272653,
+        "over5s": 8942873,
         "gaps": {
           "proofToproof": {
-            "count": 26635145,
-            "max": 5512,
-            "over5s": 2172
+            "count": 44518755,
+            "max": 5985,
+            "over5s": 2684
           },
           "ackToproof": {
-            "count": 5909575,
-            "max": 5405,
-            "over5s": 1024
+            "count": 9911702,
+            "max": 5453,
+            "over5s": 1460
           },
           "proofToack": {
-            "count": 5910341,
-            "max": 23996,
-            "over5s": 4676045
+            "count": 9907079,
+            "max": 30126,
+            "over5s": 8573438
           },
           "ackToack": {
-            "count": 225999,
-            "max": 30624,
-            "over5s": 225721
+            "count": 365574,
+            "max": 34139,
+            "over5s": 365291
           }
         },
-        "maxEvidenceGapMs": 30624,
-        "maxReadGapMs": 41101,
-        "peakBytes": 116031488,
+        "maxEvidenceGapMs": 34139,
+        "maxReadGapMs": 44251,
+        "peakBytes": 116072448,
         "startsDuringPosts": 512,
         "acksDuringPosts": 0,
         "deferred": 0,
         "minRecent": 100000,
         "minResponders": 99801,
-        "maxQueueLagMs": 25461,
-        "maxLaunchDelayMs": 25461,
+        "maxQueueLagMs": 28763,
+        "maxLaunchDelayMs": 28763,
         "maxSampleLagMs": 2590,
         "maxSampleDBMs": 1237,
         "d1": {
-          "statements": 379402,
-          "rowsRead": 132102034,
-          "rowsWritten": 21339089,
+          "statements": 641997,
+          "rowsRead": 222825944,
+          "rowsWritten": 35937899,
           "missing": 0
         },
-        "elapsedMs": 1800188,
+        "elapsedMs": 3120254,
         "closed": 0,
-        "receipts": 139,
-        "maxReadAgeMs": 31763,
-        "maxEvidenceAgeMs": 21692,
-        "posted": 105,
-        "answered": 105,
-        "confirmed": 139,
-        "visible": 139,
+        "receipts": 143,
+        "maxReadAgeMs": 38431,
+        "maxEvidenceAgeMs": 27625,
+        "posted": 107,
+        "answered": 107,
+        "confirmed": 143,
+        "visible": 143,
         "firstVisibleMs": {
-          "min": 1907,
-          "p50": 4390,
+          "min": 1539,
+          "p50": 4384,
           "p95": 4919,
           "max": 4949
         },
-        "maxQueueLagIncludingRampMs": 25461,
+        "maxQueueLagIncludingRampMs": 28763,
         "paired": {
-          "matchedPrompts": 105,
+          "matchedPrompts": 107,
           "deliveryToAckMs": {
-            "min": 533,
-            "p50": 1298,
+            "min": 520,
+            "p50": 1294,
             "p95": 1393,
             "max": 1398
           },
           "ackToVisibleMs": {
             "min": 1,
-            "p50": 697,
+            "p50": 692,
             "p95": 897,
             "max": 1015
           },
           "visibleBeforeAck": 0,
-          "matchedReads": 105,
-          "readBeforeAck": 24,
+          "matchedReads": 107,
+          "readBeforeAck": 25,
           "ackToReadStartMs": {
             "min": -1,
             "p50": 0,
@@ -2144,7 +2159,7 @@
           },
           "readStartToVisibleMs": {
             "min": 2,
-            "p50": 698,
+            "p50": 692,
             "p95": 897,
             "max": 1015
           }
@@ -2360,6 +2375,36 @@
           "proofs": 32544720,
           "posted": 105,
           "answered": 105
+        },
+        {
+          "elapsedMs": 2700149,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 44040,
+          "maxQueueLagMs": 28763,
+          "maxEvidenceGapMs": 34139,
+          "peakBytes": 116035584,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 8972430,
+          "proofs": 47595772,
+          "posted": 106,
+          "answered": 106
+        },
+        {
+          "elapsedMs": 3120254,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 44251,
+          "maxQueueLagMs": 28763,
+          "maxEvidenceGapMs": 34139,
+          "peakBytes": 116072448,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 10272653,
+          "proofs": 54430457,
+          "posted": 107,
+          "answered": 107
         }
       ],
       "memorySamples": [
@@ -2427,30 +2472,515 @@
           "soakSeconds": 1809.0
         },
         {
-          "atMs": 2047073,
+          "atMs": 2317816,
           "processes": 2,
-          "rssKiB": 6139176,
-          "anonymousKiB": 6062464,
-          "largestKiB": 5948592,
-          "availableMiB": 2459,
-          "soakSeconds": 1839.1
+          "rssKiB": 6328372,
+          "anonymousKiB": 6251752,
+          "largestKiB": 6137752,
+          "availableMiB": 2284,
+          "soakSeconds": 2109.8
+        },
+        {
+          "atMs": 2618626,
+          "processes": 2,
+          "rssKiB": 6549124,
+          "anonymousKiB": 6472628,
+          "largestKiB": 6358456,
+          "availableMiB": 2301,
+          "soakSeconds": 2410.6
+        },
+        {
+          "atMs": 2919590,
+          "processes": 2,
+          "rssKiB": 6764276,
+          "anonymousKiB": 6688020,
+          "largestKiB": 6573596,
+          "availableMiB": 1867,
+          "soakSeconds": 2711.6
+        },
+        {
+          "atMs": 3220478,
+          "processes": 2,
+          "rssKiB": 6970784,
+          "anonymousKiB": 6894548,
+          "largestKiB": 6780104,
+          "availableMiB": 1852,
+          "soakSeconds": 3012.5
+        },
+        {
+          "atMs": 3325829,
+          "processes": 2,
+          "rssKiB": 6931840,
+          "anonymousKiB": 6869364,
+          "largestKiB": 6741160,
+          "availableMiB": 1872,
+          "soakSeconds": 3117.8
         }
       ],
       "loadMemory": {
-        "atMs": 2052091,
+        "atMs": 3333651,
         "processes": 2,
-        "rssKiB": 6135464,
-        "anonymousKiB": 6058860,
-        "largestKiB": 5944880,
-        "availableMiB": 2453
+        "rssKiB": 6935068,
+        "anonymousKiB": 6878992,
+        "largestKiB": 6744388,
+        "availableMiB": 1507
       },
       "lowestObservedRoom": {
-        "atMs": 1264348,
+        "atMs": 3333651,
         "processes": 2,
-        "rssKiB": 5697164,
-        "anonymousKiB": 5617956,
-        "largestKiB": 5506596,
-        "availableMiB": 2219
+        "rssKiB": 6935068,
+        "anonymousKiB": 6878992,
+        "largestKiB": 6744388,
+        "availableMiB": 1507
+      }
+    },
+    "day5": {
+      "state": "running",
+      "began": "2026-12-29T06:14:44.012Z",
+      "wallMs": 251524,
+      "updated": "2026-12-29T06:18:55.536Z",
+      "profile": "100000x199",
+      "config": {
+        "SOAK_SECONDS": 86400,
+        "POST_WAVES": 96,
+        "PRIOR_HITS": 120000,
+        "IDLE_PUSH": 1,
+        "PROBE_VERSION": 2,
+        "PROFILE_WRITES": 0,
+        "CADENCE_MS": 5000,
+        "CONNECT_BATCH": 128,
+        "ACTIVE_BATCH": 512,
+        "PIPELINE": 1,
+        "RESERVE_MIB": 1536
+      },
+      "node": "v24.24.0",
+      "workerSha256": "f60fa41d0033cc188e5053479b3c5d171308cddf5e63f7784c7722cb2da39e38",
+      "driverSha256": "43c3da73f6b06b4677639fba81534fc02cf45317d22d572752605aefb4fcac5e",
+      "migrationsSha256": "097dfec5f87cf817e33567272460779a008bfbd8b14827cb55ce83c576f594fb",
+      "minAvailableMiB": 3756,
+      "peakObservedRss": {
+        "atMs": 251524,
+        "processes": 2,
+        "rssKiB": 4915068,
+        "anonymousKiB": 4828172,
+        "largestKiB": 4726568,
+        "ticksPerSecond": 100,
+        "roles": {
+          "controller": {
+            "processes": 1,
+            "rssKiB": 188500,
+            "anonymousKiB": 151320,
+            "cpuTicks": 424
+          },
+          "workerd": {
+            "processes": 1,
+            "rssKiB": 4726568,
+            "anonymousKiB": 4676852,
+            "cpuTicks": 24525
+          }
+        },
+        "availableMiB": 3756
+      },
+      "hostOomKillsAtStart": 0,
+      "ready": 100000,
+      "belowPaceChecks": 12,
+      "ramp": [
+        "2026-12-29T06:14:56.849Z pairs ready 5120 3160 0 0 0",
+        "2026-12-29T06:15:00.790Z pairs ready 10112 7102 4793 146 199",
+        "2026-12-29T06:15:05.260Z pairs ready 15104 11572 16132 146 398",
+        "2026-12-29T06:15:09.667Z pairs ready 20096 15979 32232 146 597",
+        "2026-12-29T06:15:13.907Z pairs ready 25088 20219 52964 146 597",
+        "2026-12-29T06:15:18.415Z pairs ready 30080 24727 81560 343 796",
+        "2026-12-29T06:15:21.690Z pairs ready 35072 28003 105355 343 995",
+        "2026-12-29T06:15:26.486Z pairs ready 40064 32799 140359 462 8163",
+        "2026-12-29T06:15:31.266Z pairs ready 45056 37578 182488 462 14122",
+        "2026-12-29T06:15:39.519Z pairs ready 50048 45829 268489 630 23793",
+        "2026-12-29T06:15:44.621Z pairs ready 55040 50934 327500 630 29240",
+        "2026-12-29T06:15:51.762Z pairs ready 60032 58074 413080 872 41727",
+        "2026-12-29T06:15:59.995Z pairs ready 65024 66307 518159 889 61340",
+        "2026-12-29T06:16:07.771Z pairs ready 70016 74083 631456 1568 76010",
+        "2026-12-29T06:16:25.006Z pairs ready 75008 91318 884136 6352 122439",
+        "2026-12-29T06:16:39.018Z pairs ready 80000 105330 1110174 6352 160979",
+        "2026-12-29T06:16:46.820Z pairs ready 85120 113133 1254655 6352 176644",
+        "2026-12-29T06:16:59.936Z pairs ready 90112 126248 1483645 6352 218939",
+        "2026-12-29T06:17:22.015Z pairs ready 95104 148328 1893533 6352 293711",
+        "2026-12-29T06:17:55.202Z pairs ready 100000 181514 2535490 7060 416224"
+      ],
+      "rampFields": "ready registrationMs acceptedProofs maxLagMs framesOtherThanRegistration (last three only under idle push)",
+      "lastRampBacklog": "2026-12-29T06:17:51.769Z ramp backlog {\"ready\":99840,\"lag\":3800,\"periodic\":512,\"sent\":500412,\"acked\":499900,\"proofs\":2463526,\"rowsWritten\":1892702}",
+      "lastCheckpoint": {
+        "maxPresenceBoundSec": 43,
+        "expiredRenewals": 0,
+        "targetRounds": 17280,
+        "rounds": 12,
+        "lateRounds": 0,
+        "proofs": 900798,
+        "acks": 213104,
+        "over5s": 198390,
+        "gaps": {
+          "ackToproof": {
+            "count": 192267,
+            "max": 4752,
+            "over5s": 0
+          },
+          "proofToack": {
+            "count": 189200,
+            "max": 21098,
+            "over5s": 174858
+          },
+          "ackToack": {
+            "count": 23904,
+            "max": 25838,
+            "over5s": 23276
+          },
+          "proofToproof": {
+            "count": 708531,
+            "max": 5159,
+            "over5s": 256
+          }
+        },
+        "maxEvidenceGapMs": 25838,
+        "maxReadGapMs": 38096,
+        "peakBytes": 116170752,
+        "startsDuringPosts": 896,
+        "acksDuringPosts": 384,
+        "deferred": 0,
+        "minRecent": 100000,
+        "minResponders": 99801,
+        "maxLaunchDelayMs": 20770,
+        "maxQueueLagMs": 20770,
+        "maxSampleLagMs": 1029,
+        "maxSampleDBMs": 18,
+        "d1": {
+          "statements": 19230,
+          "rowsRead": 4608533,
+          "rowsWritten": 718428,
+          "missing": 0
+        },
+        "elapsedMs": 60256,
+        "closed": 0,
+        "receipts": 310,
+        "maxReadAgeMs": 28919,
+        "maxEvidenceAgeMs": 19511,
+        "posted": 104,
+        "answered": 104,
+        "confirmed": 310,
+        "visible": 310,
+        "firstVisibleMs": {
+          "min": 1021,
+          "p50": 2970,
+          "p95": 4075,
+          "max": 4162
+        },
+        "maxQueueLagIncludingRampMs": 20770,
+        "paired": {
+          "matchedPrompts": 104,
+          "deliveryToAckMs": {
+            "min": 393,
+            "p50": 626,
+            "p95": 1800,
+            "max": 1804
+          },
+          "ackToVisibleMs": {
+            "min": 2,
+            "p50": 810.5,
+            "p95": 1808,
+            "max": 1812
+          },
+          "visibleBeforeAck": 0,
+          "matchedReads": 104,
+          "readBeforeAck": 22,
+          "ackToReadStartMs": {
+            "min": -1,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "readStartToVisibleMs": {
+            "min": 3,
+            "p50": 810.5,
+            "p95": 1808,
+            "max": 1812
+          }
+        }
+      },
+      "checkpoints": [
+        {
+          "elapsedMs": 6047,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 33728,
+          "maxQueueLagMs": 4700,
+          "maxEvidenceGapMs": 10014,
+          "peakBytes": 114233344,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 2333,
+          "proofs": 19350,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 10047,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 37728,
+          "maxQueueLagMs": 9700,
+          "maxEvidenceGapMs": 14014,
+          "peakBytes": 114577408,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 25796,
+          "proofs": 32270,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 15061,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 14550,
+          "maxEvidenceGapMs": 19028,
+          "peakBytes": 115245056,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 55867,
+          "proofs": 81104,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 20129,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 18950,
+          "maxEvidenceGapMs": 24096,
+          "peakBytes": 115531776,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 72032,
+          "proofs": 150998,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 25152,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116027392,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 94419,
+          "proofs": 236530,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 30116,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116121600,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 108574,
+          "proofs": 344746,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 35046,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116137984,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 112215,
+          "proofs": 459019,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 40110,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116142080,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 133661,
+          "proofs": 551103,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 45097,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116170752,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 148189,
+          "proofs": 628631,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 50076,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116170752,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 173755,
+          "proofs": 704556,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 55103,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116170752,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 192560,
+          "proofs": 795841,
+          "posted": 104,
+          "answered": 104
+        },
+        {
+          "elapsedMs": 60256,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 20770,
+          "maxEvidenceGapMs": 25838,
+          "peakBytes": 116170752,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 213104,
+          "proofs": 900798,
+          "posted": 104,
+          "answered": 104
+        }
+      ],
+      "memorySamples": [
+        {
+          "atMs": 195926,
+          "processes": 2,
+          "rssKiB": 4769740,
+          "anonymousKiB": 4682844,
+          "largestKiB": 4581240,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 188500,
+              "anonymousKiB": 151320,
+              "cpuTicks": 419
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 4581240,
+              "anonymousKiB": 4531524,
+              "cpuTicks": 19237
+            }
+          },
+          "availableMiB": 3910,
+          "soakSeconds": 4.6
+        },
+        {
+          "atMs": 241029,
+          "processes": 2,
+          "rssKiB": 4904564,
+          "anonymousKiB": 4817668,
+          "largestKiB": 4716064,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 188500,
+              "anonymousKiB": 151320,
+              "cpuTicks": 423
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 4716064,
+              "anonymousKiB": 4666348,
+              "cpuTicks": 23574
+            }
+          },
+          "availableMiB": 3773,
+          "soakSeconds": 49.7
+        }
+      ],
+      "loadMemory": {
+        "atMs": 251524,
+        "processes": 2,
+        "rssKiB": 4915068,
+        "anonymousKiB": 4828172,
+        "largestKiB": 4726568,
+        "ticksPerSecond": 100,
+        "roles": {
+          "controller": {
+            "processes": 1,
+            "rssKiB": 188500,
+            "anonymousKiB": 151320,
+            "cpuTicks": 424
+          },
+          "workerd": {
+            "processes": 1,
+            "rssKiB": 4726568,
+            "anonymousKiB": 4676852,
+            "cpuTicks": 24525
+          }
+        },
+        "availableMiB": 3756
+      },
+      "lowestObservedRoom": {
+        "atMs": 251524,
+        "processes": 2,
+        "rssKiB": 4915068,
+        "anonymousKiB": 4828172,
+        "largestKiB": 4726568,
+        "ticksPerSecond": 100,
+        "roles": {
+          "controller": {
+            "processes": 1,
+            "rssKiB": 188500,
+            "anonymousKiB": 151320,
+            "cpuTicks": 424
+          },
+          "workerd": {
+            "processes": 1,
+            "rssKiB": 4726568,
+            "anonymousKiB": 4676852,
+            "cpuTicks": 24525
+          }
+        },
+        "availableMiB": 3756
       },
       "partial": true
     },
@@ -4662,6 +5192,1525 @@
           "responders": 9894
         }
       }
+    }
+  },
+  "memoryControls": {
+    "alarmcost": [
+      {
+        "mode": "per-reader",
+        "batch": 192,
+        "samples": [
+          {
+            "round": 0,
+            "rssKiB": 51136,
+            "elapsedMs": 22
+          },
+          {
+            "round": 1000,
+            "rssKiB": 100356,
+            "elapsedMs": 1693
+          },
+          {
+            "round": 2000,
+            "rssKiB": 138324,
+            "elapsedMs": 3237
+          },
+          {
+            "round": 3000,
+            "rssKiB": 169496,
+            "elapsedMs": 4928
+          },
+          {
+            "round": 4000,
+            "rssKiB": 200560,
+            "elapsedMs": 6635
+          },
+          {
+            "round": 5000,
+            "rssKiB": 231640,
+            "elapsedMs": 8277
+          },
+          {
+            "round": 6000,
+            "rssKiB": 276376,
+            "elapsedMs": 9939
+          },
+          {
+            "round": 7000,
+            "rssKiB": 307416,
+            "elapsedMs": 11513
+          },
+          {
+            "round": 8000,
+            "rssKiB": 338400,
+            "elapsedMs": 13001
+          },
+          {
+            "round": 9000,
+            "rssKiB": 369704,
+            "elapsedMs": 14547
+          },
+          {
+            "round": 10000,
+            "rssKiB": 400792,
+            "elapsedMs": 16129
+          }
+        ]
+      },
+      {
+        "mode": "shared",
+        "batch": 192,
+        "samples": [
+          {
+            "round": 0,
+            "rssKiB": 51012,
+            "elapsedMs": 8
+          },
+          {
+            "round": 1000,
+            "rssKiB": 63964,
+            "elapsedMs": 1229
+          },
+          {
+            "round": 2000,
+            "rssKiB": 64780,
+            "elapsedMs": 2548
+          },
+          {
+            "round": 3000,
+            "rssKiB": 65660,
+            "elapsedMs": 3751
+          },
+          {
+            "round": 4000,
+            "rssKiB": 73244,
+            "elapsedMs": 4981
+          },
+          {
+            "round": 5000,
+            "rssKiB": 74056,
+            "elapsedMs": 6368
+          },
+          {
+            "round": 6000,
+            "rssKiB": 74844,
+            "elapsedMs": 7675
+          },
+          {
+            "round": 7000,
+            "rssKiB": 75688,
+            "elapsedMs": 8945
+          },
+          {
+            "round": 8000,
+            "rssKiB": 76432,
+            "elapsedMs": 10132
+          },
+          {
+            "round": 9000,
+            "rssKiB": 77188,
+            "elapsedMs": 11344
+          },
+          {
+            "round": 10000,
+            "rssKiB": 77944,
+            "elapsedMs": 12588
+          }
+        ]
+      },
+      {
+        "mode": "shared",
+        "batch": 192,
+        "samples": [
+          {
+            "round": 0,
+            "rssKiB": 50720,
+            "elapsedMs": 4
+          },
+          {
+            "round": 1000,
+            "rssKiB": 68008,
+            "elapsedMs": 1218
+          },
+          {
+            "round": 2000,
+            "rssKiB": 68836,
+            "elapsedMs": 2529
+          },
+          {
+            "round": 3000,
+            "rssKiB": 69656,
+            "elapsedMs": 3741
+          },
+          {
+            "round": 4000,
+            "rssKiB": 77196,
+            "elapsedMs": 5088
+          },
+          {
+            "round": 5000,
+            "rssKiB": 77996,
+            "elapsedMs": 6302
+          },
+          {
+            "round": 6000,
+            "rssKiB": 78712,
+            "elapsedMs": 7577
+          },
+          {
+            "round": 7000,
+            "rssKiB": 79492,
+            "elapsedMs": 8853
+          },
+          {
+            "round": 8000,
+            "rssKiB": 80220,
+            "elapsedMs": 10062
+          },
+          {
+            "round": 9000,
+            "rssKiB": 81152,
+            "elapsedMs": 11369
+          },
+          {
+            "round": 10000,
+            "rssKiB": 81892,
+            "elapsedMs": 12634
+          }
+        ]
+      },
+      {
+        "mode": "per-reader",
+        "batch": 192,
+        "samples": [
+          {
+            "round": 0,
+            "rssKiB": 52096,
+            "elapsedMs": 6
+          },
+          {
+            "round": 1000,
+            "rssKiB": 101188,
+            "elapsedMs": 1498
+          },
+          {
+            "round": 2000,
+            "rssKiB": 139188,
+            "elapsedMs": 3088
+          },
+          {
+            "round": 3000,
+            "rssKiB": 170372,
+            "elapsedMs": 4608
+          },
+          {
+            "round": 4000,
+            "rssKiB": 201444,
+            "elapsedMs": 6215
+          },
+          {
+            "round": 5000,
+            "rssKiB": 232556,
+            "elapsedMs": 7849
+          },
+          {
+            "round": 6000,
+            "rssKiB": 277184,
+            "elapsedMs": 9488
+          },
+          {
+            "round": 7000,
+            "rssKiB": 308220,
+            "elapsedMs": 11079
+          },
+          {
+            "round": 8000,
+            "rssKiB": 339256,
+            "elapsedMs": 12685
+          },
+          {
+            "round": 9000,
+            "rssKiB": 370596,
+            "elapsedMs": 14220
+          },
+          {
+            "round": 10000,
+            "rssKiB": 401612,
+            "elapsedMs": 15865
+          }
+        ]
+      }
+    ],
+    "d1memory": {
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "cpus": 9,
+      "MHz": 2596.138,
+      "concurrency": 16,
+      "block": 2048,
+      "blocks": 32,
+      "maxMs": 48000,
+      "limitKiB": 716800,
+      "small": {
+        "bytes": 8,
+        "calls": 65536,
+        "rowsRead": 0,
+        "rowsWritten": 0,
+        "requests": 1,
+        "completed": true,
+        "peakKiB": 520288,
+        "before": {
+          "ms": 0,
+          "workerdKiB": 53048,
+          "nodeKiB": 94352
+        },
+        "samples": [
+          {
+            "calls": 2048,
+            "ms": 727,
+            "workerdKiB": 113068,
+            "nodeKiB": 96000
+          },
+          {
+            "calls": 4096,
+            "ms": 1401,
+            "workerdKiB": 143120,
+            "nodeKiB": 96256
+          },
+          {
+            "calls": 6144,
+            "ms": 2311,
+            "workerdKiB": 163760,
+            "nodeKiB": 96256
+          },
+          {
+            "calls": 8192,
+            "ms": 2944,
+            "workerdKiB": 171096,
+            "nodeKiB": 96256
+          },
+          {
+            "calls": 10240,
+            "ms": 3553,
+            "workerdKiB": 179964,
+            "nodeKiB": 96384
+          },
+          {
+            "calls": 12288,
+            "ms": 4415,
+            "workerdKiB": 198712,
+            "nodeKiB": 96384
+          },
+          {
+            "calls": 14336,
+            "ms": 5157,
+            "workerdKiB": 200304,
+            "nodeKiB": 96384
+          },
+          {
+            "calls": 16384,
+            "ms": 5864,
+            "workerdKiB": 201612,
+            "nodeKiB": 96384
+          },
+          {
+            "calls": 18432,
+            "ms": 6550,
+            "workerdKiB": 203024,
+            "nodeKiB": 96384
+          },
+          {
+            "calls": 20480,
+            "ms": 7440,
+            "workerdKiB": 224416,
+            "nodeKiB": 96640
+          },
+          {
+            "calls": 22528,
+            "ms": 8081,
+            "workerdKiB": 234624,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 24576,
+            "ms": 8886,
+            "workerdKiB": 245752,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 26624,
+            "ms": 9839,
+            "workerdKiB": 244800,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 28672,
+            "ms": 10770,
+            "workerdKiB": 270300,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 30720,
+            "ms": 11486,
+            "workerdKiB": 273228,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 32768,
+            "ms": 12662,
+            "workerdKiB": 286428,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 34816,
+            "ms": 13515,
+            "workerdKiB": 287192,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 36864,
+            "ms": 14607,
+            "workerdKiB": 289324,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 38912,
+            "ms": 15638,
+            "workerdKiB": 310824,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 40960,
+            "ms": 16557,
+            "workerdKiB": 314776,
+            "nodeKiB": 85400
+          },
+          {
+            "calls": 43008,
+            "ms": 17348,
+            "workerdKiB": 317248,
+            "nodeKiB": 84324
+          },
+          {
+            "calls": 45056,
+            "ms": 18074,
+            "workerdKiB": 317092,
+            "nodeKiB": 84324
+          },
+          {
+            "calls": 47104,
+            "ms": 18696,
+            "workerdKiB": 332616,
+            "nodeKiB": 84324
+          },
+          {
+            "calls": 49152,
+            "ms": 19427,
+            "workerdKiB": 358340,
+            "nodeKiB": 84452
+          },
+          {
+            "calls": 51200,
+            "ms": 19992,
+            "workerdKiB": 361328,
+            "nodeKiB": 84452
+          },
+          {
+            "calls": 53248,
+            "ms": 20687,
+            "workerdKiB": 371464,
+            "nodeKiB": 84452
+          },
+          {
+            "calls": 55296,
+            "ms": 21357,
+            "workerdKiB": 371684,
+            "nodeKiB": 84580
+          },
+          {
+            "calls": 57344,
+            "ms": 21929,
+            "workerdKiB": 374232,
+            "nodeKiB": 84580
+          },
+          {
+            "calls": 59392,
+            "ms": 22640,
+            "workerdKiB": 382704,
+            "nodeKiB": 84580
+          },
+          {
+            "calls": 61440,
+            "ms": 23350,
+            "workerdKiB": 394416,
+            "nodeKiB": 84580
+          },
+          {
+            "calls": 63488,
+            "ms": 24106,
+            "workerdKiB": 424672,
+            "nodeKiB": 84708
+          },
+          {
+            "calls": 65536,
+            "ms": 24889,
+            "workerdKiB": 430092,
+            "nodeKiB": 84708
+          }
+        ],
+        "after": {
+          "ms": 24905,
+          "workerdKiB": 431112,
+          "nodeKiB": 85476
+        }
+      },
+      "large": {
+        "bytes": 3072,
+        "calls": 65536,
+        "rowsRead": 0,
+        "rowsWritten": 0,
+        "requests": 1,
+        "completed": true,
+        "peakKiB": 558652,
+        "before": {
+          "ms": 0,
+          "workerdKiB": 52260,
+          "nodeKiB": 87140
+        },
+        "samples": [
+          {
+            "calls": 2048,
+            "ms": 768,
+            "workerdKiB": 112336,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 4096,
+            "ms": 1389,
+            "workerdKiB": 157912,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 6144,
+            "ms": 2101,
+            "workerdKiB": 175244,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 8192,
+            "ms": 2794,
+            "workerdKiB": 182996,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 10240,
+            "ms": 3318,
+            "workerdKiB": 191056,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 12288,
+            "ms": 3900,
+            "workerdKiB": 203828,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 14336,
+            "ms": 4621,
+            "workerdKiB": 208932,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 16384,
+            "ms": 5376,
+            "workerdKiB": 215812,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 18432,
+            "ms": 6023,
+            "workerdKiB": 218944,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 20480,
+            "ms": 6737,
+            "workerdKiB": 233048,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 22528,
+            "ms": 7377,
+            "workerdKiB": 263720,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 24576,
+            "ms": 8134,
+            "workerdKiB": 283184,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 26624,
+            "ms": 8980,
+            "workerdKiB": 285088,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 28672,
+            "ms": 9591,
+            "workerdKiB": 288396,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 30720,
+            "ms": 10197,
+            "workerdKiB": 291332,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 32768,
+            "ms": 11075,
+            "workerdKiB": 312152,
+            "nodeKiB": 87268
+          },
+          {
+            "calls": 34816,
+            "ms": 11852,
+            "workerdKiB": 309584,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 36864,
+            "ms": 12592,
+            "workerdKiB": 310144,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 38912,
+            "ms": 13704,
+            "workerdKiB": 327196,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 40960,
+            "ms": 14559,
+            "workerdKiB": 331476,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 43008,
+            "ms": 15282,
+            "workerdKiB": 337108,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 45056,
+            "ms": 15961,
+            "workerdKiB": 339736,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 47104,
+            "ms": 16510,
+            "workerdKiB": 355308,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 49152,
+            "ms": 17100,
+            "workerdKiB": 392000,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 51200,
+            "ms": 17837,
+            "workerdKiB": 393672,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 53248,
+            "ms": 18547,
+            "workerdKiB": 393480,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 55296,
+            "ms": 19339,
+            "workerdKiB": 394592,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 57344,
+            "ms": 20082,
+            "workerdKiB": 396516,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 59392,
+            "ms": 20764,
+            "workerdKiB": 398408,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 61440,
+            "ms": 21454,
+            "workerdKiB": 410160,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 63488,
+            "ms": 22333,
+            "workerdKiB": 451708,
+            "nodeKiB": 87524
+          },
+          {
+            "calls": 65536,
+            "ms": 23292,
+            "workerdKiB": 469788,
+            "nodeKiB": 87524
+          }
+        ],
+        "after": {
+          "ms": 23296,
+          "workerdKiB": 470872,
+          "nodeKiB": 87780
+        }
+      },
+      "segmented": {
+        "bytes": 8,
+        "calls": 65536,
+        "rowsRead": 0,
+        "rowsWritten": 0,
+        "requests": 32,
+        "completed": true,
+        "peakKiB": 538660,
+        "before": {
+          "ms": 0,
+          "workerdKiB": 52960,
+          "nodeKiB": 88164
+        },
+        "samples": [
+          {
+            "calls": 2048,
+            "ms": 824,
+            "workerdKiB": 114136,
+            "nodeKiB": 88292
+          },
+          {
+            "calls": 4096,
+            "ms": 1398,
+            "workerdKiB": 143720,
+            "nodeKiB": 104676
+          },
+          {
+            "calls": 6144,
+            "ms": 2071,
+            "workerdKiB": 167216,
+            "nodeKiB": 104676
+          },
+          {
+            "calls": 8192,
+            "ms": 2775,
+            "workerdKiB": 172728,
+            "nodeKiB": 104932
+          },
+          {
+            "calls": 10240,
+            "ms": 3418,
+            "workerdKiB": 178476,
+            "nodeKiB": 104932
+          },
+          {
+            "calls": 12288,
+            "ms": 4041,
+            "workerdKiB": 201904,
+            "nodeKiB": 104932
+          },
+          {
+            "calls": 14336,
+            "ms": 4697,
+            "workerdKiB": 201748,
+            "nodeKiB": 105060
+          },
+          {
+            "calls": 16384,
+            "ms": 5496,
+            "workerdKiB": 202260,
+            "nodeKiB": 105188
+          },
+          {
+            "calls": 18432,
+            "ms": 6115,
+            "workerdKiB": 203016,
+            "nodeKiB": 105188
+          },
+          {
+            "calls": 20480,
+            "ms": 6762,
+            "workerdKiB": 226960,
+            "nodeKiB": 105188
+          },
+          {
+            "calls": 22528,
+            "ms": 7421,
+            "workerdKiB": 230040,
+            "nodeKiB": 105316
+          },
+          {
+            "calls": 24576,
+            "ms": 8261,
+            "workerdKiB": 248024,
+            "nodeKiB": 105316
+          },
+          {
+            "calls": 26624,
+            "ms": 8939,
+            "workerdKiB": 248728,
+            "nodeKiB": 105316
+          },
+          {
+            "calls": 28672,
+            "ms": 9704,
+            "workerdKiB": 269048,
+            "nodeKiB": 105316
+          },
+          {
+            "calls": 30720,
+            "ms": 10194,
+            "workerdKiB": 270960,
+            "nodeKiB": 105572
+          },
+          {
+            "calls": 32768,
+            "ms": 10907,
+            "workerdKiB": 289824,
+            "nodeKiB": 105572
+          },
+          {
+            "calls": 34816,
+            "ms": 11635,
+            "workerdKiB": 287676,
+            "nodeKiB": 105572
+          },
+          {
+            "calls": 36864,
+            "ms": 12142,
+            "workerdKiB": 289980,
+            "nodeKiB": 105572
+          },
+          {
+            "calls": 38912,
+            "ms": 12788,
+            "workerdKiB": 299708,
+            "nodeKiB": 105572
+          },
+          {
+            "calls": 40960,
+            "ms": 13429,
+            "workerdKiB": 316416,
+            "nodeKiB": 105700
+          },
+          {
+            "calls": 43008,
+            "ms": 14042,
+            "workerdKiB": 319592,
+            "nodeKiB": 105700
+          },
+          {
+            "calls": 45056,
+            "ms": 14669,
+            "workerdKiB": 324680,
+            "nodeKiB": 105700
+          },
+          {
+            "calls": 47104,
+            "ms": 15263,
+            "workerdKiB": 335368,
+            "nodeKiB": 105700
+          },
+          {
+            "calls": 49152,
+            "ms": 16031,
+            "workerdKiB": 362148,
+            "nodeKiB": 105700
+          },
+          {
+            "calls": 51200,
+            "ms": 16753,
+            "workerdKiB": 365504,
+            "nodeKiB": 105828
+          },
+          {
+            "calls": 53248,
+            "ms": 17458,
+            "workerdKiB": 377052,
+            "nodeKiB": 105828
+          },
+          {
+            "calls": 55296,
+            "ms": 18034,
+            "workerdKiB": 377580,
+            "nodeKiB": 105956
+          },
+          {
+            "calls": 57344,
+            "ms": 18586,
+            "workerdKiB": 379900,
+            "nodeKiB": 105956
+          },
+          {
+            "calls": 59392,
+            "ms": 19110,
+            "workerdKiB": 382136,
+            "nodeKiB": 105956
+          },
+          {
+            "calls": 61440,
+            "ms": 19789,
+            "workerdKiB": 386620,
+            "nodeKiB": 106084
+          },
+          {
+            "calls": 63488,
+            "ms": 20461,
+            "workerdKiB": 418700,
+            "nodeKiB": 106084
+          },
+          {
+            "calls": 65536,
+            "ms": 21447,
+            "workerdKiB": 426700,
+            "nodeKiB": 106084
+          }
+        ],
+        "after": {
+          "ms": 21450,
+          "workerdKiB": 426700,
+          "nodeKiB": 106084
+        }
+      },
+      "prior": {
+        "node": "v24.24.0",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "cpus": 9,
+        "MHz": null,
+        "concurrency": 16,
+        "block": 2048,
+        "blocks": 32,
+        "maxMs": 75000,
+        "limitKiB": 716800,
+        "small": {
+          "bytes": 8,
+          "calls": 65536,
+          "rowsRead": 0,
+          "rowsWritten": 0,
+          "completed": true,
+          "peakKiB": 565512,
+          "before": {
+            "ms": 0,
+            "workerdKiB": 52292,
+            "nodeKiB": 93992
+          },
+          "samples": [
+            {
+              "calls": 2048,
+              "ms": 742,
+              "workerdKiB": 112932,
+              "nodeKiB": 95528
+            },
+            {
+              "calls": 4096,
+              "ms": 1339,
+              "workerdKiB": 143080,
+              "nodeKiB": 95912
+            },
+            {
+              "calls": 6144,
+              "ms": 1955,
+              "workerdKiB": 165992,
+              "nodeKiB": 95912
+            },
+            {
+              "calls": 8192,
+              "ms": 2594,
+              "workerdKiB": 173352,
+              "nodeKiB": 95912
+            },
+            {
+              "calls": 10240,
+              "ms": 3354,
+              "workerdKiB": 179104,
+              "nodeKiB": 96040
+            },
+            {
+              "calls": 12288,
+              "ms": 3975,
+              "workerdKiB": 195336,
+              "nodeKiB": 96040
+            },
+            {
+              "calls": 14336,
+              "ms": 4566,
+              "workerdKiB": 196720,
+              "nodeKiB": 96040
+            },
+            {
+              "calls": 16384,
+              "ms": 5236,
+              "workerdKiB": 198724,
+              "nodeKiB": 96168
+            },
+            {
+              "calls": 18432,
+              "ms": 5786,
+              "workerdKiB": 202964,
+              "nodeKiB": 96168
+            },
+            {
+              "calls": 20480,
+              "ms": 6364,
+              "workerdKiB": 225020,
+              "nodeKiB": 96424
+            },
+            {
+              "calls": 22528,
+              "ms": 6939,
+              "workerdKiB": 232268,
+              "nodeKiB": 96424
+            },
+            {
+              "calls": 24576,
+              "ms": 7626,
+              "workerdKiB": 248140,
+              "nodeKiB": 96552
+            },
+            {
+              "calls": 26624,
+              "ms": 8250,
+              "workerdKiB": 246464,
+              "nodeKiB": 86648
+            },
+            {
+              "calls": 28672,
+              "ms": 8848,
+              "workerdKiB": 273676,
+              "nodeKiB": 85644
+            },
+            {
+              "calls": 30720,
+              "ms": 9543,
+              "workerdKiB": 276036,
+              "nodeKiB": 85644
+            },
+            {
+              "calls": 32768,
+              "ms": 10241,
+              "workerdKiB": 283508,
+              "nodeKiB": 85644
+            },
+            {
+              "calls": 34816,
+              "ms": 10788,
+              "workerdKiB": 283196,
+              "nodeKiB": 85772
+            },
+            {
+              "calls": 36864,
+              "ms": 11432,
+              "workerdKiB": 285448,
+              "nodeKiB": 85772
+            },
+            {
+              "calls": 38912,
+              "ms": 12013,
+              "workerdKiB": 312720,
+              "nodeKiB": 85772
+            },
+            {
+              "calls": 40960,
+              "ms": 12646,
+              "workerdKiB": 319096,
+              "nodeKiB": 85900
+            },
+            {
+              "calls": 43008,
+              "ms": 13292,
+              "workerdKiB": 321264,
+              "nodeKiB": 85900
+            },
+            {
+              "calls": 45056,
+              "ms": 13837,
+              "workerdKiB": 321004,
+              "nodeKiB": 85900
+            },
+            {
+              "calls": 47104,
+              "ms": 14361,
+              "workerdKiB": 332228,
+              "nodeKiB": 85900
+            },
+            {
+              "calls": 49152,
+              "ms": 14940,
+              "workerdKiB": 356604,
+              "nodeKiB": 86028
+            },
+            {
+              "calls": 51200,
+              "ms": 15591,
+              "workerdKiB": 372520,
+              "nodeKiB": 86028
+            },
+            {
+              "calls": 53248,
+              "ms": 16201,
+              "workerdKiB": 371012,
+              "nodeKiB": 86028
+            },
+            {
+              "calls": 55296,
+              "ms": 16734,
+              "workerdKiB": 371012,
+              "nodeKiB": 86028
+            },
+            {
+              "calls": 57344,
+              "ms": 17206,
+              "workerdKiB": 373764,
+              "nodeKiB": 86156
+            },
+            {
+              "calls": 59392,
+              "ms": 17805,
+              "workerdKiB": 376496,
+              "nodeKiB": 86156
+            },
+            {
+              "calls": 61440,
+              "ms": 18470,
+              "workerdKiB": 419424,
+              "nodeKiB": 86156
+            },
+            {
+              "calls": 63488,
+              "ms": 19132,
+              "workerdKiB": 468184,
+              "nodeKiB": 86156
+            },
+            {
+              "calls": 65536,
+              "ms": 20005,
+              "workerdKiB": 476624,
+              "nodeKiB": 86284
+            }
+          ],
+          "after": {
+            "ms": 20021,
+            "workerdKiB": 477708,
+            "nodeKiB": 86924
+          }
+        },
+        "large": {
+          "bytes": 3072,
+          "calls": 65536,
+          "rowsRead": 0,
+          "rowsWritten": 0,
+          "completed": true,
+          "peakKiB": 505992,
+          "before": {
+            "ms": 0,
+            "workerdKiB": 52364,
+            "nodeKiB": 88204
+          },
+          "samples": [
+            {
+              "calls": 2048,
+              "ms": 664,
+              "workerdKiB": 112972,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 4096,
+              "ms": 1329,
+              "workerdKiB": 144608,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 6144,
+              "ms": 2102,
+              "workerdKiB": 168844,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 8192,
+              "ms": 2733,
+              "workerdKiB": 176096,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 10240,
+              "ms": 3322,
+              "workerdKiB": 178448,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 12288,
+              "ms": 4072,
+              "workerdKiB": 203212,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 14336,
+              "ms": 4698,
+              "workerdKiB": 208608,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 16384,
+              "ms": 5397,
+              "workerdKiB": 211588,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 18432,
+              "ms": 6208,
+              "workerdKiB": 216592,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 20480,
+              "ms": 6842,
+              "workerdKiB": 223164,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 22528,
+              "ms": 7418,
+              "workerdKiB": 250892,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 24576,
+              "ms": 8149,
+              "workerdKiB": 267096,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 26624,
+              "ms": 8952,
+              "workerdKiB": 265060,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 28672,
+              "ms": 9768,
+              "workerdKiB": 267844,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 30720,
+              "ms": 10539,
+              "workerdKiB": 270140,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 32768,
+              "ms": 11155,
+              "workerdKiB": 305940,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 34816,
+              "ms": 11827,
+              "workerdKiB": 304796,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 36864,
+              "ms": 12588,
+              "workerdKiB": 323132,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 38912,
+              "ms": 13240,
+              "workerdKiB": 326008,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 40960,
+              "ms": 13860,
+              "workerdKiB": 334384,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 43008,
+              "ms": 14574,
+              "workerdKiB": 347892,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 45056,
+              "ms": 15274,
+              "workerdKiB": 352456,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 47104,
+              "ms": 16020,
+              "workerdKiB": 372352,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 49152,
+              "ms": 16662,
+              "workerdKiB": 374788,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 51200,
+              "ms": 17225,
+              "workerdKiB": 379612,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 53248,
+              "ms": 17884,
+              "workerdKiB": 405348,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 55296,
+              "ms": 18529,
+              "workerdKiB": 403780,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 57344,
+              "ms": 19106,
+              "workerdKiB": 406124,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 59392,
+              "ms": 19716,
+              "workerdKiB": 402028,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 61440,
+              "ms": 20238,
+              "workerdKiB": 405252,
+              "nodeKiB": 88332
+            },
+            {
+              "calls": 63488,
+              "ms": 20937,
+              "workerdKiB": 414208,
+              "nodeKiB": 88460
+            },
+            {
+              "calls": 65536,
+              "ms": 21502,
+              "workerdKiB": 416320,
+              "nodeKiB": 88460
+            }
+          ],
+          "after": {
+            "ms": 21506,
+            "workerdKiB": 417532,
+            "nodeKiB": 88460
+          }
+        }
+      }
+    },
+    "pairmemory": {
+      "config": {
+        "pairs": 2000,
+        "batch": 500,
+        "rounds": 800,
+        "sampleEvery": 40
+      },
+      "scope": "one workerd request with both sides of in-memory WS echo, no DB or application",
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "logicalCpus": 9,
+      "cpuMHz": 2596.138,
+      "compatibilityDate": "2026-05-15",
+      "samples": [
+        {
+          "sent": 0,
+          "received": 0,
+          "atMs": 176,
+          "workerKiB": 112524,
+          "anonymousKiB": 70468,
+          "nodeKiB": 95360
+        },
+        {
+          "sent": 80000,
+          "received": 80000,
+          "atMs": 2481,
+          "workerKiB": 200036,
+          "anonymousKiB": 157036,
+          "nodeKiB": 95488
+        },
+        {
+          "sent": 160000,
+          "received": 160000,
+          "atMs": 4457,
+          "workerKiB": 202972,
+          "anonymousKiB": 159972,
+          "nodeKiB": 95488
+        },
+        {
+          "sent": 240000,
+          "received": 240000,
+          "atMs": 6848,
+          "workerKiB": 257384,
+          "anonymousKiB": 214384,
+          "nodeKiB": 95744
+        },
+        {
+          "sent": 320000,
+          "received": 320000,
+          "atMs": 9444,
+          "workerKiB": 262656,
+          "anonymousKiB": 219656,
+          "nodeKiB": 84480
+        },
+        {
+          "sent": 400000,
+          "received": 400000,
+          "atMs": 11908,
+          "workerKiB": 261980,
+          "anonymousKiB": 218980,
+          "nodeKiB": 84480
+        },
+        {
+          "sent": 480000,
+          "received": 480000,
+          "atMs": 14053,
+          "workerKiB": 260532,
+          "anonymousKiB": 217532,
+          "nodeKiB": 84480
+        },
+        {
+          "sent": 560000,
+          "received": 560000,
+          "atMs": 16224,
+          "workerKiB": 259116,
+          "anonymousKiB": 216116,
+          "nodeKiB": 84480
+        },
+        {
+          "sent": 640000,
+          "received": 640000,
+          "atMs": 18951,
+          "workerKiB": 263188,
+          "anonymousKiB": 220188,
+          "nodeKiB": 83604
+        },
+        {
+          "sent": 720000,
+          "received": 720000,
+          "atMs": 21559,
+          "workerKiB": 263324,
+          "anonymousKiB": 220324,
+          "nodeKiB": 83860
+        },
+        {
+          "sent": 800000,
+          "received": 800000,
+          "atMs": 23942,
+          "workerKiB": 261892,
+          "anonymousKiB": 218892,
+          "nodeKiB": 83988
+        },
+        {
+          "sent": 880000,
+          "received": 880000,
+          "atMs": 26292,
+          "workerKiB": 260820,
+          "anonymousKiB": 217820,
+          "nodeKiB": 83988
+        },
+        {
+          "sent": 960000,
+          "received": 960000,
+          "atMs": 29044,
+          "workerKiB": 266492,
+          "anonymousKiB": 223492,
+          "nodeKiB": 83988
+        },
+        {
+          "sent": 1040000,
+          "received": 1040000,
+          "atMs": 31802,
+          "workerKiB": 265272,
+          "anonymousKiB": 222272,
+          "nodeKiB": 84116
+        },
+        {
+          "sent": 1120000,
+          "received": 1120000,
+          "atMs": 34640,
+          "workerKiB": 263984,
+          "anonymousKiB": 220984,
+          "nodeKiB": 84116
+        },
+        {
+          "sent": 1200000,
+          "received": 1200000,
+          "atMs": 37057,
+          "workerKiB": 262836,
+          "anonymousKiB": 219836,
+          "nodeKiB": 84244
+        },
+        {
+          "sent": 1280000,
+          "received": 1280000,
+          "atMs": 39341,
+          "workerKiB": 266844,
+          "anonymousKiB": 223844,
+          "nodeKiB": 84372
+        },
+        {
+          "sent": 1360000,
+          "received": 1360000,
+          "atMs": 41926,
+          "workerKiB": 266000,
+          "anonymousKiB": 223000,
+          "nodeKiB": 84628
+        },
+        {
+          "sent": 1440000,
+          "received": 1440000,
+          "atMs": 44551,
+          "workerKiB": 265200,
+          "anonymousKiB": 222200,
+          "nodeKiB": 84756
+        },
+        {
+          "sent": 1520000,
+          "received": 1520000,
+          "atMs": 47644,
+          "workerKiB": 269352,
+          "anonymousKiB": 226352,
+          "nodeKiB": 84884
+        },
+        {
+          "sent": 1600000,
+          "received": 1600000,
+          "atMs": 50644,
+          "workerKiB": 269588,
+          "anonymousKiB": 226588,
+          "nodeKiB": 85012
+        }
+      ],
+      "peakRssKiB": 357204,
+      "status": "ok"
     }
   },
   "quota": {

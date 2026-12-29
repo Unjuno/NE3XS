@@ -182,7 +182,11 @@ async function flush(scope, group, db) {
     group.failed = true;
   } finally {
     group.finished = true;
-    for (const slot of slots.values()) slot.done?.();
+    if (group.complete) {
+      clearTimeout(group.alarm);
+      group.complete();
+      group.alarm = group.complete = group.localDone = null;
+    }
     if (metrics)
       console.info(
         "NE3XS sync",
@@ -306,18 +310,15 @@ export async function quietRead(env, stream, sample, extended = false) {
     group.bytes += signature.length + 72;
     const slot = { ticket };
     group.slots.set(actor, slot);
-    // A promise resolved by the SQL leader may run the continuation in
-    // that leader's workerd request. Each socket owns its own timer.
+    // Only sockets owned by this exact execution may share a promise.
+    // The SQL leader owns one alarm and never calls another request's
+    // resolver. Foreign executions poll the plain fields below.
     if (env.runTag && env.runTag === group.runTag) {
-      let timer;
-      try {
-        await new Promise((resolve, reject) => {
-          slot.done = resolve;
-          timer = setTimeout(() => reject(Error("read window expired")), 6000);
-        });
-      } finally {
-        clearTimeout(timer);
-      }
+      group.localDone ??= new Promise((resolve, reject) => {
+        group.complete = resolve;
+        group.alarm = setTimeout(() => reject(Error("read window expired")), 6000);
+      });
+      await group.localDone;
     }
     const limit = Date.now() + 6000;
     for (let ms = 3; !group.finished; ms = Math.min(ms * 2, 32)) {
