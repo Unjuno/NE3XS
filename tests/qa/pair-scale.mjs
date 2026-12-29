@@ -24,6 +24,7 @@
 // accounts. Timings include waiting for the asker's previous read.
 // REAL_KEYS=1 seeds a synthetic credential row per actor, without WebAuthn.
 import { prepare, audit } from "./scale.mjs";
+import { pairTiming } from "./pair-timing.mjs";
 import { checkpoint } from "./schema.mjs";
 import { database } from "../db.mjs";
 import { Miniflare, Log, LogLevel } from "miniflare";
@@ -114,7 +115,8 @@ const info = {
 };
 
 // This function runs only in the QA wrapper and never calls network fetch.
-async function exercise(worker, data, env, ctx) {
+async function exercise(worker, data, env, ctx, makeTiming) {
+  const frameTiming = makeTiming();
   const {
     actors,
     questions,
@@ -274,6 +276,8 @@ async function exercise(worker, data, env, ctx) {
     }
     return new Promise((resolve, reject) => {
       c.pending = { id, resolve, reject };
+      if (idlePush && stage === "soak")
+        c.pending.timingKey = payload ? route : c.p ? "ownerRead" : "sync";
       c.socket.send(
         JSON.stringify(
           payload
@@ -468,6 +472,8 @@ async function exercise(worker, data, env, ctx) {
       check(id === c.pending?.id, "unexpected frame " + id);
       const pending = c.pending;
       c.pending = null;
+      if (pending.timingKey)
+        frameTiming.add(pending.timingKey, Date.now() - c.issued);
       if (status === 200) {
         m.acked++;
         pending.resolve(body);
@@ -644,6 +650,7 @@ async function exercise(worker, data, env, ctx) {
         continue;
       }
       const delayMs = now - nextRead(c);
+      if (stage === "soak") frameTiming.add("driverWait", delayMs);
       m.maxLaunchDelayMs = Math.max(m.maxLaunchDelayMs || 0, delayMs);
       if (stage === "soak")
         m.soak.maxLaunchDelayMs = Math.max(m.soak.maxLaunchDelayMs || 0, delayMs);
@@ -925,7 +932,10 @@ async function exercise(worker, data, env, ctx) {
         stats.maxReadAgeMs = 0;
         stats.maxEvidenceAgeMs = 0;
         const checkpoint = Date.now();
+        stats.maxPendingAgeMs ??= 0;
         for (const c of clients) {
+          if (c.pending?.timingKey)
+            stats.maxPendingAgeMs = Math.max(stats.maxPendingAgeMs, checkpoint - c.issued);
           stats.maxReadAgeMs = Math.max(
             stats.maxReadAgeMs,
             checkpoint - c.checked,
@@ -969,8 +979,10 @@ async function exercise(worker, data, env, ctx) {
           );
         if (i <= 12 || i % 12 === 0 || stats.expiredRenewals ||
             n < clients.length || recentResponders < clients.length - questions ||
-            stats.maxReadGapMs >= 45000 || stats.lateRounds || m.closed)
+            stats.maxReadGapMs >= 45000 || stats.lateRounds || m.closed) {
+          stats.timingMs = frameTiming.snapshot();
           console.warn("soak progress", JSON.stringify(stats));
+        }
       }
       await drain();
       stats.elapsedMs = Date.now() - began;
@@ -1085,6 +1097,7 @@ async function exercise(worker, data, env, ctx) {
       check(Object.values(m.mixedWriteRows).reduce((a,b)=>a+b,0) === d1.rowsWritten, "write profile discrepancy");
       for (const key in m.writeRows) m.writeRows[key] = 0;
     }
+    if (idlePush) m.soak.timingMs = frameTiming.snapshot();
     stage = "reconcile";
     check(d1.statements > 0 && !d1.missing, "burst counters");
     if (mixed)
@@ -1275,7 +1288,7 @@ async function exercise(worker, data, env, ctx) {
 // Keep the local control channel streaming for a full day. Whitespace
 // before the JSON report does not count as socket activity or progress.
 // Finish reading the fixture before returning the response headers.
-async function control(exercise, worker, req, env, ctx) {
+async function control(exercise, worker, req, env, ctx, makeTiming) {
   const data = await req.json();
   return new Response(
     new ReadableStream({
@@ -1284,7 +1297,7 @@ async function control(exercise, worker, req, env, ctx) {
         heartbeat();
         const tick = setInterval(heartbeat, 10000);
         try {
-          const result = await exercise(worker, data, env, ctx);
+          const result = await exercise(worker, data, env, ctx, makeTiming);
           controller.enqueue(new Uint8Array(await result.arrayBuffer()));
           controller.close();
         } finally {
@@ -1300,7 +1313,7 @@ const entry =
   control.toString() +
   ")(" +
   exercise.toString() +
-  ",worker,req,env,ctx)}};";
+  ",worker,req,env,ctx," + pairTiming.toString() + ")}};";
 const cfg = JSON.parse(readFileSync("dist/server/wrangler.json"));
 const mf = new Miniflare({
   host: "127.0.0.1",

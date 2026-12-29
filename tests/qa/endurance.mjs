@@ -92,6 +92,7 @@ const status = {
   migrationsSha256: digest(globSync("drizzle/[0-9][0-9][0-9][0-9]_*.sql")),
   driverSha256: digest([
     entry,
+    "tests/qa/pair-timing.mjs",
     "tests/qa/scale.mjs",
     "tests/qa/schema.mjs",
     "tests/qa/endurance.mjs",

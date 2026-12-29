@@ -376,7 +376,58 @@ const checkSQL = (extended) => `select
     from (select (select v from config where k='quiet_epoch') epoch)`;
 const checkQuiet = checkSQL(false), checkExtended = checkSQL(true);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Coalesce only the payload-free generation query for already sealed v2
+// groups. Remove the window before starting SQL. A later probe can never
+// reuse an older snapshot, even while that query is still in flight.
+// Independent upgrade requests normally own one group each. Keep the
+// original direct query in that case, without collection or timeout timers.
+const generations = new WeakMap(), activeProbes = new WeakMap();
+function checkGeneration(scope, group, market, firstOnly, at, due, query) {
+  const { runTag, pressure, premium, erased, epoch, expires } = group;
+  if (!(activeProbes.get(runTag) > 1)) return query(null);
+  const open = generations.get(scope);
+  if (
+    open && open.runTag === runTag && open.at <= at && at <= open.at + 1 &&
+    open.count < 32 && open.pressure === pressure &&
+    open.premium === premium && open.erased === erased &&
+    open.market === market && open.firstOnly === firstOnly && open.epoch === epoch
+  ) {
+    open.count++;
+    open.expires = Math.min(open.expires, expires);
+    open.until = Math.min(open.until, due + 900);
+    return open.job;
+  }
+  const batch = {
+    runTag, pressure, premium, erased, epoch, expires, market, firstOnly,
+    at, until: due + 900, count: 1,
+  };
+  generations.set(scope, batch);
+  batch.job = (async () => {
+    try {
+      await wait(1);
+    } finally {
+      if (generations.get(scope) === batch) generations.delete(scope);
+    }
+    const left = batch.until - Date.now();
+    if (left <= 0) return null;
+    let alarm;
+    try {
+      return await Promise.race([
+        query(null, batch.expires),
+        new Promise((resolve) => {
+          alarm = setTimeout(() => resolve(null), left);
+        }),
+      ]);
+    } finally {
+      clearTimeout(alarm);
+    }
+  })();
+  return batch.job;
+}
+
 async function probe(scope, group, db, monitor) {
+  const owner = group.extended && group.runTag;
+  if (owner) activeProbes.set(owner, (activeProbes.get(owner) ?? 0) + 1);
   try {
     // Leave room for a real read before the last proof ages out.
     const interval = group.extended ? 4000 : 3900;
@@ -394,16 +445,17 @@ async function probe(scope, group, db, monitor) {
       // only shrink. Stale IDs in this private argument are harmless until
       // the next rebuild, since delivery iterates the live slots only.
       const at = Date.now();
-      const query = (payload) =>
+      const market = firstOnly ? (coveredEpochs.get(scope) ?? null) : null;
+      const query = (payload, expires = group.expires ?? 0) =>
         db
           .prepare(group.extended ? checkExtended : checkQuiet)
           .bind(
             group.premium,
             group.erased,
-            firstOnly ? (coveredEpochs.get(scope) ?? null) : null,
+            market,
             +firstOnly,
             group.epoch ?? null,
-            group.expires ?? 0,
+            expires,
             payload,
           )
           .first();
@@ -411,7 +463,7 @@ async function probe(scope, group, db, monitor) {
       // as proof of membership. Repeat with the full list on a mismatch.
       let result;
       if (group.extended && group.epoch && group.expires * 1000 > at) {
-        result = await query(null);
+        result = await checkGeneration(scope, group, market, firstOnly, at, due, query);
         if (!result || Date.now() - due > 900) return;
         if (result.membership !== null) result = null;
       }
@@ -454,6 +506,11 @@ async function probe(scope, group, db, monitor) {
   } catch {
     /* No grant on error. The normal poll remains scheduled. */
   } finally {
+    if (owner) {
+      const remaining = activeProbes.get(owner) - 1;
+      if (remaining) activeProbes.set(owner, remaining);
+      else activeProbes.delete(owner);
+    }
     if (watchers.get(scope) === group) watchers.delete(scope);
     group.finished = true;
     group.slots.clear();

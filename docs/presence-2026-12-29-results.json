@@ -2537,8 +2537,8 @@
     "day5": {
       "state": "running",
       "began": "2026-12-29T06:14:44.012Z",
-      "wallMs": 251524,
-      "updated": "2026-12-29T06:18:55.536Z",
+      "wallMs": 896626,
+      "updated": "2026-12-29T06:29:40.638Z",
       "profile": "100000x199",
       "config": {
         "SOAK_SECONDS": 86400,
@@ -2557,33 +2557,33 @@
       "workerSha256": "f60fa41d0033cc188e5053479b3c5d171308cddf5e63f7784c7722cb2da39e38",
       "driverSha256": "43c3da73f6b06b4677639fba81534fc02cf45317d22d572752605aefb4fcac5e",
       "migrationsSha256": "097dfec5f87cf817e33567272460779a008bfbd8b14827cb55ce83c576f594fb",
-      "minAvailableMiB": 3756,
+      "minAvailableMiB": 2410,
       "peakObservedRss": {
-        "atMs": 251524,
+        "atMs": 888193,
         "processes": 2,
-        "rssKiB": 4915068,
-        "anonymousKiB": 4828172,
-        "largestKiB": 4726568,
+        "rssKiB": 5056764,
+        "anonymousKiB": 4971072,
+        "largestKiB": 4868184,
         "ticksPerSecond": 100,
         "roles": {
           "controller": {
             "processes": 1,
-            "rssKiB": 188500,
-            "anonymousKiB": 151320,
-            "cpuTicks": 424
+            "rssKiB": 188580,
+            "anonymousKiB": 151352,
+            "cpuTicks": 484
           },
           "workerd": {
             "processes": 1,
-            "rssKiB": 4726568,
-            "anonymousKiB": 4676852,
-            "cpuTicks": 24525
+            "rssKiB": 4868184,
+            "anonymousKiB": 4819720,
+            "cpuTicks": 86838
           }
         },
-        "availableMiB": 3756
+        "availableMiB": 3541
       },
       "hostOomKillsAtStart": 0,
       "ready": 100000,
-      "belowPaceChecks": 12,
+      "belowPaceChecks": 13,
       "ramp": [
         "2026-12-29T06:14:56.849Z pairs ready 5120 3160 0 0 0",
         "2026-12-29T06:15:00.790Z pairs ready 10112 7102 4793 146 199",
@@ -2609,59 +2609,59 @@
       "rampFields": "ready registrationMs acceptedProofs maxLagMs framesOtherThanRegistration (last three only under idle push)",
       "lastRampBacklog": "2026-12-29T06:17:51.769Z ramp backlog {\"ready\":99840,\"lag\":3800,\"periodic\":512,\"sent\":500412,\"acked\":499900,\"proofs\":2463526,\"rowsWritten\":1892702}",
       "lastCheckpoint": {
-        "maxPresenceBoundSec": 43,
+        "maxPresenceBoundSec": 44,
         "expiredRenewals": 0,
         "targetRounds": 17280,
-        "rounds": 12,
+        "rounds": 132,
         "lateRounds": 0,
-        "proofs": 900798,
-        "acks": 213104,
-        "over5s": 198390,
+        "proofs": 11744115,
+        "acks": 2226584,
+        "over5s": 1854914,
         "gaps": {
           "ackToproof": {
-            "count": 192267,
-            "max": 4752,
+            "count": 2129366,
+            "max": 4753,
             "over5s": 0
           },
           "proofToack": {
-            "count": 189200,
-            "max": 21098,
-            "over5s": 174858
+            "count": 2129286,
+            "max": 21716,
+            "over5s": 1756004
           },
           "ackToack": {
-            "count": 23904,
-            "max": 25838,
-            "over5s": 23276
+            "count": 97298,
+            "max": 27074,
+            "over5s": 96670
           },
           "proofToproof": {
-            "count": 708531,
-            "max": 5159,
-            "over5s": 256
+            "count": 9614749,
+            "max": 5293,
+            "over5s": 2240
           }
         },
-        "maxEvidenceGapMs": 25838,
+        "maxEvidenceGapMs": 27074,
         "maxReadGapMs": 38096,
-        "peakBytes": 116170752,
+        "peakBytes": 116744192,
         "startsDuringPosts": 896,
         "acksDuringPosts": 384,
         "deferred": 0,
         "minRecent": 100000,
         "minResponders": 99801,
-        "maxLaunchDelayMs": 20770,
-        "maxQueueLagMs": 20770,
-        "maxSampleLagMs": 1029,
-        "maxSampleDBMs": 18,
+        "maxLaunchDelayMs": 21981,
+        "maxQueueLagMs": 21981,
+        "maxSampleLagMs": 1101,
+        "maxSampleDBMs": 1100,
         "d1": {
-          "statements": 19230,
-          "rowsRead": 4608533,
-          "rowsWritten": 718428,
+          "statements": 156494,
+          "rowsRead": 47990767,
+          "rowsWritten": 7733124,
           "missing": 0
         },
-        "elapsedMs": 60256,
+        "elapsedMs": 660207,
         "closed": 0,
         "receipts": 310,
-        "maxReadAgeMs": 28919,
-        "maxEvidenceAgeMs": 19511,
+        "maxReadAgeMs": 30395,
+        "maxEvidenceAgeMs": 15627,
         "posted": 104,
         "answered": 104,
         "confirmed": 310,
@@ -2672,7 +2672,7 @@
           "p95": 4075,
           "max": 4162
         },
-        "maxQueueLagIncludingRampMs": 20770,
+        "maxQueueLagIncludingRampMs": 21981,
         "paired": {
           "matchedPrompts": 104,
           "deliveryToAckMs": {
@@ -2884,6 +2884,21 @@
           "proofs": 900798,
           "posted": 104,
           "answered": 104
+        },
+        {
+          "elapsedMs": 660207,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 38096,
+          "maxQueueLagMs": 21981,
+          "maxEvidenceGapMs": 27074,
+          "peakBytes": 116744192,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 2226584,
+          "proofs": 11744115,
+          "posted": 104,
+          "answered": 104
         }
       ],
       "memorySamples": [
@@ -2912,75 +2927,123 @@
           "soakSeconds": 4.6
         },
         {
-          "atMs": 241029,
+          "atMs": 496817,
           "processes": 2,
-          "rssKiB": 4904564,
-          "anonymousKiB": 4817668,
-          "largestKiB": 4716064,
+          "rssKiB": 4978196,
+          "anonymousKiB": 4892468,
+          "largestKiB": 4789680,
           "ticksPerSecond": 100,
           "roles": {
             "controller": {
               "processes": 1,
-              "rssKiB": 188500,
-              "anonymousKiB": 151320,
-              "cpuTicks": 423
+              "rssKiB": 188516,
+              "anonymousKiB": 151332,
+              "cpuTicks": 449
             },
             "workerd": {
               "processes": 1,
-              "rssKiB": 4716064,
-              "anonymousKiB": 4666348,
-              "cpuTicks": 23574
+              "rssKiB": 4789680,
+              "anonymousKiB": 4741136,
+              "cpuTicks": 48628
             }
           },
-          "availableMiB": 3773,
-          "soakSeconds": 49.7
+          "availableMiB": 3797,
+          "soakSeconds": 305.5
+        },
+        {
+          "atMs": 797899,
+          "processes": 2,
+          "rssKiB": 5022692,
+          "anonymousKiB": 4937028,
+          "largestKiB": 4834148,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 188544,
+              "anonymousKiB": 151344,
+              "cpuTicks": 476
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 4834148,
+              "anonymousKiB": 4785684,
+              "cpuTicks": 78057
+            }
+          },
+          "availableMiB": 3499,
+          "soakSeconds": 606.6
+        },
+        {
+          "atMs": 903237,
+          "processes": 2,
+          "rssKiB": 5044632,
+          "anonymousKiB": 4958940,
+          "largestKiB": 4856052,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 188580,
+              "anonymousKiB": 151352,
+              "cpuTicks": 485
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 4856052,
+              "anonymousKiB": 4807588,
+              "cpuTicks": 88413
+            }
+          },
+          "availableMiB": 3604,
+          "soakSeconds": 712.0
         }
       ],
       "loadMemory": {
-        "atMs": 251524,
+        "atMs": 893206,
         "processes": 2,
-        "rssKiB": 4915068,
-        "anonymousKiB": 4828172,
-        "largestKiB": 4726568,
+        "rssKiB": 5044284,
+        "anonymousKiB": 4958592,
+        "largestKiB": 4855704,
         "ticksPerSecond": 100,
         "roles": {
           "controller": {
             "processes": 1,
-            "rssKiB": 188500,
-            "anonymousKiB": 151320,
-            "cpuTicks": 424
+            "rssKiB": 188580,
+            "anonymousKiB": 151352,
+            "cpuTicks": 484
           },
           "workerd": {
             "processes": 1,
-            "rssKiB": 4726568,
-            "anonymousKiB": 4676852,
-            "cpuTicks": 24525
+            "rssKiB": 4855704,
+            "anonymousKiB": 4807240,
+            "cpuTicks": 87504
           }
         },
-        "availableMiB": 3756
+        "availableMiB": 3578
       },
       "lowestObservedRoom": {
-        "atMs": 251524,
+        "atMs": 737690,
         "processes": 2,
-        "rssKiB": 4915068,
-        "anonymousKiB": 4828172,
-        "largestKiB": 4726568,
+        "rssKiB": 5016376,
+        "anonymousKiB": 4930692,
+        "largestKiB": 4827832,
         "ticksPerSecond": 100,
         "roles": {
           "controller": {
             "processes": 1,
-            "rssKiB": 188500,
-            "anonymousKiB": 151320,
-            "cpuTicks": 424
+            "rssKiB": 188544,
+            "anonymousKiB": 151344,
+            "cpuTicks": 469
           },
           "workerd": {
             "processes": 1,
-            "rssKiB": 4726568,
-            "anonymousKiB": 4676852,
-            "cpuTicks": 24525
+            "rssKiB": 4827832,
+            "anonymousKiB": 4779348,
+            "cpuTicks": 72111
           }
         },
-        "availableMiB": 3756
+        "availableMiB": 3067
       },
       "partial": true
     },
@@ -4193,6 +4256,1106 @@
             "statements": 357,
             "rowsRead": 130476,
             "rowsWritten": 26696,
+            "missing": 0
+          },
+          "expiredRenewals": 0
+        }
+      }
+    },
+    "timingCheck": {
+      "state": "complete",
+      "began": "2026-12-29T06:24:00.489Z",
+      "ended": "2026-12-29T06:24:29.048Z",
+      "wallMs": 28559,
+      "updated": "2026-12-29T06:24:29.048Z",
+      "profile": "512x8",
+      "config": {
+        "SOAK_SECONDS": 25,
+        "POST_WAVES": 2,
+        "PRIOR_HITS": 120000,
+        "IDLE_PUSH": 1,
+        "PROBE_VERSION": 2,
+        "PROFILE_WRITES": 0,
+        "CADENCE_MS": 5000,
+        "CONNECT_BATCH": 128,
+        "ACTIVE_BATCH": 512,
+        "PIPELINE": 1,
+        "RESERVE_MIB": 1536
+      },
+      "node": "v24.24.0",
+      "workerSha256": "f60fa41d0033cc188e5053479b3c5d171308cddf5e63f7784c7722cb2da39e38",
+      "driverSha256": "e6c33cd382914a1b710bc9fa3034303f104843d04b2f635d90b3a482adac495c",
+      "migrationsSha256": "097dfec5f87cf817e33567272460779a008bfbd8b14827cb55ce83c576f594fb",
+      "minAvailableMiB": 3379,
+      "peakObservedRss": {
+        "atMs": 7968,
+        "processes": 2,
+        "rssKiB": 362908,
+        "anonymousKiB": 276604,
+        "largestKiB": 191468,
+        "ticksPerSecond": 100,
+        "roles": {
+          "controller": {
+            "processes": 1,
+            "rssKiB": 191468,
+            "anonymousKiB": 154652,
+            "cpuTicks": 188
+          },
+          "workerd": {
+            "processes": 1,
+            "rssKiB": 171440,
+            "anonymousKiB": 121952,
+            "cpuTicks": 179
+          }
+        },
+        "availableMiB": 3406
+      },
+      "hostOomKillsAtStart": 0,
+      "hostOomKillsAtEnd": 0,
+      "checks": {
+        "completed": true,
+        "config": true,
+        "duration": true,
+        "connections": true,
+        "activity": true,
+        "cadence": true,
+        "replies": true,
+        "accounting": true
+      },
+      "strictFiveSeconds": false,
+      "allPaceChecks": false,
+      "fullScaleDay": false,
+      "belowPaceChecks": 1,
+      "ramp": [],
+      "rampFields": "ready registrationMs acceptedProofs maxLagMs framesOtherThanRegistration (last three only under idle push)",
+      "lastCheckpoint": {
+        "maxPresenceBoundSec": 26,
+        "expiredRenewals": 0,
+        "targetRounds": 5,
+        "rounds": 5,
+        "lateRounds": 0,
+        "proofs": 1882,
+        "acks": 707,
+        "over5s": 633,
+        "gaps": {
+          "ackToack": {
+            "count": 705,
+            "max": 5608,
+            "over5s": 633
+          },
+          "ackToproof": {
+            "count": 472,
+            "max": 4004,
+            "over5s": 0
+          },
+          "proofToack": {
+            "count": 2,
+            "max": 3370,
+            "over5s": 0
+          },
+          "proofToproof": {
+            "count": 1410,
+            "max": 4027,
+            "over5s": 0
+          }
+        },
+        "maxEvidenceGapMs": 5608,
+        "maxReadGapMs": 20111,
+        "peakBytes": 1224704,
+        "startsDuringPosts": 0,
+        "acksDuringPosts": 0,
+        "deferred": 0,
+        "minRecent": 512,
+        "minResponders": 504,
+        "maxQueueLagMs": 353,
+        "maxLaunchDelayMs": 353,
+        "maxSampleLagMs": 327,
+        "maxSampleDBMs": 2,
+        "d1": {
+          "statements": 1170,
+          "rowsRead": 33334,
+          "rowsWritten": 3015,
+          "missing": 0
+        },
+        "elapsedMs": 25035,
+        "closed": 0,
+        "receipts": 44,
+        "maxReadAgeMs": 20111,
+        "maxEvidenceAgeMs": 5100,
+        "maxPendingAgeMs": 330,
+        "posted": 8,
+        "answered": 8,
+        "confirmed": 45,
+        "visible": 44,
+        "firstVisibleMs": {
+          "min": 48,
+          "p50": 123,
+          "p95": 147,
+          "max": 147
+        },
+        "maxQueueLagIncludingRampMs": 353,
+        "timingMs": {
+          "prompt": {
+            "n": 8,
+            "p50": 52,
+            "p95": 62,
+            "p99": 62,
+            "max": 62,
+            "atLeast6500": 0
+          },
+          "sync": {
+            "n": 641,
+            "p50": 204,
+            "p95": 510,
+            "p99": 558,
+            "max": 572,
+            "atLeast6500": 0
+          },
+          "reply": {
+            "n": 45,
+            "p50": 176,
+            "p95": 215,
+            "p99": 219,
+            "max": 219,
+            "atLeast6500": 0
+          },
+          "ownerRead": {
+            "n": 66,
+            "p50": 7,
+            "p95": 37,
+            "p99": 341,
+            "max": 341,
+            "atLeast6500": 0
+          },
+          "driverWait": {
+            "n": 635,
+            "p50": 66,
+            "p95": 349,
+            "p99": 353,
+            "max": 353,
+            "atLeast6500": 0
+          },
+          "viewed": {
+            "n": 30,
+            "p50": 3,
+            "p95": 9,
+            "p99": 9,
+            "max": 9,
+            "atLeast6500": 0
+          }
+        },
+        "paired": {
+          "matchedPrompts": 8,
+          "deliveryToAckMs": {
+            "min": 10,
+            "p50": 43,
+            "p95": 67,
+            "max": 67
+          },
+          "ackToVisibleMs": {
+            "min": 3,
+            "p50": 8,
+            "p95": 12,
+            "max": 12
+          },
+          "visibleBeforeAck": 0,
+          "matchedReads": 8,
+          "readBeforeAck": 3,
+          "ackToReadStartMs": {
+            "min": -1,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "readStartToVisibleMs": {
+            "min": 3,
+            "p50": 8,
+            "p95": 12,
+            "max": 12
+          }
+        }
+      },
+      "checkpoints": [
+        {
+          "elapsedMs": 5329,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 5608,
+          "maxQueueLagMs": 353,
+          "maxEvidenceGapMs": 5608,
+          "peakBytes": 1187840,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 421,
+          "proofs": 0,
+          "posted": 7,
+          "answered": 7
+        },
+        {
+          "elapsedMs": 10003,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 5608,
+          "maxQueueLagMs": 353,
+          "maxEvidenceGapMs": 5608,
+          "peakBytes": 1200128,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 585,
+          "proofs": 472,
+          "posted": 7,
+          "answered": 7
+        },
+        {
+          "elapsedMs": 15002,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 10078,
+          "maxQueueLagMs": 353,
+          "maxEvidenceGapMs": 5608,
+          "peakBytes": 1212416,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 628,
+          "proofs": 942,
+          "posted": 8,
+          "answered": 8
+        },
+        {
+          "elapsedMs": 20001,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 15077,
+          "maxQueueLagMs": 353,
+          "maxEvidenceGapMs": 5608,
+          "peakBytes": 1212416,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 666,
+          "proofs": 1412,
+          "posted": 8,
+          "answered": 8
+        },
+        {
+          "elapsedMs": 25035,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 20111,
+          "maxQueueLagMs": 353,
+          "maxEvidenceGapMs": 5608,
+          "peakBytes": 1224704,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 707,
+          "proofs": 1882,
+          "posted": 8,
+          "answered": 8
+        }
+      ],
+      "status": "ok",
+      "stage": "complete",
+      "emp": {
+        "prompts": 8,
+        "hits": 120512,
+        "answers": 49,
+        "rewards": 24,
+        "distinctRewards": 24,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 54,
+        "wallets": 24000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "elapsedMs": 27930,
+      "metrics": {
+        "registrationMs": 525,
+        "registrationD1": {
+          "statements": 155,
+          "rowsRead": 12894,
+          "rowsWritten": 3579,
+          "missing": 0
+        },
+        "open": 512,
+        "openAtEnd": 512,
+        "sent": 1840,
+        "acked": 1840,
+        "closed": 0,
+        "ready": 512,
+        "dirty": 81,
+        "soak": {
+          "maxPresenceBoundSec": 26,
+          "expiredRenewals": 0,
+          "targetRounds": 5,
+          "rounds": 5,
+          "lateRounds": 0,
+          "proofs": 1882,
+          "acks": 716,
+          "over5s": 637,
+          "gaps": {
+            "ackToack": {
+              "count": 714,
+              "max": 5608,
+              "over5s": 637
+            },
+            "ackToproof": {
+              "count": 472,
+              "max": 4004,
+              "over5s": 0
+            },
+            "proofToack": {
+              "count": 2,
+              "max": 3370,
+              "over5s": 0
+            },
+            "proofToproof": {
+              "count": 1410,
+              "max": 4027,
+              "over5s": 0
+            }
+          },
+          "maxEvidenceGapMs": 5608,
+          "maxReadGapMs": 20111,
+          "peakBytes": 1224704,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxQueueLagMs": 353,
+          "maxLaunchDelayMs": 353,
+          "maxSampleLagMs": 327,
+          "maxSampleDBMs": 2,
+          "d1": {
+            "statements": 1240,
+            "rowsRead": 35721,
+            "rowsWritten": 3172,
+            "missing": 0
+          },
+          "elapsedMs": 25175,
+          "closed": 0,
+          "receipts": 44,
+          "maxReadAgeMs": 20111,
+          "maxEvidenceAgeMs": 5100,
+          "maxPendingAgeMs": 330,
+          "posted": 8,
+          "answered": 8,
+          "confirmed": 45,
+          "visible": 44,
+          "firstVisibleMs": {
+            "min": 48,
+            "p50": 123,
+            "p95": 147,
+            "max": 147
+          },
+          "maxQueueLagIncludingRampMs": 353,
+          "timingMs": {
+            "prompt": {
+              "n": 8,
+              "p50": 52,
+              "p95": 62,
+              "p99": 62,
+              "max": 62,
+              "atLeast6500": 0
+            },
+            "sync": {
+              "n": 645,
+              "p50": 204,
+              "p95": 510,
+              "p99": 558,
+              "max": 572,
+              "atLeast6500": 0
+            },
+            "reply": {
+              "n": 49,
+              "p50": 94,
+              "p95": 215,
+              "p99": 219,
+              "max": 219,
+              "atLeast6500": 0
+            },
+            "ownerRead": {
+              "n": 71,
+              "p50": 7,
+              "p95": 37,
+              "p99": 341,
+              "max": 341,
+              "atLeast6500": 0
+            },
+            "driverWait": {
+              "n": 635,
+              "p50": 66,
+              "p95": 349,
+              "p99": 353,
+              "max": 353,
+              "atLeast6500": 0
+            },
+            "viewed": {
+              "n": 35,
+              "p50": 3,
+              "p95": 9,
+              "p99": 9,
+              "max": 9,
+              "atLeast6500": 0
+            }
+          },
+          "paired": {
+            "matchedPrompts": 8,
+            "deliveryToAckMs": {
+              "min": 10,
+              "p50": 43,
+              "p95": 67,
+              "max": 67
+            },
+            "ackToVisibleMs": {
+              "min": 3,
+              "p50": 8,
+              "p95": 12,
+              "max": 12
+            },
+            "visibleBeforeAck": 0,
+            "matchedReads": 8,
+            "readBeforeAck": 3,
+            "ackToReadStartMs": {
+              "min": -1,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "readStartToVisibleMs": {
+              "min": 3,
+              "p50": 8,
+              "p95": 12,
+              "max": 12
+            }
+          },
+          "syncPerSecond": 28.440913604766635,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "firstVisibleMs": {
+          "min": 48,
+          "p50": 123,
+          "p95": 147,
+          "max": 147
+        },
+        "firstDeliveryMs": {
+          "min": 30,
+          "p50": 72,
+          "p95": 77,
+          "max": 77
+        },
+        "firstReplyMs": {
+          "min": 40,
+          "p50": 115,
+          "p95": 144,
+          "max": 144
+        },
+        "paired": {
+          "matchedPrompts": 8,
+          "deliveryToAckMs": {
+            "min": 10,
+            "p50": 43,
+            "p95": 67,
+            "max": 67
+          },
+          "ackToVisibleMs": {
+            "min": 3,
+            "p50": 8,
+            "p95": 12,
+            "max": 12
+          },
+          "visibleBeforeAck": 0,
+          "matchedReads": 8,
+          "readBeforeAck": 3,
+          "ackToReadStartMs": {
+            "min": -1,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "readStartToVisibleMs": {
+            "min": 3,
+            "p50": 8,
+            "p95": 12,
+            "max": 12
+          }
+        },
+        "answers": 49,
+        "visible": 49,
+        "missedVisible": 0,
+        "unanswered": 0,
+        "liveReceipts": 49,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "mixedD1": {
+          "statements": 1248,
+          "rowsRead": 37155,
+          "rowsWritten": 3172,
+          "missing": 0
+        },
+        "maxQueueLagMs": 353,
+        "postSync": {
+          "ms": 171,
+          "busyMs": 171,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 504,
+          "sizeAfterBytes": 1261568,
+          "d1": {
+            "statements": 96,
+            "rowsRead": 9032,
+            "rowsWritten": 1452,
+            "missing": 0
+          },
+          "expiredRenewals": 0
+        }
+      }
+    },
+    "timingShare": {
+      "state": "complete",
+      "began": "2026-12-29T06:28:09.709Z",
+      "ended": "2026-12-29T06:28:37.721Z",
+      "wallMs": 28013,
+      "updated": "2026-12-29T06:28:37.722Z",
+      "profile": "512x8",
+      "config": {
+        "SOAK_SECONDS": 25,
+        "POST_WAVES": 2,
+        "PRIOR_HITS": 120000,
+        "IDLE_PUSH": 1,
+        "PROBE_VERSION": 2,
+        "PROFILE_WRITES": 0,
+        "CADENCE_MS": 5000,
+        "CONNECT_BATCH": 128,
+        "ACTIVE_BATCH": 512,
+        "PIPELINE": 1,
+        "RESERVE_MIB": 1536
+      },
+      "node": "v24.24.0",
+      "workerSha256": "a102e48775807c1689a9609efd2a7914b521169df15196f87d65fc99f664e2e6",
+      "driverSha256": "e6c33cd382914a1b710bc9fa3034303f104843d04b2f635d90b3a482adac495c",
+      "migrationsSha256": "097dfec5f87cf817e33567272460779a008bfbd8b14827cb55ce83c576f594fb",
+      "minAvailableMiB": 3293,
+      "peakObservedRss": {
+        "atMs": 7674,
+        "processes": 2,
+        "rssKiB": 352488,
+        "anonymousKiB": 266200,
+        "largestKiB": 186772,
+        "ticksPerSecond": 100,
+        "roles": {
+          "controller": {
+            "processes": 1,
+            "rssKiB": 186772,
+            "anonymousKiB": 149944,
+            "cpuTicks": 164
+          },
+          "workerd": {
+            "processes": 1,
+            "rssKiB": 165716,
+            "anonymousKiB": 116256,
+            "cpuTicks": 179
+          }
+        },
+        "availableMiB": 3299
+      },
+      "hostOomKillsAtStart": 0,
+      "hostOomKillsAtEnd": 0,
+      "checks": {
+        "completed": true,
+        "config": true,
+        "duration": true,
+        "connections": true,
+        "activity": true,
+        "cadence": true,
+        "replies": true,
+        "accounting": true
+      },
+      "strictFiveSeconds": false,
+      "allPaceChecks": false,
+      "fullScaleDay": false,
+      "belowPaceChecks": 1,
+      "ramp": [],
+      "rampFields": "ready registrationMs acceptedProofs maxLagMs framesOtherThanRegistration (last three only under idle push)",
+      "lastCheckpoint": {
+        "maxPresenceBoundSec": 26,
+        "expiredRenewals": 0,
+        "targetRounds": 5,
+        "rounds": 5,
+        "lateRounds": 0,
+        "proofs": 1916,
+        "acks": 654,
+        "over5s": 604,
+        "gaps": {
+          "ackToack": {
+            "count": 654,
+            "max": 5452,
+            "over5s": 604
+          },
+          "ackToproof": {
+            "count": 479,
+            "max": 4006,
+            "over5s": 0
+          },
+          "proofToproof": {
+            "count": 1437,
+            "max": 4004,
+            "over5s": 0
+          }
+        },
+        "maxEvidenceGapMs": 5452,
+        "maxReadGapMs": 20032,
+        "peakBytes": 1175552,
+        "startsDuringPosts": 0,
+        "acksDuringPosts": 0,
+        "deferred": 0,
+        "minRecent": 512,
+        "minResponders": 504,
+        "maxQueueLagMs": 226,
+        "maxLaunchDelayMs": 226,
+        "maxSampleLagMs": 181,
+        "maxSampleDBMs": 2,
+        "d1": {
+          "statements": 852,
+          "rowsRead": 26361,
+          "rowsWritten": 2214,
+          "missing": 0
+        },
+        "elapsedMs": 25002,
+        "closed": 0,
+        "receipts": 27,
+        "maxReadAgeMs": 20032,
+        "maxEvidenceAgeMs": 5028,
+        "maxPendingAgeMs": 0,
+        "posted": 8,
+        "answered": 8,
+        "confirmed": 27,
+        "visible": 27,
+        "firstVisibleMs": {
+          "min": 35,
+          "p50": 132.5,
+          "p95": 162,
+          "max": 162
+        },
+        "maxQueueLagIncludingRampMs": 226,
+        "timingMs": {
+          "prompt": {
+            "n": 8,
+            "p50": 61,
+            "p95": 72,
+            "p99": 72,
+            "max": 72,
+            "atLeast6500": 0
+          },
+          "sync": {
+            "n": 609,
+            "p50": 19,
+            "p95": 382,
+            "p99": 408,
+            "max": 415,
+            "atLeast6500": 0
+          },
+          "reply": {
+            "n": 27,
+            "p50": 76,
+            "p95": 121,
+            "p99": 121,
+            "max": 121,
+            "atLeast6500": 0
+          },
+          "ownerRead": {
+            "n": 45,
+            "p50": 12,
+            "p95": 91,
+            "p99": 108,
+            "max": 108,
+            "atLeast6500": 0
+          },
+          "driverWait": {
+            "n": 602,
+            "p50": 91,
+            "p95": 222,
+            "p99": 225,
+            "max": 226,
+            "atLeast6500": 0
+          },
+          "viewed": {
+            "n": 9,
+            "p50": 4,
+            "p95": 9,
+            "p99": 9,
+            "max": 9,
+            "atLeast6500": 0
+          }
+        },
+        "paired": {
+          "matchedPrompts": 8,
+          "deliveryToAckMs": {
+            "min": 7,
+            "p50": 41.5,
+            "p95": 68,
+            "max": 68
+          },
+          "ackToVisibleMs": {
+            "min": 4,
+            "p50": 7,
+            "p95": 12,
+            "max": 12
+          },
+          "visibleBeforeAck": 0,
+          "matchedReads": 8,
+          "readBeforeAck": 4,
+          "ackToReadStartMs": {
+            "min": -1,
+            "p50": -0.5,
+            "p95": 0,
+            "max": 0
+          },
+          "readStartToVisibleMs": {
+            "min": 4,
+            "p50": 7.5,
+            "p95": 12,
+            "max": 12
+          }
+        }
+      },
+      "checkpoints": [
+        {
+          "elapsedMs": 5182,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 5452,
+          "maxQueueLagMs": 156,
+          "maxEvidenceGapMs": 5452,
+          "peakBytes": 1159168,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 418,
+          "proofs": 0,
+          "posted": 7,
+          "answered": 7
+        },
+        {
+          "elapsedMs": 10002,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 5452,
+          "maxQueueLagMs": 226,
+          "maxEvidenceGapMs": 5452,
+          "peakBytes": 1159168,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 574,
+          "proofs": 479,
+          "posted": 7,
+          "answered": 7
+        },
+        {
+          "elapsedMs": 15002,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 10032,
+          "maxQueueLagMs": 226,
+          "maxEvidenceGapMs": 5452,
+          "peakBytes": 1163264,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 592,
+          "proofs": 958,
+          "posted": 8,
+          "answered": 8
+        },
+        {
+          "elapsedMs": 20003,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 15033,
+          "maxQueueLagMs": 226,
+          "maxEvidenceGapMs": 5452,
+          "peakBytes": 1171456,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 622,
+          "proofs": 1437,
+          "posted": 8,
+          "answered": 8
+        },
+        {
+          "elapsedMs": 25002,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxReadGapMs": 20032,
+          "maxQueueLagMs": 226,
+          "maxEvidenceGapMs": 5452,
+          "peakBytes": 1175552,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 654,
+          "proofs": 1916,
+          "posted": 8,
+          "answered": 8
+        }
+      ],
+      "status": "ok",
+      "stage": "complete",
+      "emp": {
+        "prompts": 8,
+        "hits": 120512,
+        "answers": 27,
+        "rewards": 22,
+        "distinctRewards": 22,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 32,
+        "wallets": 22000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "elapsedMs": 27507,
+      "metrics": {
+        "registrationMs": 579,
+        "registrationD1": {
+          "statements": 161,
+          "rowsRead": 12883,
+          "rowsWritten": 3579,
+          "missing": 0
+        },
+        "open": 512,
+        "openAtEnd": 512,
+        "sent": 1730,
+        "acked": 1730,
+        "closed": 0,
+        "ready": 512,
+        "dirty": 52,
+        "soak": {
+          "maxPresenceBoundSec": 26,
+          "expiredRenewals": 0,
+          "targetRounds": 5,
+          "rounds": 5,
+          "lateRounds": 0,
+          "proofs": 1916,
+          "acks": 654,
+          "over5s": 604,
+          "gaps": {
+            "ackToack": {
+              "count": 654,
+              "max": 5452,
+              "over5s": 604
+            },
+            "ackToproof": {
+              "count": 479,
+              "max": 4006,
+              "over5s": 0
+            },
+            "proofToproof": {
+              "count": 1437,
+              "max": 4004,
+              "over5s": 0
+            }
+          },
+          "maxEvidenceGapMs": 5452,
+          "maxReadGapMs": 20032,
+          "peakBytes": 1175552,
+          "startsDuringPosts": 0,
+          "acksDuringPosts": 0,
+          "deferred": 0,
+          "minRecent": 512,
+          "minResponders": 504,
+          "maxQueueLagMs": 226,
+          "maxLaunchDelayMs": 226,
+          "maxSampleLagMs": 181,
+          "maxSampleDBMs": 2,
+          "d1": {
+            "statements": 852,
+            "rowsRead": 26361,
+            "rowsWritten": 2214,
+            "missing": 0
+          },
+          "elapsedMs": 25002,
+          "closed": 0,
+          "receipts": 27,
+          "maxReadAgeMs": 20032,
+          "maxEvidenceAgeMs": 5028,
+          "maxPendingAgeMs": 0,
+          "posted": 8,
+          "answered": 8,
+          "confirmed": 27,
+          "visible": 27,
+          "firstVisibleMs": {
+            "min": 35,
+            "p50": 132.5,
+            "p95": 162,
+            "max": 162
+          },
+          "maxQueueLagIncludingRampMs": 226,
+          "timingMs": {
+            "prompt": {
+              "n": 8,
+              "p50": 61,
+              "p95": 72,
+              "p99": 72,
+              "max": 72,
+              "atLeast6500": 0
+            },
+            "sync": {
+              "n": 609,
+              "p50": 19,
+              "p95": 382,
+              "p99": 408,
+              "max": 415,
+              "atLeast6500": 0
+            },
+            "reply": {
+              "n": 27,
+              "p50": 76,
+              "p95": 121,
+              "p99": 121,
+              "max": 121,
+              "atLeast6500": 0
+            },
+            "ownerRead": {
+              "n": 45,
+              "p50": 12,
+              "p95": 91,
+              "p99": 108,
+              "max": 108,
+              "atLeast6500": 0
+            },
+            "driverWait": {
+              "n": 602,
+              "p50": 91,
+              "p95": 222,
+              "p99": 225,
+              "max": 226,
+              "atLeast6500": 0
+            },
+            "viewed": {
+              "n": 9,
+              "p50": 4,
+              "p95": 9,
+              "p99": 9,
+              "max": 9,
+              "atLeast6500": 0
+            }
+          },
+          "paired": {
+            "matchedPrompts": 8,
+            "deliveryToAckMs": {
+              "min": 7,
+              "p50": 41.5,
+              "p95": 68,
+              "max": 68
+            },
+            "ackToVisibleMs": {
+              "min": 4,
+              "p50": 7,
+              "p95": 12,
+              "max": 12
+            },
+            "visibleBeforeAck": 0,
+            "matchedReads": 8,
+            "readBeforeAck": 4,
+            "ackToReadStartMs": {
+              "min": -1,
+              "p50": -0.5,
+              "p95": 0,
+              "max": 0
+            },
+            "readStartToVisibleMs": {
+              "min": 4,
+              "p50": 7.5,
+              "p95": 12,
+              "max": 12
+            }
+          },
+          "syncPerSecond": 26.15790736741061,
+          "missedRounds": 0,
+          "presenceCovered": true,
+          "strictFiveSeconds": false,
+          "cadenceMet": true
+        },
+        "firstVisibleMs": {
+          "min": 35,
+          "p50": 132.5,
+          "p95": 162,
+          "max": 162
+        },
+        "firstDeliveryMs": {
+          "min": 22,
+          "p50": 83.5,
+          "p95": 90,
+          "max": 90
+        },
+        "firstReplyMs": {
+          "min": 29,
+          "p50": 125,
+          "p95": 158,
+          "max": 158
+        },
+        "paired": {
+          "matchedPrompts": 8,
+          "deliveryToAckMs": {
+            "min": 7,
+            "p50": 41.5,
+            "p95": 68,
+            "max": 68
+          },
+          "ackToVisibleMs": {
+            "min": 4,
+            "p50": 7,
+            "p95": 12,
+            "max": 12
+          },
+          "visibleBeforeAck": 0,
+          "matchedReads": 8,
+          "readBeforeAck": 4,
+          "ackToReadStartMs": {
+            "min": -1,
+            "p50": -0.5,
+            "p95": 0,
+            "max": 0
+          },
+          "readStartToVisibleMs": {
+            "min": 4,
+            "p50": 7.5,
+            "p95": 12,
+            "max": 12
+          }
+        },
+        "answers": 27,
+        "visible": 27,
+        "missedVisible": 0,
+        "unanswered": 0,
+        "liveReceipts": 27,
+        "missedRecipients": 0,
+        "missedAskers": 0,
+        "missingAssignments": 0,
+        "mixedD1": {
+          "statements": 856,
+          "rowsRead": 27057,
+          "rowsWritten": 2214,
+          "missing": 0
+        },
+        "maxQueueLagMs": 226,
+        "postSync": {
+          "ms": 124,
+          "busyMs": 124,
+          "maxLaunchLagMs": 0,
+          "acks": 512,
+          "recent": 512,
+          "recentResponders": 504,
+          "sizeAfterBytes": 1175552,
+          "d1": {
+            "statements": 62,
+            "rowsRead": 8751,
+            "rowsWritten": 1470,
             "missing": 0
           },
           "expiredRenewals": 0
@@ -6523,6 +7686,232 @@
             "workerdKiB": 417532,
             "nodeKiB": 88460
           }
+        }
+      }
+    },
+    "d1batch": {
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "cpus": 9,
+      "MHz": 2596.138,
+      "concurrency": 16,
+      "block": 2048,
+      "blocks": 32,
+      "maxMs": 48000,
+      "limitKiB": 716800,
+      "batched": {
+        "bytes": 8,
+        "calls": 65536,
+        "rowsRead": 0,
+        "rowsWritten": 0,
+        "requests": 1,
+        "batch": true,
+        "d1Requests": 4096,
+        "completed": true,
+        "peakKiB": 290160,
+        "before": {
+          "ms": 0,
+          "workerdKiB": 53380,
+          "nodeKiB": 94064
+        },
+        "samples": [
+          {
+            "calls": 2048,
+            "ms": 258,
+            "workerdKiB": 73656,
+            "nodeKiB": 95856
+          },
+          {
+            "calls": 4096,
+            "ms": 466,
+            "workerdKiB": 82196,
+            "nodeKiB": 95984
+          },
+          {
+            "calls": 6144,
+            "ms": 726,
+            "workerdKiB": 86428,
+            "nodeKiB": 96112
+          },
+          {
+            "calls": 8192,
+            "ms": 1054,
+            "workerdKiB": 91964,
+            "nodeKiB": 96112
+          },
+          {
+            "calls": 10240,
+            "ms": 1277,
+            "workerdKiB": 96600,
+            "nodeKiB": 96112
+          },
+          {
+            "calls": 12288,
+            "ms": 1495,
+            "workerdKiB": 99900,
+            "nodeKiB": 96240
+          },
+          {
+            "calls": 14336,
+            "ms": 1768,
+            "workerdKiB": 104652,
+            "nodeKiB": 96240
+          },
+          {
+            "calls": 16384,
+            "ms": 1990,
+            "workerdKiB": 108724,
+            "nodeKiB": 96240
+          },
+          {
+            "calls": 18432,
+            "ms": 2162,
+            "workerdKiB": 112204,
+            "nodeKiB": 96496
+          },
+          {
+            "calls": 20480,
+            "ms": 2323,
+            "workerdKiB": 115316,
+            "nodeKiB": 96624
+          },
+          {
+            "calls": 22528,
+            "ms": 2505,
+            "workerdKiB": 123752,
+            "nodeKiB": 96624
+          },
+          {
+            "calls": 24576,
+            "ms": 2689,
+            "workerdKiB": 129576,
+            "nodeKiB": 96752
+          },
+          {
+            "calls": 26624,
+            "ms": 2862,
+            "workerdKiB": 131348,
+            "nodeKiB": 96752
+          },
+          {
+            "calls": 28672,
+            "ms": 3095,
+            "workerdKiB": 134144,
+            "nodeKiB": 96752
+          },
+          {
+            "calls": 30720,
+            "ms": 3244,
+            "workerdKiB": 137488,
+            "nodeKiB": 96752
+          },
+          {
+            "calls": 32768,
+            "ms": 3414,
+            "workerdKiB": 139136,
+            "nodeKiB": 96752
+          },
+          {
+            "calls": 34816,
+            "ms": 3594,
+            "workerdKiB": 141120,
+            "nodeKiB": 96880
+          },
+          {
+            "calls": 36864,
+            "ms": 3860,
+            "workerdKiB": 144800,
+            "nodeKiB": 96880
+          },
+          {
+            "calls": 38912,
+            "ms": 4032,
+            "workerdKiB": 147672,
+            "nodeKiB": 96880
+          },
+          {
+            "calls": 40960,
+            "ms": 4220,
+            "workerdKiB": 151572,
+            "nodeKiB": 96880
+          },
+          {
+            "calls": 43008,
+            "ms": 4384,
+            "workerdKiB": 155388,
+            "nodeKiB": 96880
+          },
+          {
+            "calls": 45056,
+            "ms": 4541,
+            "workerdKiB": 158640,
+            "nodeKiB": 97008
+          },
+          {
+            "calls": 47104,
+            "ms": 4701,
+            "workerdKiB": 162304,
+            "nodeKiB": 97008
+          },
+          {
+            "calls": 49152,
+            "ms": 4908,
+            "workerdKiB": 168192,
+            "nodeKiB": 97008
+          },
+          {
+            "calls": 51200,
+            "ms": 5238,
+            "workerdKiB": 181068,
+            "nodeKiB": 97008
+          },
+          {
+            "calls": 53248,
+            "ms": 5425,
+            "workerdKiB": 177852,
+            "nodeKiB": 97008
+          },
+          {
+            "calls": 55296,
+            "ms": 5566,
+            "workerdKiB": 178384,
+            "nodeKiB": 97008
+          },
+          {
+            "calls": 57344,
+            "ms": 5706,
+            "workerdKiB": 186240,
+            "nodeKiB": 97008
+          },
+          {
+            "calls": 59392,
+            "ms": 5909,
+            "workerdKiB": 187340,
+            "nodeKiB": 97136
+          },
+          {
+            "calls": 61440,
+            "ms": 6085,
+            "workerdKiB": 188400,
+            "nodeKiB": 97136
+          },
+          {
+            "calls": 63488,
+            "ms": 6256,
+            "workerdKiB": 189392,
+            "nodeKiB": 97136
+          },
+          {
+            "calls": 65536,
+            "ms": 6459,
+            "workerdKiB": 190900,
+            "nodeKiB": 97136
+          }
+        ],
+        "after": {
+          "ms": 6470,
+          "workerdKiB": 192128,
+          "nodeKiB": 98032
         }
       }
     },

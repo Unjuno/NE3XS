@@ -1,6 +1,7 @@
 // Test the stop conditions with synthetic progress only. The stub cannot
 // return a successful report and does not open any sockets or run workerd.
 import test from "node:test";
+import { pairTiming } from "./pair-timing.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -21,6 +22,7 @@ function monitor(t, changes, reserve = "16", nested = false) {
     mkdirSync(join(dir, d), { recursive: true });
   for (const file of [
     "dist/server/wrangler.json",
+    "tests/qa/pair-timing.mjs",
     "tests/qa/scale.mjs",
     "tests/qa/schema.mjs",
     "tests/qa/endurance.mjs",
@@ -164,3 +166,21 @@ test(
     assert.equal(report.fullScaleDay, false);
   },
 );
+
+test("pair latency distinguishes unsent work and frame RTT with bounded samples", () => {
+  const clocks = pairTiming();
+  assert.deepEqual(clocks.snapshot(), {});
+  for (let i = 1; i <= 100; i++) clocks.add("sync", i);
+  clocks.add("driverWait", 28000);
+  clocks.add("ownerRead", 6499);
+  clocks.add("ownerRead", 6500);
+  clocks.add("ownerRead", 7711);
+  const sample = clocks.snapshot();
+  assert.deepEqual(sample.sync, { n: 100, p50: 50, p95: 95, p99: 99, max: 100, atLeast6500: 0 });
+  assert.deepEqual(sample.driverWait, { n: 1, p50: 6500, p95: 6500, p99: 6500, max: 28000, atLeast6500: 1 });
+  assert.deepEqual(sample.ownerRead, { n: 3, p50: 6500, p95: 6500, p99: 6500, max: 7711, atLeast6500: 2 });
+  clocks.add("ownerRead", 0);
+  assert.equal(sample.ownerRead.n, 3);
+  assert.equal(clocks.snapshot().ownerRead.n, 4);
+  assert.throws(() => clocks.add("sync", -1), /invalid frame timing/);
+});

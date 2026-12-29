@@ -1080,3 +1080,119 @@ if (process.env.VIRTUAL_DAY === "1") {
     );
   });
 }
+
+// Repeating one session in several tabs forces separate sealed cohorts.
+// Observe the bound generation queries independently of membership checks.
+function generationProbes(t) {
+  const f = probes(t);
+  const { DB, reader } = f;
+  const a = reader(), b = reader();
+  a.env.runTag = b.env.runTag = {};
+  const prepare = DB.prepare, calls = [];
+  const gate = {};
+  DB.prepare = (text) => {
+    const stmt = prepare(text);
+    if (!text.includes("end membership")) return stmt;
+    const { bind, first } = stmt;
+    stmt.bind = (...args) => {
+      const empty = args.at(-1) === null;
+      calls.push({ empty, expires: args.at(-2) });
+      if (empty && gate.wait) {
+        const wait = gate.wait;
+        stmt.first = async () => {
+          const snapshot = first();
+          await wait;
+          return snapshot;
+        };
+      }
+      return bind.apply(stmt, args);
+    };
+    return stmt;
+  };
+  const watch = (client) => client.watch(Date.now(), true);
+  return { ...f, a, b, watch, calls, gate };
+}
+
+test("v2 cohorts share only generation checks, using minimum expiry and independent revocation", async (t) => {
+  const { a, b, sql, watch, calls, advance } = generationProbes(t);
+  const expires = Date.now() / 1000 + 20;
+  sql("update sessions set expires=? where id=?").run(expires, b.sid);
+  watch(a);
+  watch(b);
+  watch(a);
+  await advance(8200);
+  assert.deepEqual(calls.map((x) => x.empty), [false, false, true]);
+  assert.equal(calls[2].expires, expires);
+  sql("delete from sessions where id=?").run(b.sid);
+  const changes = sql("select total_changes() as n");
+  const before = changes.get().n;
+  await advance(4000);
+  assert.deepEqual(calls.slice(3).map((x) => x.empty), [true, false, false]);
+  assert.deepEqual(b.frames, [9000, 13000, 0]);
+  assert.deepEqual(a.frames, [9000, 9000, 13000, 13000, 17000, 17000]);
+  assert.equal(changes.get().n, before);
+  sql("update config set v=unixepoch() where k='gc'").run();
+  await advance(12000);
+  assert.equal(a.frames.length, 6);
+  assert.equal(calls.length, 7);
+});
+
+test("v2 generation windows separate execution owners, DB scopes and routing policies", async (t) => {
+  const { a, DB, watch, calls, advance } = generationProbes(t);
+  watch(a);
+  a.env.runTag = {};
+  watch(a);
+  a.env.DB = { prepare: DB.prepare };
+  watch(a);
+  a.env.headroom = { read: () => ({ goal: 2 }) };
+  watch(a);
+  await advance(8300);
+  assert.deepEqual(calls.map((x) => x.empty), [
+    false, false, false, false, true, true, true, true,
+  ]);
+  assert.equal(a.frames.length, 8);
+});
+
+test("v2 stalled generation queries cannot hold the next window or issue a late hint", async (t) => {
+  const { a, sql, watch, calls, advance, gate } = generationProbes(t);
+  const stalled = Promise.withResolvers();
+  gate.wait = stalled.promise;
+  const jobs = [];
+  a.env.defer = (job) => jobs.push(job);
+  watch(a);
+  watch(a);
+  await advance(2);
+  watch(a);
+  await advance(3998);
+  await advance(2);
+  await advance(3998);
+  await advance(1);
+  assert.equal(calls.filter((x) => x.empty).length, 1);
+  delete gate.wait;
+  sql("delete from sessions where id=?").run(a.sid);
+  await advance(1100);
+  assert.deepEqual(calls.map((x) => x.empty), [false, false, false, true, true, false]);
+  assert.deepEqual(a.frames, [9000, 9000, 9000, 0]);
+  await Promise.all(jobs.slice(0, 2));
+  stalled.resolve();
+  await advance(15000);
+  assert.deepEqual(a.frames, [9000, 9000, 9000, 0]);
+});
+
+test("v2 direct generation check has no collection delay for one execution-owned cohort", async (t) => {
+  const { a, watch, calls, advance } = generationProbes(t);
+  watch(a);
+  await advance(8000);
+  assert.deepEqual(calls.map(x => x.empty), [false, true]);
+  assert.deepEqual(a.frames, [9000, 13000]);
+});
+
+test("v2 simultaneous checks split at 32 sealed cohorts and never share member joins", async (t) => {
+  const { a, watch, calls, advance } = generationProbes(t);
+  for (let i = 0; i < 65; i++) watch(a);
+  await advance(8100);
+  assert.equal(calls.filter(x => !x.empty).length, 65);
+  assert.equal(calls.filter(x => x.empty).length, 3);
+  assert.equal(a.frames.filter(x => x === 9000).length, 65);
+  assert.equal(a.frames.filter(x => x === 13000).length, 65);
+});
