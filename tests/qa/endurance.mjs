@@ -30,6 +30,8 @@ const config = {
   POST_WAVES: 1,
   PRIOR_HITS: users,
   IDLE_PUSH: 1,
+  PROBE_VERSION: 2,
+  PROFILE_WRITES: 0,
   CADENCE_MS: 5000,
   CONNECT_BATCH: 128,
   ACTIVE_BATCH: 512,
@@ -49,6 +51,8 @@ assert(
 assert(users > questions && questions > 0 && config.PRIOR_HITS >= 0);
 assert(
   [0, 1].includes(config.IDLE_PUSH) &&
+    [1, 2].includes(config.PROBE_VERSION) &&
+    [0, 1].includes(config.PROFILE_WRITES) &&
     reserve > 0 &&
     seconds > 0 &&
     cadence > 0,
@@ -313,6 +317,8 @@ child.once("close", (code, signal) => {
       r.activeBatch === config.ACTIVE_BATCH &&
       r.batch === config.CONNECT_BATCH &&
       r.pipeline === config.PIPELINE &&
+      r.probeVersion === config.PROBE_VERSION &&
+      r.profileWrites === !!config.PROFILE_WRITES &&
       r.priorHits === config.PRIOR_HITS &&
       (r.idlePush ?? false) === !!config.IDLE_PUSH &&
       r.realKeys === true &&
@@ -331,6 +337,7 @@ child.once("close", (code, signal) => {
     activity:
       active(s) &&
       covered(s) &&
+      (!config.IDLE_PUSH || m.postSync?.expiredRenewals === 0) &&
       m.postSync?.recent === users &&
       m.postSync?.acks === users,
     cadence: s.cadenceMet === true,

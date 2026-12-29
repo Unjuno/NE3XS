@@ -1,4 +1,4 @@
-import {rememberQuiet,forgetQuiet,coveredEpochs} from "./quiet.mjs";
+import {rememberQuiet,forgetQuiet,coveredEpochs,scheduleExtra} from "./quiet.mjs";
 import {claimPriority} from "./extra-slot.mjs";
 import {stage,readMedia,sweepMedia} from "./post-media.mjs";
 import {changes as changedRows,merge as mergeRows,snapshot as rowSnapshot,prior,retain} from "./row-delta.mjs";
@@ -590,6 +590,97 @@ function wakeUpdate(env, user, reply) {
   wake(env.hub, "notify", user, reply);
 }
 
+const blocked =
+  "not exists(select 1 from blocks where (u=prompts.u and v=?) or (v=prompts.u and u=?))";
+const escrow = `coalesce((select micro from emp_balance where account='esc:'||prompts.id),0)`;
+const earnedSQL =
+  "exists(select 1 from movements where dst=? and kind='mine')";
+
+// Use the same visibility, media, history and event projections for ordinary
+// reads and the bounded first-reply projection inside authenticated preflight.
+// Only a separate statement needs to re-check the preflight revision.
+function snapshotQueries(u,now,ack,delta,cached,me,aged){
+  const visible="prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0)";
+  // The revision journal is bounded to 12 entries. Bind IDs directly:
+  // no JSON virtual table or second lookup by rowid for a single reply.
+  const marks=set=>Array(set.size).fill("?").join(",");
+  const promptFilter=delta?"prompts.id in ("+marks(delta.ps)+")":visible;
+  const promptArgs=delta?[...delta.ps]:[u,u];
+  const replyFilter=delta ? "(" + [
+    delta.threads.size && "r.p in ("+marks(delta.threads)+")",
+    delta.rs.size && "r.id in ("+marks(delta.rs)+")"
+  ].filter(Boolean).join(" or ")+")" : visible;
+  const replyArgs=delta?[...delta.threads,...delta.rs]:[u,u];
+  const skip=delta && !delta.ps.size;
+  const skipReplies=delta && !delta.rs.size && !delta.threads.size;
+  const validate=me && (delta||cached);
+  return [
+    skip ? null : Array.of(
+      "select prompts.rowid _pos,(closed=0 and expires>unixepoch() and prompts.u<>? and case when prompts.kind='adaptive' then 1 else not exists(select 1 from responses already where already.p=prompts.id and already.u=?) end) _rank,(select iif(recipient is null,1,2) from opinion_queue where p=prompts.id) opinion,(select deadline from opinion_queue where p=prompts.id and recipient=?) extraUntil,case when prompts.kind='adaptive' and prompts.u<>? and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id) then (select json_array(min(at)) from responses where p=prompts.id) end _wave,id,body,(select kinds from post_media where post=prompts.id and expires>unixepoch()) media,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,case when prompts.kind='adaptive' and inbox.at>=prompts.created+15 then inbox.at-prompts.created else 0 end rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,case when inbox.skip=0 then 1 else exists(select 1 from assignments where p=prompts.id and skip=0) end delivered,(select parent from branches where child=prompts.id and author=?) parent,prompts.u=? mine,(select micro from priority_offers o where o.p=prompts.id and o.recipient=? and not exists(select 1 from responses r where r.p=o.p and r.u=o.recipient)) reward," +
+        // Only pre-policy escrow is a manually releasable bounty.
+        `case when ${escrow}>0 and not exists(select 1 from limits where k='award:'||prompts.id) then ${escrow} else 0 end` +
+        " bounty from prompts left join assignments inbox on inbox.p=prompts.id and inbox.u=? where " + promptFilter + " and " +
+        "(prompts.u=? or (inbox.skip=0 and "+blocked+"))" +
+        " and expires>? order by (_rank and not covered) desc,created desc,prompts.rowid desc limit 40",
+      u,u,u, u,u,u,u,u,u,
+      ...promptArgs,
+      u,u,u,now-day,
+    ),
+    skipReplies ? null : Array.of(
+      "select r.rowid _pos,r.id,r.p,r.body,(select kinds from post_media where post=r.id and expires>unixepoch()) media,r.u=? mine,case when prompts.u=? then exists(select 1 from movements m where m.p=r.p and m.r=r.id and m.src=prompts.u and m.kind='tip') else 0 end tipped from responses r join prompts on prompts.id=r.p join assignments a on a.u=r.u and a.p=r.p where prompts.expires>? and " + replyFilter + " and " +
+        "(prompts.u=? or (r.u=? and a.skip=0 and "+blocked+"))" +
+        " and not exists(select 1 from blocks where (u=? and v=r.u) or (v=? and u=r.u)) order by r.rowid desc limit 300",
+      u,u,now-day,...replyArgs,
+      u,u,u,u,u,u,
+    ),
+    cached ? null : Array.of(
+      `select coalesce((select micro from emp_balance where account=?),0) balance,
+        coalesce((select sum(${escrow}) from prompts where u=?),0) reserved,
+        case when ? then 1 else ${earnedSQL} end unlocked`,
+      u,
+      u,
+      +aged,
+      u,
+    ),
+    cached ? null : Array.of(
+      // CHECK(src<>dst) makes the two index streams disjoint. SQLite
+      // merges them in descending time order, using id for ties.
+      `select kind,at,delta from (
+        select id,kind,at,-amount delta from movements where src=? and src!='mint'
+        union all
+        select id,kind,at,amount delta from movements where dst=?
+        order by at desc,id desc limit 25
+      )`,
+      u,u,
+    ),
+    // Same read transaction, one result for events, credential IDs and cache validation.
+    Array.of(`select
+      (select json_group_array(json_object('id',id,'p',p)) from
+        (select id,p from user_events where u=? and id>? order by id limit 100)) events,
+      (select json_group_array(id) from keys where u=?) ids,
+      ${validate ? "exists(select 1 from users where id=? and active=1 and stream_rev=? and coalesce((select v from config where k='erasure_epoch'),0)=?)" : "1"} valid`,
+      u,ack,u,...(validate?[u,me.stream_rev,me.erased]:[])),
+  ];
+}
+
+function packSnapshot(queries){
+  const fields=[
+    "_pos,_rank,opinion,extraUntil,_wave,id,body,media,context,lang,tag,kind,covered,rescue,dagRefs,dagVisible,level,pinned,trimmed,continuation,returningToMe,expires,closed,created,delivered,parent,mine,reward,bounty",
+    "_pos,id,p,body,media,mine,tipped","balance,reserved,unlocked","kind,at,delta","events,ids,valid"
+  ];
+  const args=[],names=[],columns=[],aliases=[];
+  queries.forEach((entry,i)=>{
+    if(!entry)return;
+    const [query,...values]=entry;
+    args.push(...values);
+    names.push(fields[i].split(","));
+    aliases.push("q"+i);
+    columns.push("(select json_group_array(json_array("+fields[i]+")) from ("+query+"))");
+  });
+  return {args,columns,aliases,decode:parts=>parts.map((rows,i)=>rows.map(
+    values=>Object.fromEntries(names[i].map((key,j)=>[key,values[j]]))))};
+}
+
 export async function api(req, env) {
   const metrics = req.method === "GET" && new URL(req.url).pathname === "/api/sync/events" &&
     Math.random() < 0.01 ? sampleSync(env.DB, env.stream ? "ws" : "http") : null;
@@ -739,7 +830,7 @@ async function handle(req, env, usage) {
   const aliasHit=priorAlias && priorAlias.sid===sid && now>=priorAlias.at && now-priorAlias.at<15;
   const needsAlias=path!=="mode" && path!=="viewed" && path!=="upload" && path!=="files";
   const readAlias=needsAlias && !aliasHit;
-  let me, secret, net, previous, preflightSize, replyParent;
+  let me, secret, net, previous, preflightSize, replyParent, ownerProjection;
   if (path === "live/check" && !post) {
     if(usage){
       const shared=await admitSync(db,env.defer,sid,now,usage.date.toISOString().slice(0,7),"",null,[]);
@@ -893,6 +984,25 @@ async function handle(req, env, usage) {
     const localFrame=!usage && env.feed?.localHint && !env.hub;
     const batchCommand=post && ((usage && !env.feed) || localFrame) && (path==="prompt" || path==="reply")
       && id.safeParse(requestId).success;
+    // A notification is a scheduling hint only. For an unanswered, retained
+    // owner thread, fetch up to four replies in the quota statement itself.
+    // Revalidate ownership here and verify the journal before use below.
+    const cursor=sameWait && Number(url.searchParams.get("cursor")??0);
+    if(localFrame && sameWait && env.notified && env.socketActor && !composing &&
+       !url.searchParams.has("work") && Number.isSafeInteger(cursor) && cursor>=0 &&
+       now<env.stream.rows?.until && now<env.stream.empView?.until &&
+       env.stream.rows.prompts.some(p=>p.id===watching && p.mine && p.kind==="adaptive" &&
+         !p.closed && !p.covered && p.delivered && p.context==="[]")){
+      const thread=new Set([watching]);
+      ownerProjection=packSnapshot(snapshotQueries(env.socketActor,now,cursor,
+        {ps:thread,threads:thread,rs:new Set()},true));
+      fields.push("ownerRows");
+    }
+    const ownerColumn=ownerProjection ? `,case when a.id=? and a.mode='ask'
+      and exists(select 1 from prompts where id=? and u=a.id and closed=0 and expires>unixepoch()
+        and kind='adaptive' and context='[]')
+      and not exists(select 1 from responses where p=? limit 1 offset 4)
+      then cast(json_array(${ownerProjection.columns.join(",")}) as text) end ownerRows` : "";
     const commonFields=fields.slice();
     if(parent)fields.push("replyOwner");
     if(command)fields.push("cachedHash","cachedResult");
@@ -916,7 +1026,7 @@ async function handle(req, env, usage) {
                 and not exists(select 1 from responses where p=h.id)
                 and not exists(select 1 from assignments where p=h.id and u=a.id))${sameWait?" end":""} offerable`
             : "") +
-          (packed?"":parent) +
+          ownerColumn + (packed?"":parent) +
           (views ? ",(select json_group_array(r.u) from responses r join prompts p on p.id=r.p where r.id in (select value from json_each(?)) and p.u=a.id and r.u<>a.id) viewTarget" : path==="viewed" ? ",(select json_object('r',r.u,'p',p.u) from responses r join prompts p on p.id=r.p where r.id=?) viewTarget" : "") +
           (command && !packed
             ? ",ik.h cachedHash,ik.result cachedResult" +
@@ -929,6 +1039,7 @@ async function handle(req, env, usage) {
         ...(idleTick?[now-5,now-10]:[]),
         ...(watchLive ? [watching] : []),
         ...(sameWait ? [now-5,recentSeen] : []),
+        ...(ownerProjection?[env.socketActor,watching,watching,...ownerProjection.args]:[]),
         ...(parent ? [b.p] : []),
         ...(path==="viewed"?[views?JSON.stringify(views):b.r]:[]),
         ...(command ? [requestId] : []),
@@ -1347,13 +1458,10 @@ async function handle(req, env, usage) {
     await db.batch(tx);
     return json({ ok: true }, 200, cookie(token));
   }
-  const blocked =
-    "not exists(select 1 from blocks where (u=prompts.u and v=?) or (v=prompts.u and u=?))";
   const access =
     "(prompts.u=? or (exists(select 1 from assignments where p=prompts.id and u=? and skip=0) and " +
     blocked +
     "))";
-  const escrow = `coalesce((select micro from emp_balance where account='esc:'||prompts.id),0)`;
   const refund = (where, ...args) =>
     sql(
       "insert into movements select lower(hex(randomblob(16))),'esc:'||id,u," +
@@ -1909,8 +2017,6 @@ async function handle(req, env, usage) {
       u,
     ).run();
   }
-  const earnedSQL =
-    "exists(select 1 from movements where dst=? and kind='mine')";
   const aged = me.created <= now - day;
   async function lookup(ids) {
     if (!ids.length) return new Map();
@@ -2243,9 +2349,10 @@ async function handle(req, env, usage) {
         ${pool} and prompts.id=?`,await aliasFor(pick)(u),u,presenceArg(),pick.id).run();
     }
     // Count available people, not the number of messages they have sent.
-    let target=1, extraSlots=0;
+    let target=1, extraSlots=0, marketMeasured=false;
     const calculateMarket=!pressure && capacity.goal>1 && me.mode==="answer";
     async function measureMarket(){
+      marketMeasured=true;
       // A database-generated generation covers all workers. Never trust a client revision.
       const members=liveIds ? presenceArg() : null;
       const marketKey=JSON.stringify([me.marketEpoch,me.lang,members]);
@@ -2301,7 +2408,10 @@ async function handle(req, env, usage) {
     // Only a heartbeat may actually dispatch. Other reads need the market
     // only when a visible, open question has a second wave to display.
     const windows=[0,0,300,600,1200,1800];
-    if(calculateMarket && heartbeat && !noQuestions)await measureMarket();
+    // The primary dispatch and the legacy queue have already run.
+    // Limit only the optional attempt to add a new secondary assignment.
+    if(calculateMarket && heartbeat && !noQuestions && scheduleExtra(env,now))
+      await measureMarket();
     let seconds=windows[target];
     const extraUntil=target>1 ? `case when prompts.kind='adaptive'
       and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id)
@@ -2360,85 +2470,20 @@ async function handle(req, env, usage) {
     const empChanges=changedRows(prev,me,empScope,now);
     const cached=empChanges && !empChanges.threads.size ? prev : null;
     const readState=async (delta,cached)=>{
-      const visible="prompts.id in (select id from prompts where u=? union all select p from assignments where u=? and skip=0)";
-      // The revision journal is bounded to 12 entries. Bind IDs directly:
-      // no JSON virtual table or second lookup by rowid for a single reply.
-      const marks=set=>Array(set.size).fill("?").join(",");
-      const promptFilter=delta?"prompts.id in ("+marks(delta.ps)+")":visible;
-      const promptArgs=delta?[...delta.ps]:[u,u];
-      const replyFilter=delta ? "(" + [
-        delta.threads.size && "r.p in ("+marks(delta.threads)+")",
-        delta.rs.size && "r.id in ("+marks(delta.rs)+")"
-      ].filter(Boolean).join(" or ")+")" : visible;
-      const replyArgs=delta?[...delta.threads,...delta.rs]:[u,u];
-      const skip=delta && !delta.ps.size;
-      const skipReplies=delta && !delta.rs.size && !delta.threads.size;
-      const queries=[
-        skip ? null : Array.of(
-          "select prompts.rowid _pos,(closed=0 and expires>unixepoch() and prompts.u<>? and case when prompts.kind='adaptive' then 1 else not exists(select 1 from responses already where already.p=prompts.id and already.u=?) end) _rank,(select iif(recipient is null,1,2) from opinion_queue where p=prompts.id) opinion,(select deadline from opinion_queue where p=prompts.id and recipient=?) extraUntil,case when prompts.kind='adaptive' and prompts.u<>? and prompts.context='[]' and not exists(select 1 from follow_routes where child=prompts.id) then (select json_array(min(at)) from responses where p=prompts.id) end _wave,id,body,(select kinds from post_media where post=prompts.id and expires>unixepoch()) media,context,lang,tag,kind,(kind='adaptive' and exists(select 1 from responses where p=prompts.id)) covered,case when prompts.kind='adaptive' and inbox.at>=prompts.created+15 then inbox.at-prompts.created else 0 end rescue,(select refs from dag_paths where child=prompts.id) dagRefs,(select visible from dag_paths where child=prompts.id) dagVisible,coalesce((select tier from context_plans where child=prompts.id),0) level,(select visible_pins from context_plans where child=prompts.id) pinned,coalesce((select trimmed from follow_context where child=prompts.id),0) trimmed,exists(select 1 from follow_routes where child=prompts.id) continuation,exists(select 1 from follow_routes where child=prompts.id and preferred=?) returningToMe,expires,closed,created,case when inbox.skip=0 then 1 else exists(select 1 from assignments where p=prompts.id and skip=0) end delivered,(select parent from branches where child=prompts.id and author=?) parent,prompts.u=? mine,(select micro from priority_offers o where o.p=prompts.id and o.recipient=? and not exists(select 1 from responses r where r.p=o.p and r.u=o.recipient)) reward," +
-            // Only pre-policy escrow is a manually releasable bounty.
-            `case when ${escrow}>0 and not exists(select 1 from limits where k='award:'||prompts.id) then ${escrow} else 0 end` +
-            " bounty from prompts left join assignments inbox on inbox.p=prompts.id and inbox.u=? where " + promptFilter + " and " +
-            "(prompts.u=? or (inbox.skip=0 and "+blocked+"))" +
-            " and expires>? order by (_rank and not covered) desc,created desc,prompts.rowid desc limit 40",
-          u,u,u, u,u,u,u,u,u,
-          ...promptArgs,
-          u,u,u,now-day,
-        ),
-        skipReplies ? null : Array.of(
-          "select r.rowid _pos,r.id,r.p,r.body,(select kinds from post_media where post=r.id and expires>unixepoch()) media,r.u=? mine,case when prompts.u=? then exists(select 1 from movements m where m.p=r.p and m.r=r.id and m.src=prompts.u and m.kind='tip') else 0 end tipped from responses r join prompts on prompts.id=r.p join assignments a on a.u=r.u and a.p=r.p where prompts.expires>? and " + replyFilter + " and " +
-            "(prompts.u=? or (r.u=? and a.skip=0 and "+blocked+"))" +
-            " and not exists(select 1 from blocks where (u=? and v=r.u) or (v=? and u=r.u)) order by r.rowid desc limit 300",
-          u,u,now-day,...replyArgs,
-          u,u,u,u,u,u,
-        ),
-        cached ? null : Array.of(
-          `select coalesce((select micro from emp_balance where account=?),0) balance,
-            coalesce((select sum(${escrow}) from prompts where u=?),0) reserved,
-            case when ? then 1 else ${earnedSQL} end unlocked`,
-          u,
-          u,
-          +aged,
-          u,
-        ),
-        cached ? null : Array.of(
-          // CHECK(src<>dst) makes the two index streams disjoint. SQLite
-          // merges them in descending time order, using id for ties.
-          `select kind,at,delta from (
-            select id,kind,at,-amount delta from movements where src=? and src!='mint'
-            union all
-            select id,kind,at,amount delta from movements where dst=?
-            order by at desc,id desc limit 25
-          )`,
-          u,u,
-        ),
-        // Same read transaction, one result for events, credential IDs and cache validation.
-        Array.of(`select
-          (select json_group_array(json_object('id',id,'p',p)) from
-            (select id,p from user_events where u=? and id>? order by id limit 100)) events,
-          (select json_group_array(id) from keys where u=?) ids,
-          ${delta||cached ? "exists(select 1 from users where id=? and active=1 and stream_rev=? and coalesce((select v from config where k='erasure_epoch'),0)=?)" : "1"} valid`,
-          u,ack,u,...(delta||cached?[u,me.stream_rev,me.erased]:[])),
-      ];
-      // Same parameterized queries for both paths. A small delta fits one D1 row.
-      // Keep large histories separate to avoid the per-row size limit.
+      // No dispatch, offer, erasure, wallet change or other thread since
+      // this authorized snapshot. The entire previously empty thread fits.
+      const inline=ownerProjection && me.ownerRows && waiting && !heartbeat &&
+        cached && delta?.ps.size===1 && delta.ps.has(waitFor) &&
+        !delta.threads.size && delta.rs.size>0 && delta.rs.size<=4;
+      const queries=inline ? null : snapshotQueries(u,now,ack,delta,cached,me,aged);
       let parts;
-      if(delta && delta.ps.size<=4 && !delta.threads.size && delta.rs.size<=4){
-        const fields=[
-          "_pos,_rank,opinion,extraUntil,_wave,id,body,media,context,lang,tag,kind,covered,rescue,dagRefs,dagVisible,level,pinned,trimmed,continuation,returningToMe,expires,closed,created,delivered,parent,mine,reward,bounty",
-          "_pos,id,p,body,media,mine,tipped","balance,reserved,unlocked","kind,at,delta","events,ids,valid"
-        ];
-        const args=[],names=[],columns=[];
-        queries.forEach((entry,i)=>{
-          if(!entry)return;
-          const [query,...values]=entry;
-          args.push(...values);
-          names.push(fields[i].split(","));
-          columns.push("(select json_group_array(json_array("+fields[i]+")) from ("+query+")) as q"+i);
-        });
-        const result=await one("select "+columns.join(","),...args);
-        parts=queries.flatMap((entry,i)=>entry?[JSON.parse(result["q"+i])]:[])
-          .map((rows,i)=>rows.map(values=>Object.fromEntries(names[i].map((key,j)=>[key,values[j]]))));
+      if(inline){
+        parts=ownerProjection.decode(JSON.parse(me.ownerRows));
+      }else if(delta && delta.ps.size<=4 && !delta.threads.size && delta.rs.size<=4){
+        // Same parameterized queries for both paths. A small delta fits one D1 row.
+        const {args,columns,aliases,decode}=packSnapshot(queries);
+        const result=await one("select "+columns.map((q,i)=>q+" as "+aliases[i]).join(","),...args);
+        parts=decode(aliases.map(key=>JSON.parse(result[key])));
       }else{
         // Keep unbounded text rows separate. Pack only the bounded EMP
         // projection with the tail, in the same consistent batch.
@@ -2456,8 +2501,8 @@ async function handle(req, env, usage) {
           parts.push([{balance,reserved,unlocked}],JSON.parse(tail.h).map(([kind,at,delta])=>({kind,at,delta})),[tail]);
         }
       }
-      if(skip)parts.unshift([]);
-      if(skipReplies)parts.splice(1,0,[]);
+      if(queries && !queries[0])parts.unshift([]);
+      if(queries && !queries[1])parts.splice(1,0,[]);
       if(cached)parts.splice(2,0,[cached.wallet],cached.history);
       const [tail]=parts.pop();
       parts.push(JSON.parse(tail.events),JSON.parse(tail.ids),tail.valid?[1]:[]);
@@ -2485,7 +2530,7 @@ async function handle(req, env, usage) {
     if(env.stream)env.stream.empView=empView;
     if(saved && delta)saved.until=Math.min(saved.until,base.until);
     if(env.stream)env.stream.rows=saved;
-    if(calculateMarket && (!heartbeat || noQuestions) && rows.prompts.some(p=>
+    if(calculateMarket && !marketMeasured && rows.prompts.some(p=>
       p._wave && !p.extraUntil && p.covered && !p.closed && p.expires>now &&
       !p.mine && !rows.replies.some(r=>r.mine && r.p===p.id))){
       await measureMarket();

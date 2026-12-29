@@ -48,6 +48,9 @@ const pipeline = Number(process.env.PIPELINE ?? 1);
 assert(Number.isSafeInteger(pipeline) && pipeline >= 1 && pipeline <= 8);
 const mixed = process.env.MIXED === "1";
 const idlePush = process.env.IDLE_PUSH === "1";
+const probeVersion = Number(process.env.PROBE_VERSION ?? 2);
+assert([1, 2].includes(probeVersion));
+const profileWrites = process.env.PROFILE_WRITES === "1";
 const postWaves = Number(process.env.POST_WAVES ?? 1);
 assert(
   Number.isSafeInteger(postWaves) &&
@@ -96,6 +99,8 @@ const info = {
   soakSeconds,
   mixed,
   idlePush,
+  probeVersion,
+  profileWrites,
   cadenceMs,
   activeRounds,
   socketViews,
@@ -119,6 +124,8 @@ async function exercise(worker, data, env, ctx) {
     soakSeconds,
     mixed,
     idlePush,
+    probeVersion,
+    profileWrites,
     postWaves,
     cadenceMs,
     quietMs,
@@ -192,6 +199,45 @@ async function exercise(worker, data, env, ctx) {
       }
     },
   };
+  // Optional decomposition by initiating statement, including trigger
+  // and index work. SQL, IDs and bind values never enter a report.
+  if (profileWrites) {
+    const base = bindings.DB, raw = new WeakMap();
+    const writes = m.writeRows = {};
+    const record = (result, category) => {
+      const rows = result.meta?.rows_written;
+      if (rows) writes[category] = (writes[category] || 0) + rows;
+      return result;
+    };
+    function wrap(stmt, category) {
+      const proxy = {
+        bind: (...args) => wrap(stmt.bind(...args), category),
+        all: async (...args) => record(await stmt.all(...args), category),
+        run: async (...args) => record(await stmt.run(...args), category),
+      };
+      raw.set(proxy, { stmt, category });
+      return proxy;
+    }
+    bindings.DB = {
+      async batch(entries) {
+        const parts = entries.map(x => raw.get(x));
+        const results = await base.batch(parts.map(x => x.stmt));
+        return results.map((r, i) => record(r, parts[i].category));
+      },
+      prepare(sql) {
+        const kind = /^update users (?:not indexed )?set seen=/i.test(sql)
+          ? "presence"
+          : /^insert (?:or \w+ )?into limits/i.test(sql)
+            ? "quota"
+            : /^delete from limits/i.test(sql)
+              ? "prune"
+              : /^insert into request_meter/i.test(sql)
+                ? "meter"
+                : "other";
+        return wrap(base.prepare(sql), kind);
+      },
+    };
+  }
   const origin = "https://example.org";
   const headers = (token) => ({
     Origin: origin,
@@ -396,11 +442,11 @@ async function exercise(worker, data, env, ctx) {
           !c.queued &&
           Number.isSafeInteger(body) &&
           body > 5000 &&
-          body <= 20000
+          body <= (probeVersion === 2 ? 28000 : 20000)
         ) {
           c.grant = c.issued + body;
           if (c.grant > Date.now()) {
-            evidence(c, Date.now());
+            evidence(c, Date.now(), "proof");
             if (stage === "registration")
               m.rampProofs = (m.rampProofs || 0) + 1;
             if (stage === "soak") m.soak.proofs++;
@@ -441,7 +487,7 @@ async function exercise(worker, data, env, ctx) {
   }
   async function connect(i) {
     const res = await worker.fetch(
-      new Request(origin + "/api/live?q=1" + (idlePush ? "&probe=1" : ""), {
+      new Request(origin + "/api/live?q=1" + (idlePush ? "&probe=" + probeVersion : ""), {
         headers: {
           ...headers(actors[i][1]),
           Upgrade: "websocket",
@@ -510,12 +556,17 @@ async function exercise(worker, data, env, ctx) {
       readStartToVisibleMs: summary(readToVisible),
     };
   }
-  function evidence(c, now) {
+  function evidence(c, now, kind = "ack") {
     if (c.evidence && stage === "soak") {
       const gap = now - c.evidence;
       m.soak.maxEvidenceGapMs = Math.max(m.soak.maxEvidenceGapMs, gap);
-      if (gap > 5000) m.soak.over5s++;
+      const transition = c.lastKind + "To" + kind;
+      const pair = m.soak.gaps[transition] ??= { count: 0, max: 0, over5s: 0 };
+      pair.count++;
+      pair.max = Math.max(pair.max, gap);
+      if (gap > 5000) { pair.over5s++; m.soak.over5s++; }
     }
+    c.lastKind = kind;
     c.evidence = now;
   }
   // Drive the client deadlines independently of the server, including
@@ -544,8 +595,8 @@ async function exercise(worker, data, env, ctx) {
       c.checked + (c.p && !firstReply.has(c.p) ? 2000 : 5000),
     );
   }
-  function plan(c) {
-    const due = Math.max(cursor + 1, Math.ceil(nextRead(c) / step));
+  function plan(c, after = 0) {
+    const due = Math.max(cursor + 1, Math.ceil(Math.max(after, nextRead(c)) / step));
     let q = deadlines.get(due);
     if (!q) deadlines.set(due, (q = []));
     q.push(c);
@@ -565,7 +616,7 @@ async function exercise(worker, data, env, ctx) {
       }
       const c = bucket[index++];
       if (c.busy || c.pending || c.queued || now < nextRead(c)) {
-        plan(c);
+        plan(c, now + 1);
         continue;
       }
       periodic++;
@@ -768,6 +819,7 @@ async function exercise(worker, data, env, ctx) {
         proofs: 0,
         acks: 0,
         over5s: 0,
+        gaps: {},
         maxEvidenceGapMs: 0,
         maxReadGapMs: 0,
         peakBytes: initial.meta.size_after,
@@ -778,6 +830,10 @@ async function exercise(worker, data, env, ctx) {
         minResponders: initial.results[0].recentResponders,
       });
       stage = "soak";
+      if (profileWrites) {
+        m.registrationWriteRows = { ...m.writeRows };
+        for (const key in m.writeRows) m.writeRows[key] = 0;
+      }
       const began = Date.now();
       d1 = m.mixedD1 = tally();
       posting = post();
@@ -862,7 +918,7 @@ async function exercise(worker, data, env, ctx) {
               statements: d1.statements,
             }),
           );
-        if (i % 12 === 0) console.warn("soak progress", JSON.stringify(stats));
+        if (i <= 12 || i % 12 === 0) console.warn("soak progress", JSON.stringify(stats));
       }
       await drain();
       stats.elapsedMs = Date.now() - began;
@@ -972,6 +1028,11 @@ async function exercise(worker, data, env, ctx) {
     }
     while (active || Date.now() - last < quietMs) await delay(10);
     m.burstMs = last - start;
+    if (profileWrites && idlePush) {
+      m.mixedWriteRows = { ...m.writeRows };
+      check(Object.values(m.mixedWriteRows).reduce((a,b)=>a+b,0) === d1.rowsWritten, "write profile discrepancy");
+      for (const key in m.writeRows) m.writeRows[key] = 0;
+    }
     stage = "reconcile";
     check(d1.statements > 0 && !d1.missing, "burst counters");
     if (mixed)
@@ -1120,7 +1181,15 @@ async function exercise(worker, data, env, ctx) {
     check(!d1.missing, "reconciliation counters");
     if (postSync) {
       stage = "postSync";
+      // Finish the oldest leases first. Recheck the renewal witness after
+      // the terminal round, not just at the last five-second sample.
+      if (idlePush) clients.sort((a, b) => a.checked - b.checked);
       m.postSync = await round();
+      if (idlePush) {
+        m.postSync.expiredRenewals = (await env.DB
+          .prepare("select count(*) n from qa_lapse").first()).n;
+        check(!m.postSync.expiredRenewals, "expired during terminal audit");
+      }
     }
     check(!m.closed && m.sent === m.acked && !d1.missing, "final frame audit");
     m.openAtEnd = clients.reduce(
@@ -1291,6 +1360,8 @@ try {
       soakSeconds,
       mixed,
       idlePush,
+      probeVersion,
+      profileWrites,
       postWaves,
       cadenceMs,
       quietMs,

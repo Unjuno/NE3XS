@@ -1006,7 +1006,7 @@ function liveRead(path, body, token, launch = false) {
     if (launch && hasLiveTab()) return null;
     try {
       const s = (streamSocket = new WebSocket(
-        "wss://" + location.host + "/api/live?q=1&ui=simple&probe=1",
+        "wss://" + location.host + "/api/live?q=1&ui=simple&probe=2",
       ));
       const openedAt = Date.now();
       s.addEventListener("open",()=>{
@@ -1031,7 +1031,7 @@ function liveRead(path, body, token, launch = false) {
             // Bound from our request start. A late frame cannot prolong
             // eligibility. Only a real read can advance s.checked.
             if(s.probeKey>0 && status===s.probeKey && !s.dirty && !document.hidden &&
-                Number.isSafeInteger(body) && body>5000 && body<=20000)
+                Number.isSafeInteger(body) && body>5000 && body<=28000)
               s.probeUntil=s.probeStart+body;
             return;
           }
@@ -4060,7 +4060,7 @@ async function loop() {
      !data.prompts.length && !data.replies.length && streamSocket?.readyState===1){
     const age=Date.now()-streamSocket.checked;
     if(mode==="answer" && data.pressure<3 && streamSocket.localHint &&
-       !streamSocket.dirty && age>=0 && age<20000 && streamSocket.probeUntil>Date.now()){
+       !streamSocket.dirty && age>=0 && age<28000 && streamSocket.probeUntil>Date.now()){
       setTimeout(loop,Math.min(500,streamSocket.probeUntil-Date.now()));
       return;
     }

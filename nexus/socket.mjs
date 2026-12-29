@@ -215,7 +215,8 @@ export async function socket(req, env) {
     };
   }
   const compact=url.searchParams.get('q')==='1';
-  const probe = compact && url.searchParams.get("probe")==="1";
+  const v2 = compact && url.searchParams.get("probe")==="2";
+  const probe = v2 || compact && url.searchParams.get("probe")==="1";
   let unprobe;
   const cancelProbe=()=>{unprobe?.();unprobe=null;};
   const subscribe=(key)=>{
@@ -224,7 +225,7 @@ export async function socket(req, env) {
       if(closed||queued)return;
       if(!offset)queued=true;
       server.send(offset?JSON.stringify(["quiet",key,offset]):'["dirty"]');
-    });
+    },v2);
   };
   const channel=env.notices ?? env.feed;
   let owner;
@@ -300,7 +301,7 @@ export async function socket(req, env) {
       if (!write) queued = false;
       if(incremental && base>0 && base===sentVersion && !notified &&
          path==="sync/events?cursor=0" && env.feed?.localHint && !env.hub && !env.syncPool){
-        const ack=await quietRead(env,stream,Date.now()-checked>=(probe ? 55000 : 60000));
+        const ack=await quietRead(env,stream,Date.now()-checked>=(v2 ? 30000 : probe ? 55000 : 60000),v2);
         if(ack){
           let message = Date.now();
           if(typeof ack==="object"){
@@ -315,7 +316,7 @@ export async function socket(req, env) {
           return;
         }
       }
-      let runtime = env;
+      let runtime = notified && incremental && !write ? { ...env, notified:true } : env;
       if(Date.now()-checked>=60000){
         if(write){
           await refreshPressure(env.DB);

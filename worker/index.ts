@@ -156,6 +156,15 @@ function page(nonce: string, signed: boolean, cookie: string) {
 }
 const signedStyles = `'sha256-${app.style}' 'sha256-${app.fallback}'`;
 
+// Opaque identities let handlers share a timer only within the very
+// same execution. Never store the context in a DB-scoped batch.
+const runs = new WeakMap<ExecutionContext, object>();
+function executionTag(ctx?: ExecutionContext) {
+  if (!ctx) return undefined;
+  if (!runs.has(ctx)) runs.set(ctx, {});
+  return runs.get(ctx);
+}
+
 const worker = {
   async fetch(
     request: Request,
@@ -209,6 +218,7 @@ const worker = {
     const runtime = {
       DB: db,
       syncPool: pool,
+      runTag: channel === "socket" ? executionTag(execution) : undefined,
       BUCKET: Reflect.get(env,"BUCKET"),
       defer: execution ? (job:Promise<unknown>)=>execution.waitUntil(job) : undefined,
       batchUpgrade: true,

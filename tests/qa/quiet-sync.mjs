@@ -7,7 +7,12 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID as uuid } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setImmediate as turn } from "node:timers/promises";
-import { rememberQuiet, watchQuiet } from "../../nexus/quiet.mjs";
+import {
+  quietRead,
+  rememberQuiet,
+  watchQuiet,
+  scheduleExtra,
+} from "../../nexus/quiet.mjs";
 import { api } from "../../nexus/api.mjs";
 import { socket } from "../../nexus/socket.mjs";
 import { database } from "../db.mjs";
@@ -453,7 +458,7 @@ test("a rising budget level sends a versioned delta, then normal reads recover m
 // from on-time checks without assuming a particular timer interval.
 function probes(t) {
   const { DB, seed, sql } = fixture(t, ["Date", "setTimeout"]);
-  const headroom = { read: () => ({ goal: 1 }) };
+  const headroom = { enter() {}, leave() {}, read: () => ({ goal: 1 }) };
   function reader() {
     const { id, sid } = seed();
     const me = sql(`select *,
@@ -483,8 +488,8 @@ function probes(t) {
       },
       Date.now() / 1000,
     );
-    const watch = (checked = Date.now()) =>
-      watchQuiet(env, stream, checked, (offset) => frames.push(offset));
+    const watch = (checked = Date.now(), v2 = false) =>
+      watchQuiet(env, stream, checked, (offset) => frames.push(offset), v2);
     return { id, sid, stream, env, frames, watch };
   }
   async function advance(ms) {
@@ -752,7 +757,10 @@ test("removing 0046 during a watch forces full membership checks, including on t
   await advance(8000);
   assert.equal(scans(), 1);
   const migration = readFileSync("drizzle/0046_quiet_wakeup.sql", "utf8");
-  const rollback = readFileSync("scripts/rollback/0046_quiet_wakeup.sql", "utf8");
+  const rollback = readFileSync(
+    "scripts/rollback/0046_quiet_wakeup.sql",
+    "utf8",
+  );
   DB.raw.exec(rollback);
   assert.equal(
     sql("select count(*) n from sqlite_master where name like 'quiet_%'").get()
@@ -771,4 +779,103 @@ test("removing 0046 during a watch forces full membership checks, including on t
   DB.raw.exec(migration);
   assert.deepEqual(sql("pragma foreign_key_check").all(), []);
   assert.equal(sql("pragma integrity_check").get().integrity_check, "ok");
+});
+
+test("v2 hints expire by 28s, do not count as reads and never cover a revoked session", async (t) => {
+  const { reader, sql, advance } = probes(t);
+  const a = reader(),
+    b = reader();
+  const calls = async () => {
+    const answers = [a, b].map((r) => quietRead(r.env, r.stream, false, true));
+    await advance(300);
+    return Promise.all(answers);
+  };
+  assert.deepEqual(await calls(), [true, true]);
+  const read = sql("select sum(n) n from limits where k like '%:r%'");
+  assert.equal(read.get().n, 2);
+  const seen = sql("select max(seen) n from users").get().n;
+  for (const r of [a, b]) r.watch(Date.now(), true);
+  await advance(18000);
+  assert.equal(a.frames.length, 5);
+  sql("delete from sessions where id=?").run(a.sid);
+  await advance(11000);
+  assert.equal(a.frames.at(-1), 0);
+  assert.equal(b.frames.length, 7);
+  assert.equal(b.frames.at(-1), 28000);
+  assert.equal(sql("select max(seen) n from users").get().n, seen);
+  assert.equal(read.get().n, 2);
+  assert.deepEqual(await calls(), [false, true]);
+  assert.equal(read.get().n, 3);
+  assert.equal(sql("select seen from users where id=?").get(a.id).seen, seen);
+  assert(sql("select seen from users where id=?").get(b.id).seen > seen);
+});
+
+test("v2 never reuses an admission with a short session, a changed actor or exhausted quota", async (t) => {
+  const { reader, sql, advance } = probes(t);
+  const a = reader(),
+    b = reader(),
+    c = reader(),
+    d = reader();
+  sql("update sessions set expires=unixepoch()+32 where id=?").run(a.sid);
+  sql("update sessions set u=? where id=?").run(d.id, b.sid);
+  sql("insert into limits values(?,90,unixepoch()+120)").run(
+    c.id + ":r" + Math.floor(Date.now() / 60000),
+  );
+  const jobs = [a, b, c, d].map((r) => quietRead(r.env, r.stream, false, true));
+  await advance(300);
+  assert.deepEqual(await Promise.all(jobs), [false, false, false, true]);
+  assert.equal(
+    sql("select sum(n) n from limits where k like '%:r%'").get().n,
+    91,
+  );
+  sql("update config set v=unixepoch() where k='gc'").run();
+  d.watch(Date.now(), true);
+  await advance(30000);
+  assert.deepEqual(d.frames, []);
+});
+
+test("large-room secondary work rotates, recovers, and never hides a pending first invitation", async (t) => {
+  const { reader, sql, seed, advance } = probes(t);
+  const owner = seed("ja", "ask");
+  const a = reader();
+  const env = { ...a.env, stream: a.stream };
+  env.feed.subscribers = 2048;
+  const now = Date.now() / 1000;
+  for (let i = 0; i < 255; i++) assert(scheduleExtra(env, now));
+  for (let j = 0; j < 4; j++) {
+    let chosen = 0;
+    for (let i = 0; i < 64; i++) chosen += Number(scheduleExtra(env, now));
+    assert.equal(chosen, 1);
+  }
+  assert(scheduleExtra({ ...env, DB: {} }, now));
+  assert(
+    scheduleExtra(
+      { ...env, feed: { localHint: true, subscribers: 2047 } },
+      now,
+    ),
+  );
+  sql(
+    "insert into prompts values(?,?,'post','[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+3600,0)",
+  ).run(uuid(), owner.id);
+  a.watch(Date.now(), true);
+  await advance(4600);
+  assert.deepEqual(a.frames, []);
+  assert(scheduleExtra(env, now + 6));
+});
+
+test("v2 keeps shared and independent execution owners separate through cancellation", async (t) => {
+  const { reader, advance, sql } = probes(t);
+  const [a, b, c] = Array.from({ length: 3 }, reader);
+  a.env.runTag = b.env.runTag = {};
+  c.env.runTag = {};
+  a.watch(Date.now(), true);
+  const cancel = b.watch(Date.now(), true);
+  c.watch(Date.now(), true);
+  await advance(3700);
+  cancel();
+  sql("delete from sessions where id=?").run(c.sid);
+  await advance(27500);
+  assert.equal(a.frames.length, 7);
+  assert.equal(b.frames.length, 1);
+  assert.deepEqual(c.frames, [8500, 0]);
 });

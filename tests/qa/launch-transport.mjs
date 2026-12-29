@@ -172,7 +172,7 @@ test("signed-in launch uses one socket read and preserves the decoded base", asy
     ready = b.boot();
   assert.equal(
     b.opened[0].url,
-    "wss://example.test/api/live?q=1&ui=simple&probe=1",
+    "wss://example.test/api/live?q=1&ui=simple&probe=2",
   );
   b.opened[0].open();
   await turn();
@@ -493,7 +493,7 @@ test("a matching probe postpones only the empty poll, measured from the read sta
 
 test("late or malformed proofs cannot override a new read, a write, a hidden tab or a stopped subscription", async () => {
   const { b, socket, push, key } = await localResponder();
-  for (const offset of [5000, 5000.5, null, "8900", 20001]) {
+  for (const offset of [5000, 5000.5, null, "8900", 28001]) {
     push("quiet", key, offset);
     assert.equal(socket.probeUntil, 0);
   }

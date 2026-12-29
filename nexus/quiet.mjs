@@ -48,12 +48,12 @@ export function rememberQuiet(stream, sid, me, state, now) {
 // Expired presence does not imply expired authentication. A new validated
 // read can renew an old timestamp, but a zero reset or unserved root must
 // still go through normal routing. Never count the gap as active time.
-const admission = `insert into limits
+const admissionSQL = (extended) => `insert into limits
   select a.id||?,1,? from json_each(?) q
   cross join sessions s on s.id=q.key
   cross join users a on a.id=s.u
   where a.active=1 and a.mode='answer' and a.seen>0
-    and s.expires>unixepoch() and s.expires>?
+    and s.expires>unixepoch() and s.expires>?${extended ? "+32 and typeof(s.expires)='integer'" : ""}
     and q.value=a.id||json_array(a.stream_rev,a.lang,a.tags,a.cap)
     and not exists(select 1 from user_events where u=a.id)
     and coalesce((select v from config where k='premium'),0)=?
@@ -64,7 +64,10 @@ const admission = `insert into limits
     and ((select v from config where k='market_epoch')=? or
       not exists(select 1 from prompts where closed=0 and expires>unixepoch()
       and (?=0 or (kind!='follow' and (kind!='adaptive' or not exists(select 1 from responses where p=prompts.id))))))
-  on conflict(k) do update set n=n+1 where n<90 returning k,n`;
+  on conflict(k) do update set n=n+1 where n<90 returning k,n${extended ? ",(select v from config where k='quiet_epoch') epoch" : ""}`;
+const admission = admissionSQL(false);
+// Read the generation in the same statement as the authenticated debit.
+const extendedAdmission = admissionSQL(true);
 
 async function flush(scope, group, db) {
   // Only data crosses contexts. Each caller sends on its own socket.
@@ -96,7 +99,7 @@ async function flush(scope, group, db) {
     }
     const suffix = ":r" + minute;
     const { results } = await db
-      .prepare(admission)
+      .prepare(group.extended ? extendedAdmission : admission)
       .bind(
         suffix,
         now + 120,
@@ -116,6 +119,10 @@ async function flush(scope, group, db) {
       const slot = slots.get(actor);
       if (!slot || slot.ok) throw Error("unexpected read admission");
       slot.ok = true;
+      if (group.extended && row.epoch) {
+        slot.ticket.epoch = row.epoch;
+        slot.ticket.validUntil = now + 32;
+      }
       if (slot.ticket.seen <= now - 10) {
         seen[actor] = slot.ticket.rev;
         renew = true;
@@ -152,7 +159,8 @@ async function flush(scope, group, db) {
   } catch {
     group.failed = true;
   } finally {
-    for (const slot of slots.values()) slot.wake();
+    group.finished = true;
+    for (const slot of slots.values()) slot.done?.();
     if (metrics)
       console.info(
         "NE3XS sync",
@@ -161,7 +169,56 @@ async function flush(scope, group, db) {
   }
 }
 
-export async function quietRead(env, stream, sample) {
+// Optional second-wave discovery is expensive when a whole empty room
+// polls together. As for the existing HTTP burst policy, keep one ordinary
+// volunteer per 64 checks while saturated. Pick a fresh position to avoid
+// permanently excluding the same people. Every unanswered root, assignment,
+// change and queued offer still invalidates the negative read for everyone.
+const traffic = new WeakMap();
+function burst(scope, now, count) {
+  let window = traffic.get(scope);
+  if (!window) {
+    window = { second: now, count: 0, until: 0, pos: 0 };
+    traffic.set(scope, window);
+  }
+  if (window.second !== now) {
+    window.second = now;
+    window.count = 0;
+  }
+  window.count += count;
+  if (window.count >= 256) window.until = now + 5;
+  return window.until > now ? window : null;
+}
+
+function selectVolunteer(window) {
+  if (!window.pos) window.pick = Math.floor(Math.random() * 64);
+  const chosen = window.pos === window.pick;
+  window.pos = (window.pos + 1) % 64;
+  return chosen;
+}
+
+// Also cover ordinary post-reply/refill reads. Otherwise each automatic
+// reply can initiate another scan while the empty readers are throttled.
+// Do not change thresholds, prices or eligibility of existing offers.
+export function scheduleExtra(env, now) {
+  if (
+    !env.stream ||
+    env.hub ||
+    !env.feed?.localHint ||
+    !(env.feed.subscribers >= 2048)
+  )
+    return true;
+  const window = burst(env.DB.routingScope ?? env.DB, now, 1);
+  if (!window) return true;
+  const ticket = tickets.get(env.stream);
+  if (ticket?.volunteerUntil >= now) {
+    delete ticket.volunteerUntil;
+    return true;
+  }
+  return selectVolunteer(window);
+}
+
+export async function quietRead(env, stream, sample, extended = false) {
   const ticket = tickets.get(stream);
   if (
     !ticket ||
@@ -184,10 +241,17 @@ export async function quietRead(env, stream, sample) {
   const { sid, actor, signature, pressure, premium, erased } = ticket;
   monitor.enter();
   try {
+    const busy =
+      extended && env.feed?.subscribers >= 2048 && burst(scope, now, 1);
+    if (busy && !pressure && monitor.read().goal > 1 && selectVolunteer(busy)) {
+      ticket.volunteerUntil = now + 1;
+      return false;
+    }
     let group = windows.get(scope);
     if (
       !group ||
       group.now !== now ||
+      group.extended !== extended ||
       group.slots.size >= 192 ||
       group.bytes + signature.length > 48000 ||
       group.pressure !== pressure ||
@@ -197,10 +261,12 @@ export async function quietRead(env, stream, sample) {
       Object.hasOwn(group.input, sid)
     ) {
       group = {
+        extended,
         now,
         pressure,
         premium,
         erased,
+        runTag: env.runTag,
         slots: new Map(),
         input: Object.create(null),
         firstOnly: true,
@@ -212,20 +278,29 @@ export async function quietRead(env, stream, sample) {
       );
       env.defer?.(job);
     }
-    if (monitor.read().goal > 1 && !pressure) group.firstOnly = false;
+    if (monitor.read().goal > 1 && !pressure && !busy) group.firstOnly = false;
     if (sample) group.sample = true;
     group.input[sid] = signature;
     group.bytes += signature.length + 72;
     const slot = { ticket };
     group.slots.set(actor, slot);
-    let timer;
-    try {
-      await new Promise((resolve, reject) => {
-        slot.wake = resolve;
-        timer = setTimeout(() => reject(Error("read window expired")), 6000);
-      });
-    } finally {
-      clearTimeout(timer);
+    // A promise resolved by the SQL leader may run the continuation in
+    // that leader's workerd request. Each socket owns its own timer.
+    if (env.runTag && env.runTag === group.runTag) {
+      let timer;
+      try {
+        await new Promise((resolve, reject) => {
+          slot.done = resolve;
+          timer = setTimeout(() => reject(Error("read window expired")), 6000);
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const limit = Date.now() + 6000;
+    for (let ms = 3; !group.finished; ms = Math.min(ms * 2, 32)) {
+      if (Date.now() >= limit) throw Error("read window expired");
+      await wait(ms);
     }
     if (group.failed) throw Error("read window failed");
     if (!slot.ok) return false;
@@ -279,34 +354,52 @@ const checkQuiet = `select
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function probe(scope, group, db, monitor) {
   try {
-    for (let i = 1; i <= 4; i++) {
-      const due = group.start + 3900 * i;
+    // Leave room for a real read before the last proof ages out.
+    const interval = group.extended ? 3500 : 3900;
+    for (let i = 1; i <= (group.extended ? 7 : 4); i++) {
+      const due = group.start + interval * i;
       await wait(Math.max(1, due - Date.now()));
       if (watchers.get(scope) === group) watchers.delete(scope);
       if (!group.slots.size || Date.now() - due > 750) return;
-      const firstOnly = group.pressure > 0 || monitor.read().goal === 1;
+      const firstOnly =
+        group.pressure > 0 ||
+        monitor.read().goal === 1 ||
+        (group.large &&
+          !!burst(scope, Math.floor(Date.now() / 1000), group.slots.size));
       // Membership is sealed before the first SQL read. After that it can
       // only shrink. Stale IDs in this private argument are harmless until
       // the next rebuild, since delivery iterates the live slots only.
-      if (group.count !== group.slots.size) {
-        const input = Object.create(null);
-        for (const [sid, slot] of group.slots) input[sid] = slot.signature;
-        group.payload = JSON.stringify(input);
-        group.count = group.slots.size;
-      }
       const at = Date.now();
-      const result = await db
-        .prepare(checkQuiet)
-        .bind(
-          group.premium,
-          group.erased,
-          firstOnly ? (coveredEpochs.get(scope) ?? null) : null,
-          +firstOnly,
-          group.epoch ?? null,
-          group.expires ?? 0,
-          group.payload,
-        )
-        .first();
+      const query = (payload) =>
+        db
+          .prepare(checkQuiet)
+          .bind(
+            group.premium,
+            group.erased,
+            firstOnly ? (coveredEpochs.get(scope) ?? null) : null,
+            +firstOnly,
+            group.epoch ?? null,
+            group.expires ?? 0,
+            payload,
+          )
+          .first();
+      // NULL input is only a generation test. Never treat an empty JOIN
+      // as proof of membership. Repeat with the full list on a mismatch.
+      let result;
+      if (group.extended && group.epoch && group.expires * 1000 > at) {
+        result = await query(null);
+        if (!result || Date.now() - due > 900) return;
+        if (result.membership !== null) result = null;
+      }
+      if (!result) {
+        if (group.count !== group.slots.size) {
+          const input = Object.create(null);
+          for (const [sid, slot] of group.slots) input[sid] = slot.signature;
+          group.payload = JSON.stringify(input);
+          group.count = group.slots.size;
+        }
+        result = await query(group.payload);
+      }
       if (!result || Date.now() - due > 900) return;
       let changed;
       if (result.membership !== null) {
@@ -319,7 +412,8 @@ async function probe(scope, group, db, monitor) {
         const slot = group.slots.get(id);
         if (slot) {
           group.slots.delete(id);
-          slot.wake(0);
+          if (slot.local) slot.local(0);
+          else slot.pending = 0;
         }
       }
       if (!result.clear) return;
@@ -329,18 +423,20 @@ async function probe(scope, group, db, monitor) {
           group.slots.delete(sid);
           continue;
         }
-        slot.wake(deadline - slot.start);
+        if (slot.local) slot.local(deadline - slot.start);
+        else slot.pending = deadline - slot.start;
       }
     }
   } catch {
     /* No grant on error. The normal poll remains scheduled. */
   } finally {
     if (watchers.get(scope) === group) watchers.delete(scope);
+    group.finished = true;
     group.slots.clear();
     group.payload = null;
   }
 }
-export function watchQuiet(env, stream, checked, send) {
+export function watchQuiet(env, stream, checked, send, extended = false) {
   const ticket = tickets.get(stream);
   if (
     !ticket ||
@@ -357,7 +453,7 @@ export function watchQuiet(env, stream, checked, send) {
     return;
   const start = Date.now();
   const end = Math.min(
-    start + 20000,
+    start + (extended ? 28000 : 20000),
     (ticket.seen + 35) * 1000,
     checked + 60000,
     ticket.until * 1000,
@@ -369,6 +465,7 @@ export function watchQuiet(env, stream, checked, send) {
   let group = watchers.get(scope);
   if (
     !group ||
+    group.extended !== extended ||
     group.start + 100 < start ||
     group.slots.size >= 256 ||
     group.slots.has(sid) ||
@@ -377,7 +474,21 @@ export function watchQuiet(env, stream, checked, send) {
     group.erased !== erased ||
     group.pressure !== pressure
   ) {
-    group = { start, slots: new Map(), bytes: 0, premium, erased, pressure };
+    group = {
+      start,
+      slots: new Map(),
+      bytes: 0,
+      premium,
+      erased,
+      pressure,
+      extended,
+    };
+    group.runTag = env.runTag;
+    group.large = extended && env.feed.subscribers >= 2048;
+    if (extended && ticket.epoch) {
+      group.epoch = ticket.epoch;
+      group.expires = ticket.validUntil;
+    }
     watchers.set(scope, group);
     try {
       env.defer(probe(scope, group, db, env.headroom ?? local));
@@ -386,28 +497,55 @@ export function watchQuiet(env, stream, checked, send) {
       return;
     }
   }
+  if (group.epoch) {
+    if (group.epoch !== ticket.epoch) group.epoch = null;
+    else group.expires = Math.min(group.expires, ticket.validUntil);
+  }
   const slot = { start, end, signature };
   group.slots.set(sid, slot);
   group.bytes += signature.length + 72;
-  let active = true;
-  function cancel() {
-    active = false;
-    if (group.slots.get(sid) === slot) group.slots.delete(sid);
-  }
-  // Sending stays inside the socket owner's request context.
-  function listen() {
-    new Promise((resolve) => {
-      slot.wake = resolve;
-    }).then((offset) => {
-      if (!active) return;
+  // Resolve no promises from another request. A socket-local timer
+  // reads the group's plain result just after each scheduled SQL check.
+  // Never deliver a late grant or carry it into the following cycle.
+  if (env.runTag && env.runTag === group.runTag) {
+    slot.local = (offset) => {
       try {
         send(offset);
-        if (offset) listen();
       } catch {
-        cancel();
+        group.slots.delete(sid);
       }
-    });
+    };
+    return () => {
+      if (group.slots.get(sid) === slot) group.slots.delete(sid);
+    };
   }
-  listen();
+  const interval = extended ? 3500 : 3900;
+  let due = group.start + interval;
+  let timer = setTimeout(poll, Math.max(1, due + 40 - Date.now()));
+  function cancel() {
+    clearTimeout(timer);
+    if (group.slots.get(sid) === slot) group.slots.delete(sid);
+  }
+  function poll() {
+    const now = Date.now();
+    const offset = slot.pending;
+    if (offset !== undefined) {
+      slot.pending = undefined;
+      if (offset && (now >= start + offset || now > due + 1000))
+        return cancel();
+      try {
+        send(offset);
+      } catch {
+        return cancel();
+      }
+      if (!offset || group.finished) return;
+      due += interval;
+      timer = setTimeout(poll, Math.max(1, due + 40 - now));
+    } else if (group.finished || now > due + 1000 || now >= end) {
+      cancel();
+    } else {
+      timer = setTimeout(poll, Math.min(160, Math.max(20, now - due)));
+    }
+  }
   return cancel;
 }

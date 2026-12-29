@@ -92,6 +92,11 @@ test("idle D1 checks skip repeated membership reads, but recheck a revoked sessi
   }
   assert.equal(jobs.length, 1);
   await Promise.all(jobs);
+  // The leader finishes before the individual socket timers consume
+  // the final result. Never acknowledge a missing frame as success.
+  const deadline = Date.now() + 1200;
+  while (actors.some(a => a.frames.length < 4) && Date.now() < deadline)
+    await new Promise(resolve => setTimeout(resolve, 10));
   t.diagnostic(JSON.stringify({ actors: actors.length, reads, writes }));
   assert.deepEqual(writes, [0, 0, 0, 0]);
   assert(reads[0] > reads[1] && reads[1] === reads[2] && reads[3] > reads[2]);
