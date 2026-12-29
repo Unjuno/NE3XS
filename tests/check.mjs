@@ -8,6 +8,7 @@ import {
   score,
 } from "../nexus/api.mjs";
 import { database } from "./db.mjs";
+import { checkpoint, migrateSQLite } from "./qa/schema.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID as id } from "node:crypto";
 import { windowFor } from "../nexus/context.mjs";
@@ -33,7 +34,7 @@ assert.ok(
 );
 assert.equal(big.items.length, 4);
 console.log("Context limits, anchor, rolling pairs and UTF-8 OK");
-const DB = database(),
+const DB = migrateSQLite(database(null, checkpoint)),
   q = (s) => DB.raw.prepare(s),
   M = 1e6,
   now = Math.floor(Date.now() / 1000);
@@ -53,9 +54,14 @@ for (let i = 0; i < 4; i++) {
     u,
     now + 600,
   );
-  q(
-    "insert into movements values(?,'mint',?,10000000,'grant',null,null,?,null)",
-  ).run(id(), u, now);
+  // c has exactly ten paid posts for the twenty-way race. d funds one
+  // isolated prompt and six cursor events at the same 3 EMP price.
+  q("insert into movements values(?,'mint',?,?,'grant',null,null,?,null)").run(
+    id(),
+    u,
+    [10, 10, 30, 21][i] * M,
+    now,
+  );
 }
 const [a, b, c, d] = persons;
 let pressure = 0;
@@ -99,6 +105,7 @@ const p = {
   priority: 0,
   bounty: 0,
   days: 1,
+  fee: 3,
 };
 for (let [s, n] of [
   ["Hello world! This is a test.", 6],
@@ -152,7 +159,20 @@ assert.equal(
   403,
 );
 assert.equal((await call(c, "rtc/signal", {})).status, 403);
-assert.equal((await call(d, "prompt", { ...p, bounty: 1 })).status, 403);
+// The v83 fixture expected new manual bounties, follow-ups and ratings.
+// The current contract rejects creation, but still supports stored history.
+const invalid = { status: 400, error: "INVALID_INPUT" };
+assert.deepEqual(await call(d, "prompt", { ...p, bounty: 1 }), invalid);
+assert.deepEqual(await call(a, "prompt", { ...p, bounty: 3 }), invalid);
+assert.deepEqual(await call(d, "prompt", { ...p, maxSpend: 4 }), {
+  status: 403,
+  error: "TRANSFER_LOCKED",
+});
+assert.equal(q("select count(*) n from prompts").get().n, 0);
+assert.equal(
+  q("select count(*) n from movements where src!='mint'").get().n,
+  0,
+);
 assert.equal(
   (
     await call(c, "prompt", {
@@ -162,25 +182,45 @@ assert.equal(
   ).status,
   400,
 );
-let key = id(),
-  first = await call(a, "prompt", { ...p, bounty: 3 }, key);
+const key = id(),
+  funded = { ...p, maxSpend: 6 };
+const first = await call(a, "prompt", funded, key);
 assert.equal(first.status, 200);
-assert.deepEqual(await call(a, "prompt", { ...p, bounty: 3 }, key), first);
-assert.equal((await call(a, "prompt", p, key)).status, 409);
+assert.deepEqual(await call(a, "prompt", funded, key), first);
+assert.deepEqual(await call(a, "prompt", p, key), {
+  status: 409,
+  error: "KEY_CONFLICT",
+});
+assert.equal(
+  q("select count(*) n from movements where src=? and p=?").get(a.u, first.id)
+    .n,
+  2,
+);
 let s = await sync(b);
 assert.equal(s.prompts[0].id, first.id);
 assert.equal((await sync(c)).prompts.length, 0);
-let reply = { p: first.id, body: "Here is a substantial response!", ask: 1 };
+const reply = { p: first.id, body: "Here is a substantial response!", ask: 0 };
+assert.deepEqual(await call(b, "reply", { ...reply, ask: 1 }), invalid);
 assert.equal((await call(c, "reply", reply)).status, 404);
 assert.equal((await call(b, "reply", reply)).status, 200);
 assert.equal((await call(b, "reply", reply)).status, 409);
 let ask = await sync(a),
   r = ask.replies[0].id;
-assert.deepEqual(Object.keys(ask.replies[0]).sort(),["body","id","mine","p","tipped"]);
+assert.deepEqual(Object.keys(ask.replies[0]).sort(), [
+  "body",
+  "id",
+  "mine",
+  "p",
+  "tipped",
+]);
 
-for (const action of ["invite","join","accept","ack","describe","end"]) assert.equal((await call(a,"rtc/"+action,{r})).status,403);
-assert.equal((await call(b,"rtc/list?p="+first.id)).status,403);
-assert.equal(q("select count(*) n from sqlite_master where name='peer_links'").get().n,1);
+for (const action of ["invite", "join", "accept", "ack", "describe", "end"])
+  assert.equal((await call(a, "rtc/" + action, { r })).status, 403);
+assert.equal((await call(b, "rtc/list?p=" + first.id)).status, 403);
+assert.equal(
+  q("select count(*) n from sqlite_master where name='peer_links'").get().n,
+  1,
+);
 assert.ok(!JSON.stringify(ask).includes(b.u));
 assert.equal(ask.reserved, 3 * M);
 const follow = {
@@ -189,7 +229,8 @@ const follow = {
   follow: r,
   parent: first.id,
 };
-assert.equal((await call(c, "prompt", follow)).status, 404);
+assert.deepEqual(await call(c, "prompt", follow), invalid);
+assert.deepEqual(await call(a, "prompt", follow), invalid);
 assert.equal(
   (await call(a, "prompt", { ...follow, kind: "unicast", n: 1 })).status,
   400,
@@ -204,22 +245,72 @@ const recipients = (child) =>
     .map((row) => row.u);
 const closeChild = async (child) =>
   assert.equal((await call(a, "close", { p: child })).status, 200);
+// Reconstruct pre-retirement records directly in the isolated DB. Only the
+// normal API sync may choose recipients, respecting current mode and blocks.
+async function retainedFollow({
+  body = follow.body,
+  context = [p.body, reply.body],
+  preferred = b,
+  authors = [b.u],
+  parent = first.id,
+} = {}) {
+  const child = id();
+  q(
+    "insert into prompts values(?,?,?,?,'ja','','adaptive',10,0,unixepoch(),unixepoch()+600,0)",
+  ).run(child, a.u, body, JSON.stringify(context));
+  q("insert into follow_routes values(?,?)").run(child, preferred.u);
+  q("insert into follow_context values(?,?,0)").run(
+    child,
+    JSON.stringify(authors),
+  );
+  q("insert into branches values(?,?,?)").run(child, parent, a.u);
+  q("update users set seen=0 where id=?").run(a.u);
+  assert.equal((await sync(a)).status, 200);
+  return { id: child };
+}
 q("update users set seen=? where id=?").run(now - 60, b.u);
-const queued = await call(a, "prompt", follow);
-assert.equal(queued.status, 200);
+const queued = await retainedFollow();
 assert.deepEqual(recipients(queued.id), []);
 q("update users set mode='answer',seen=0 where id=?").run(c.u);
 await sync(c);
 assert.deepEqual(recipients(queued.id), [c.u]);
 await closeChild(queued.id);
-const offline = await call(a, "prompt", follow);
+const offline = await retainedFollow();
 assert.deepEqual(recipients(offline.id), [c.u]);
 await closeChild(offline.id);
 q("update users set seen=unixepoch() where id=?").run(b.u);
-const fk = id(),
-  again = await call(a, "prompt", follow, fk);
-assert.ok(again.ok, JSON.stringify(again));
-assert.deepEqual(await call(a, "prompt", follow, fk), again);
+const again = await retainedFollow();
+// Replay an existing receipt using the validated schema's field order.
+const receipt = { ok: true, id: again.id },
+  fk = id();
+const oldBody = {
+  body: follow.body,
+  context: [],
+  parent: first.id,
+  follow: r,
+  lang: "ja",
+  tag: "",
+  kind: "adaptive",
+  n: 3,
+  priority: 0,
+  days: 1,
+  bounty: 0,
+};
+q("insert into idempotency_keys values(?,?,?,?,unixepoch())").run(
+  a.u,
+  fk,
+  createHash("sha256")
+    .update("prompt" + JSON.stringify(oldBody))
+    .digest("hex"),
+  JSON.stringify(receipt),
+);
+const beforeReplay = q("select count(*) n from prompts").get().n;
+assert.deepEqual(await call(a, "prompt", oldBody, fk), {
+  ...receipt,
+  status: 200,
+});
+assert.equal(q("select count(*) n from prompts").get().n, beforeReplay);
+assert.deepEqual(await call(a, "prompt", oldBody), invalid);
 assert.deepEqual(recipients(again.id), [b.u, c.u]);
 for (const account of [b, c]) {
   const result = await sync(account),
@@ -242,20 +333,22 @@ for (const account of [b, c]) {
   );
 }
 const answers = (await sync(a)).replies.filter((r) => r.p === again.id);
-assert.deepEqual(answers.map((x) => x.previousRespondent).sort(), [0, 1]);
+assert.equal(answers.length, 2);
+assert.ok(answers.every((x) => !("previousRespondent" in x)));
+assert.ok(!JSON.stringify(answers).includes(b.u));
 assert.equal((await call(d, "reply", { ...reply, p: again.id })).status, 404);
 q("update users set mode='answer',seen=0 where id=?").run(d.u);
 await sync(d);
 assert.equal(recipients(again.id).length, 2);
-const selected = answers.find((x) => !x.previousRespondent);
-const other = await call(a, "prompt", {
-  ...follow,
+const selected = answers.find((x) => x.body === "chosen");
+const inherited = {
   body: "Third",
   parent: again.id,
-  follow: selected.id,
-  inherit: true,
-});
-assert.equal(other.status, 200);
+  preferred: c,
+  authors: [b.u, c.u],
+  context: [p.body, reply.body, follow.body, selected.body],
+};
+const other = await retainedFollow(inherited);
 const received = (await sync(d)).prompts.find((x) => x.id === other.id);
 assert.deepEqual(JSON.parse(received.context), [
   p.body,
@@ -265,37 +358,33 @@ assert.deepEqual(JSON.parse(received.context), [
 ]);
 assert.equal(received.trimmed, 0);
 assert.equal(recipients(other.id)[0], c.u);
+assert.equal(
+  (await sync(a)).prompts.find((x) => x.id === other.id).parent,
+  again.id,
+);
 await closeChild(other.id);
 q("insert into blocks values(?,?)").run(b.u, a.u);
-assert.equal(
-  (
-    await call(a, "prompt", {
-      ...follow,
-      body: "Blocked source",
-      parent: again.id,
-      follow: selected.id,
-      inherit: true,
-    })
-  ).status,
-  409,
+assert.deepEqual(
+  await call(a, "prompt", {
+    ...follow,
+    body: "Blocked source",
+    parent: again.id,
+    follow: selected.id,
+    inherit: true,
+  }),
+  invalid,
 );
 q("delete from blocks where u=? and v=?").run(b.u, a.u);
 q("insert into blocks values(?,?)").run(b.u, d.u);
-const protectedChild = await call(a, "prompt", {
-  ...follow,
-  body: "Separate",
-  parent: again.id,
-  follow: selected.id,
-  inherit: true,
-});
-assert.equal(protectedChild.status, 200);
+const protectedChild = await retainedFollow({ ...inherited, body: "Separate" });
+assert.ok(recipients(protectedChild.id).includes(c.u));
 assert.ok(!recipients(protectedChild.id).includes(d.u));
 q("delete from blocks where u=? and v=?").run(b.u, d.u);
 await closeChild(protectedChild.id);
 console.log("Selected branch, late recipient and inherited block OK");
 await closeChild(again.id);
 q("insert into blocks values(?,?)").run(b.u, c.u);
-const skipped = await call(a, "prompt", follow);
+const skipped = await retainedFollow();
 assert.deepEqual(recipients(skipped.id), [b.u, d.u]);
 q("delete from blocks where u=? and v=?").run(b.u, c.u);
 assert.equal((await call(b, "skip", { p: skipped.id })).status, 200);
@@ -303,7 +392,7 @@ assert.ok(!(await sync(b)).prompts.some((x) => x.id === skipped.id));
 assert.deepEqual(recipients(skipped.id), [d.u, c.u]);
 await closeChild(skipped.id);
 q("insert into blocks values(?,?)").run(b.u, a.u);
-assert.equal((await call(a, "prompt", follow)).status, 404);
+assert.deepEqual(await call(a, "prompt", follow), invalid);
 q("delete from blocks where u=? and v=?").run(b.u, a.u);
 q("update users set mode='ask' where id in (?,?)").run(c.u, d.u);
 console.log(
@@ -317,7 +406,7 @@ for (const user of extra)
     "insert into users(id,created,age,mode,seen) values(?,?,1,'answer',unixepoch())",
   ).run(user, now);
 q("update users set seen=unixepoch() where id=?").run(b.u);
-const crowded = await call(a, "prompt", follow);
+const crowded = await retainedFollow();
 assert.equal(recipients(crowded.id).length, 3);
 assert.equal(recipients(crowded.id)[0], b.u);
 await closeChild(crowded.id);
@@ -327,19 +416,36 @@ console.log("Prior respondent wins first of three slots in a 71-person pool");
 let ratings = await Promise.all(
   Array.from({ length: 10 }, () => call(a, "rate", { r, q: 5 })),
 );
-assert.equal(ratings.filter((x) => x.ok).length, 1);
+for (const outcome of ratings)
+  assert.deepEqual(outcome, { status: 404, error: "NOT_FOUND" });
+assert.equal(q("select rating from responses where id=?").get(r).rating, null);
 assert.equal(
-  q("select count(*) n from movements where kind in ('mine','shortage')").get().n,
+  q("select count(*) n from movements where kind in ('mine','shortage')").get()
+    .n,
   0,
 );
-assert.equal((await call(a, "release", { r, amount: 2 })).status, 200);
-await call(a, "close", { p: first.id });
+assert.equal((await call(a, "release", { r, amount: 2 })).status, 409);
+assert.equal((await sync(a)).reserved, 3 * M);
+assert.equal((await call(a, "close", { p: first.id })).status, 200);
 assert.equal((await sync(a)).reserved, 0);
-assert.equal((await sync(a)).balance, 8 * M);
-let spends = await Promise.all(
-  Array.from({ length: 20 }, () =>
-    call(c, "prompt", { ...p, kind: "multicast", n: 4 }),
-  ),
+assert.equal((await sync(a)).balance, 7 * M);
+assert.deepEqual(
+  await call(c, "prompt", { ...p, kind: "multicast", n: 4 }),
+  invalid,
+);
+const spends = await Promise.all(
+  Array.from({ length: 20 }, () => call(c, "prompt", p)),
+);
+assert.equal(
+  spends.filter((v) => v.status === 409 && v.error === "INSUFFICIENT_EMP")
+    .length,
+  10,
+);
+assert.equal(
+  q(
+    "select count(*) n from movements where kind='question' and src=? and amount=?",
+  ).get(c.u, 3 * M).n,
+  10,
 );
 assert.equal(spends.filter((v) => v.ok).length, 10);
 assert.equal((await sync(c)).balance, 0);
@@ -357,7 +463,7 @@ assert.equal(
 );
 assert.throws(() => q("delete from movements").run());
 console.log(
-  "age/origin/disabled legacy RTC/transfer gate/bytes/isolation/replay/response/race 10 ratings/escrow/refund/20 spends/zero-sum/immutability OK",
+  "age/origin/disabled legacy RTC/transfer gate/bytes/isolation/replay/response/10 retired ratings/escrow/refund/20 spends/zero-sum/immutability OK",
 );
 import { readFileSync } from "node:fs";
 let audits = readFileSync("tests/audit.sql", "utf8")
@@ -366,27 +472,45 @@ let audits = readFileSync("tests/audit.sql", "utf8")
   .map((s) => q(s).all());
 assert.deepEqual(
   audits.slice(0, 5).map((x) => x.length),
-  [0, 0, 0, 0, 43],
+  [0, 0, 0, 0, 73],
 );
 assert.deepEqual(
   audits[4].map((t) => t.name),
   [
     "balance",
+    "clear_bonus_assignment",
+    "clear_bonus_skip",
+    "commit_extra",
+    "commit_priority",
     "credit_waiter",
     "daily_active",
     "daily_answer",
     "daily_engagement",
     "daily_join",
     "daily_question",
+    "delivery_charge",
+    "emp_delta",
     "emp_forget",
     "first_changed",
     "first_created",
     "first_offered",
     "first_skipped",
+    "funded_bonus",
     "immutable_audit",
     "immutable_d",
     "immutable_rating",
     "immutable_u",
+    "market_assignments_delete",
+    "market_assignments_insert",
+    "market_assignments_update",
+    "market_prompts_delete",
+    "market_prompts_insert",
+    "market_prompts_update",
+    "market_responses_delete",
+    "market_responses_insert",
+    "market_users_delete",
+    "market_users_insert",
+    "market_users_update",
     "no_delete_audit",
     "opinion_claim",
     "opinion_done",
@@ -394,6 +518,17 @@ assert.deepEqual(
     "opinion_retry",
     "opinion_stop",
     "queue_ceiling",
+    "quiet_events_delete",
+    "quiet_events_insert",
+    "quiet_events_update",
+    "quiet_sessions_delete",
+    "quiet_sessions_insert",
+    "quiet_sessions_update",
+    "quiet_users_delete",
+    "quiet_users_insert",
+    "quiet_users_update",
+    "remember_question",
+    "retain_first_question",
     "routing_clear",
     "routing_redact",
     "routing_refresh_0",
@@ -402,6 +537,7 @@ assert.deepEqual(
     "routing_refresh_3",
     "routing_refresh_4",
     "routing_refresh_5",
+    "start_view_awards",
     "stream_ask",
     "stream_assigned",
     "stream_block",
@@ -428,11 +564,43 @@ await call(b, "mode", { ...baseMode, mode: "ask" });
 // Clear unrelated capacity consumers by closing the test questions as their author.
 for (let v of spends.filter((v) => v.ok))
   assert.ok((await call(c, "close", { p: v.id })).ok);
-let second = await call(b, "prompt", { ...p, bounty: 5 });
-assert.ok(second.ok);
+// A pre-policy escrow can still be released, even though the API rejects
+// creation of a new bounty. Seed only old records and their ledger debit.
+function legacyEscrow(owner, recipient, amount) {
+  const question = id();
+  q(
+    "insert into prompts values(?,?,?,'[]','ja','','adaptive',3,0,unixepoch(),unixepoch()+600,0)",
+  ).run(question, owner.u, "Old escrow");
+  q("insert into assignments values(?,?,?,unixepoch(),0)").run(
+    question,
+    recipient.u,
+    "Human #ABCD",
+  );
+  q("insert into movements values(?,?,?,?,'reserve',?,null,unixepoch(),?)").run(
+    id(),
+    owner.u,
+    "esc:" + question,
+    amount * M,
+    question,
+    owner.u,
+  );
+  return question;
+}
+const prior = legacyEscrow(a, b, 3);
+const oldReply = await call(b, "reply", { ...reply, p: prior });
+assert.equal(oldReply.status, 200);
+assert.equal(
+  (await call(a, "release", { r: oldReply.id, amount: 2 })).status,
+  200,
+);
+assert.equal((await sync(a)).reserved, M);
+assert.ok((await call(a, "close", { p: prior })).ok);
+assert.equal((await sync(a)).reserved, 0);
+assert.equal((await sync(a)).balance, 5 * M);
+const second = { id: legacyEscrow(b, a, 5) };
 assert.ok((await sync(a)).prompts.some((x) => x.id === second.id));
 assert.ok((await call(a, "reply", { ...reply, p: second.id })).ok);
-let reverse = (await sync(b)).replies.find((x) => x.p === second.id).id;
+const reverse = (await sync(b)).replies.find((x) => x.p === second.id).id;
 let bidir = await Promise.all([
   call(a, "tip", { r, amount: 1 }),
   call(b, "tip", { r: reverse, amount: 1 }),
@@ -446,17 +614,24 @@ let settle = await Promise.all([
   call(b, "close", { p: second.id }),
 ]);
 assert.ok(settle[1].ok);
+assert.ok([200, 409].includes(settle[0].status));
 assert.equal((await sync(b)).reserved, 0);
-let branch = await call(a, "prompt", {
-  ...p,
-  context: [reply.body],
-  parent: first.id,
-});
-assert.equal(
-  (await sync(a)).prompts.find((x) => x.id === branch.id).parent,
-  first.id,
+const settled = q("select kind,dst,amount from movements where src=?").all(
+  "esc:" + second.id,
 );
-assert.equal((await call(c, "prompt", { ...p, parent: first.id })).status, 409);
+assert.equal(settled.length, 1);
+assert.equal(settled[0].amount, 5 * M);
+assert.equal(settled[0].kind, settle[0].status === 200 ? "release" : "refund");
+assert.equal(settled[0].dst, settle[0].status === 200 ? a.u : b.u);
+assert.deepEqual(
+  await call(a, "prompt", {
+    ...p,
+    context: [reply.body],
+    parent: first.id,
+  }),
+  invalid,
+);
+assert.deepEqual(await call(c, "prompt", { ...p, parent: first.id }), invalid);
 assert.ok((await call(a, "block", { p: first.id, r })).ok);
 assert.equal((await call(a, "blocks")).blocks.length, 1);
 assert.ok((await call(a, "report", { p: first.id, r, reason: "test" })).ok);
@@ -484,32 +659,33 @@ console.log(
 q("update users set mode='idle'").run();
 q("update users set mode='answer',seen=? where id=?").run(now - 46, c.u);
 const isolated = (await call(d, "prompt", p)).id;
+assert.ok(isolated);
 q("update users set seen=0 where id=?").run(d.u);
 await sync(d);
 assert.equal(
   q("select count(*) n from assignments where p=?").get(isolated).n,
   0,
 );
-let acquired = 0;
-const prepare = DB.prepare.bind(DB);
-DB.prepare = (statement) => {
-  const st = prepare(statement);
-  if (statement.includes("values('gc'")) {
-    let all = st.all;
-    st.all = () => {
-      let r = all();
-      if (r.results.length) acquired++;
-      return r;
-    };
-  }
-  return st;
-};
+// Observe committed leases in the database, independent of the adapter
+// fetching the RETURNING row through first() or all().
 q("update config set v=0 where k='gc'").run();
 q("update users set seen=0").run();
-await Promise.all(Array.from({ length: 10 }, () => sync(d)));
-assert.equal(acquired, 1);
+DB.raw.exec(`
+  create temp table lease_acquired(deadline integer);
+  create temp trigger observe_gc after update of v on config
+  when new.k='gc' and new.v>old.v
+  begin insert into lease_acquired values(new.v); end;
+`);
+const contenders = await Promise.all(Array.from({ length: 10 }, () => sync(d)));
+assert.ok(contenders.every((result) => result.status === 200));
+assert.equal(q("select count(*) n from lease_acquired").get().n, 1);
+assert.ok(q("select deadline from lease_acquired").get().deadline > now);
+DB.raw.exec("drop trigger observe_gc; drop table lease_acquired;");
 let last = (await sync(d)).events.at(-1).id;
-await Promise.all(Array.from({ length: 6 }, () => call(d, "prompt", p)));
+const batch = await Promise.all(
+  Array.from({ length: 6 }, () => call(d, "prompt", p)),
+);
+assert.ok(batch.every((result) => result.status === 200));
 let delta = (await call(d, "sync/events?cursor=" + last)).events;
 assert.equal(delta.length, 6);
 for (let ev of delta) {
@@ -520,7 +696,7 @@ assert.equal((await call(d, "sync/events?cursor=" + last)).events.length, 0);
 console.log(
   "45s presence, ten GC contenders, ordered cursor and empty replay OK",
 );
-// Eight real API ratings between test participants on distinct synthetic tasks.
+// Eight historical ratings cannot be overwritten or mined by new API calls.
 for (let j = 0; j < 4; j++)
   for (let [source, dest] of [
     [c, d],
@@ -540,25 +716,25 @@ for (let j = 0; j < 4; j++)
       dest.u,
       now,
     );
-    q("insert into responses values(?,?,?,?,?,null,0)").run(
+    q("insert into responses values(?,?,?,?,?,5,0)").run(
       rid,
       pid,
       dest.u,
       "Synthetic substantial text for a reply",
       now,
     );
-    assert.ok((await call(source, "rate", { r: rid, q: 5 })).ok);
+    assert.deepEqual(await call(source, "rate", { r: rid, q: 1 }), {
+      status: 404,
+      error: "NOT_FOUND",
+    });
     assert.equal(
       q("select rating from responses where id=?").get(rid).rating,
       5,
     );
-    assert.equal(
-        q("select count(*) n from movements where r=?").get(rid).n,
-        0,
-      );
+    assert.equal(q("select count(*) n from movements where r=?").get(rid).n, 0);
   }
 console.log(
-  "Reciprocal ratings issue no EMP while ratings persist OK",
+  "Historical ratings remain unchanged and rejected retries issue no EMP",
 );
 
 // Four older questions whose author blocked every eligible recipient.
@@ -629,3 +805,4 @@ assert.equal(
 console.log(
   "Blocked head bypass, 3/6/10 at 0/15/45s and immediate skip replacement OK",
 );
+DB.raw.close();

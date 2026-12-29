@@ -206,16 +206,19 @@ for (const [race, expected, candidates] of [
 }
 
 function cohort(t) {
-  const { DB, run, pulses, post, count } = setup(t);
+  const { DB, run, pulses, post, count, hooks } = setup(t);
   const { raw } = DB;
   // Enter auth together, without relying on the order of crypto worker threads.
   t.mock.method(crypto.subtle, "digest", async (algo, data) => {
     assert.equal(algo, "SHA-256");
     return Uint8Array.from(createHash("sha256").update(data).digest()).buffer;
   });
+  const sockets = [];
   const readers = Array.from({ length: 8 }, () => {
     const u = id(),
       token = id();
+    const stream = {};
+    sockets.push({ u, stream });
     run(
       "insert into users(id,created,age,mode,seen) values(?,unixepoch()-200000,1,'ask',unixepoch()-20)",
       u,
@@ -232,7 +235,7 @@ function cohort(t) {
         }),
         {
           DB,
-          stream: {},
+          stream,
           socketActor: u,
           socketFrame: true,
           feed: { localHint: true },
@@ -259,11 +262,75 @@ function cohort(t) {
     run,
     send,
     readers,
+    sockets,
+    hooks,
     post,
     count,
     pulses,
     touched: () => touched() - before,
   };
+}
+
+for (const shared of [true, false]) {
+  test(
+    (shared ? "shared" : "individual") +
+      " pulse respects concurrent presence changes",
+    async (t) => {
+      const { raw, run, sockets, hooks, readers, pulses } = cohort(t);
+      // Bypass the empty-inbox shortcut. All readers have seen=now-20.
+      run("update config set v=0 where k='gc'");
+      const changes = [
+        "seen=0",
+        "seen=unixepoch()+1",
+        "mode='answer'",
+        "active=0",
+        "stream_rev=stream_rev+1",
+      ];
+      let bound = 0;
+      hooks.beforePulse = () => {
+        // Pause between the authenticated read and the presence write.
+        if (shared && ++bound !== readers.length) return;
+        if (shared)
+          changes.forEach((change, i) =>
+            run("update users set " + change + " where id=?", sockets[i].u),
+          );
+        else
+          run("update users set mode='answer',seen=0 where id=?", sockets[0].u);
+      };
+      if (shared) {
+        assert.deepEqual(
+          await Promise.all(readers.map((read) => read())),
+          Array(8).fill(200),
+        );
+      } else {
+        assert.equal(await readers[0]("&work=1"), 200);
+        assert.equal(
+          raw
+            .prepare(
+              "select count(*) n from daily_scratch where u=? and t=unixepoch()",
+            )
+            .get(sockets[0].u).n,
+          1,
+        );
+      }
+      assert.equal(pulses.length, 1);
+      const now = Date.now() / 1000;
+      const expected = shared
+        ? [0, now + 1, now - 20, now - 20, now - 20, now, now, now]
+        : [0];
+      const seen = raw.prepare("select seen from users where id=?");
+      expected.forEach((value, i) => {
+        const { u, stream } = sockets[i];
+        assert.equal(seen.get(u).seen, value);
+        assert.equal(stream.lastPulse, value === now ? now : 0);
+        assert.equal(stream.lastSeen, value === now ? now : now - 20);
+      });
+      assert.equal(
+        raw.prepare("select sum(n) n from limits where k like '%:r%'").get().n,
+        expected.length,
+      );
+    },
+  );
 }
 
 test("simultaneous local pulses share only the market snapshot and refresh all admitted actors", async (t) => {

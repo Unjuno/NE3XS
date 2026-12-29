@@ -1,16 +1,19 @@
-const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/strict');
 (async()=>{
+const {chromium}=await import('playwright');
+const fs=await import('node:fs');
+const {default:assert}=await import('node:assert/strict');
+const {execFileSync}=await import('node:child_process');
 const {database}=await import(process.cwd()+'/tests/db.mjs');
 const prior=process.argv.includes('--prior');
 const initialSize=process.argv.includes('--large')?600:39;
-const {replica}=await import(prior?'data:text/javascript;base64,'+require('child_process').execFileSync('git',['show','6937403:nexus/replica.mjs']).toString('base64'):process.cwd()+'/nexus/replica.mjs');
+const {replica}=await import(prior?'data:text/javascript;base64,'+execFileSync('git',['show','6937403:nexus/replica.mjs']).toString('base64'):process.cwd()+'/nexus/replica.mjs');
 const db=database(),sql=(s,...a)=>db.prepare(s).bind(...a),one=(...a)=>sql(...a).first(),all=(...a)=>sql(...a).all().results;
 let calls={},now=200000,uploads=[],pages={},ctx={},keys={};
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--disable-gpu','--disable-background-networking']});
 try{
 const baselineMode=process.argv.includes('--baseline');
 let sent=0,received=0,full=0,append=0;
-const js=(prior?require('child_process').execFileSync('git',['show','6937403:nexus/ui.js'],{encoding:'utf8'}):baselineMode?require('child_process').execFileSync('git',['show','3ff8096:nexus/ui.js'],{encoding:'utf8'}):fs.readFileSync('nexus/ui.js','utf8')).split('// Consent is local')[1];const users=['a','b','c','d'];
+const js=(prior?execFileSync('git',['show','6937403:nexus/ui.js'],{encoding:'utf8'}):baselineMode?execFileSync('git',['show','3ff8096:nexus/ui.js'],{encoding:'utf8'}):fs.readFileSync('nexus/ui.js','utf8')).split('// Consent is local')[1];const users=['a','b','c','d'];
 for(const u of users){
 sql('insert into users(id,created,age) values(?,1,1)',u).run();
 sql("insert into movements values(?,'mint',?,20000000,'grant',null,null,1,null)",u,u).run();

@@ -98,25 +98,12 @@ def exercise(page, control, out, desktop):
         assert a.locator(".bubble").bounding_box() == original
         assert switch.bounding_box() == target, "Reply displaced the offer switch"
         assert a.locator("#threadTray button").count() == 0
-        # Only the suffix is visually hidden. The complete text is always
-        # available to screen readers, and the card never changes its size.
-        pos = """e=>[...(CSS.highlights.get('reply-suffix')||[])]
-            .find(r=>r.startContainer===e.firstChild)?.startOffset ?? e.firstChild.length"""
-        at = received.evaluate(pos)
-        assert 0 < at < len(body), (i, at)
-        assert received.evaluate("""e=>{
-          const end=[...CSS.highlights.get("reply-edge")].find(r=>r.startContainer===e.firstChild);
-          const tail=[...CSS.highlights.get("reply-suffix")].find(r=>r.startContainer===e.firstChild);
-          return end && tail && end.endOffset===tail.startOffset && end.toString().length===1;
-        }""")
+        # The entire answer is available on receipt, without a reveal timer.
+        assert received.text_content() == body
+        assert not a.evaluate("CSS.highlights.has('reply-suffix') || CSS.highlights.has('reply-edge')")
+        before = received.bounding_box()
         wait(230)
-        next_pos = received.evaluate(pos)
-        assert at < next_pos <= len(body), (i, at, next_pos)
-        arrivals[-1]["revealed"] = [at, next_pos, len(body)]
-        capture(f"0{5+i}-typing")
-        wait(760)
-        assert received.evaluate(pos) == len(body)
-        assert not a.evaluate("CSS.highlights.has('reply-edge')")
+        assert received.text_content() == body and received.bounding_box() == before
         capture(f"0{5+i}-received")
         wait(630)
     wait(1900)

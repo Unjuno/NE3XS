@@ -15,7 +15,7 @@ Status: review candidate; no production release or change to economic rules auth
 | AGENTS PoC #5–#7 WebRTC/STUN/TURN | Live video/calls/general files excluded. Actual media transport differs; PoC flags historically required. | Do not mark gate PASS or waive safety. Review media architecture/acceptance gate with owner before release. |
 | Post pause/resume | No dedicated post-pause endpoint in current API inventory. `pausedReply` is responder draft while returning to own question, `resumeConnection` is transport recovery, EMP pause is safety. | Retain draft, recovery, cancel/close, expiry, availability and safety. No deletion on name matching. |
 | Optional tips, bounties, checkpoints, replica | Present or legacy-recovery paths; economy and history dependencies. | Not approved for blanket removal. |
-| Capacity goals | 10k simultaneous connections initially, 100k concurrent active connections for 24 hours under the existing budget and EMP rules. | Report open sockets and application traffic separately. Preserve metering and enforcement. Traffic mix and quality thresholds remain open. Distinguish virtual clocks and brief trials from real endurance tests. |
+| Capacity goals | 10k simultaneous connections initially, 100k concurrent active connections for 24 hours under the existing budget and EMP rules. | The 100k / 24h goal is aspirational per the owner on 2026-12-29. Report open sockets and application traffic separately. Preserve metering and enforcement. Traffic mix and quality thresholds remain open. Distinguish virtual clocks and brief trials from real endurance tests. |
 
 ## Authority and verification
 

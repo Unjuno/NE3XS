@@ -370,34 +370,42 @@ function idleRespondent(user, now) {
     user.seen<=now-5 && !user.routed;
 }
 // Concurrent local sockets need the same market snapshot, after their
-// presence writes. No actor data, response bodies or request handles cross
-// contexts. Work accounting, resets, cursor acks and live directories stay
-// on the individual path. Each caller still runs its own guarded routing.
+// presence writes. Only plain lease values and the market probe are shared.
+// Work accounting, cursor acks and live directories stay on the individual
+// path. Each caller still runs its own guarded routing.
 const pulseWindows=new WeakMap();
 async function sharedPulse(db, defer, now, actor, probe) {
   const scope=db.routingScope??db;
   let group=pulseWindows.get(scope);
   if(group && group.now===now && group.count<64){
     group.count++;
-    if(actor)group.updates.push(actor);
+    if(actor)group.updates.set(actor.id,actor);
     const until=Date.now()+10000;
     for(let ms=3;!group.result && !group.failed && Date.now()<until;ms=Math.min(25,ms*2))
       await new Promise(resolve=>setTimeout(resolve,ms));
     if(!group.result)fail("UNAVAILABLE",503);
     return group.result;
   }
-  group={now,count:1,updates:actor?[actor]:[]};
+  group={now,count:1,updates:new Map()};
+  if(actor)group.updates.set(actor.id,actor);
   pulseWindows.set(scope,group);
   const task=(async()=>{
     try{
       await new Promise(resolve=>setTimeout(resolve,2));
       if(pulseWindows.get(scope)===group)pulseWindows.delete(scope);
       const updates=group.updates;
-      const statements=updates.length
-        ? [db.prepare("update users set seen=? where id in (select value from json_each(?))")
-             .bind(now,JSON.stringify(updates)),probe]
+      // A mode switch, reset or newer heartbeat can commit during the
+      // coalescing window. Confirm only the submitted lease for each ID.
+      const statements=updates.size
+        ? [db.prepare(`update users set seen=? from json_each(?) q
+             where users.id=json_extract(q.value,'$[0]') and active=1
+             and seen=json_extract(q.value,'$[1]') and mode=json_extract(q.value,'$[2]')
+             and stream_rev=json_extract(q.value,'$[3]') returning id`)
+             .bind(now,JSON.stringify(Array.from(updates.values(),a=>a.snapshot))),probe]
         : [probe];
-      const result=(await db.batch(statements)).at(-1);
+      const batch=await db.batch(statements);
+      if(updates.size)for(const row of batch[0].results)updates.get(row.id).renewed=true;
+      const result=batch.at(-1);
       return group.result={...result.results[0],size:result.meta?.size_after};
     }catch{
       group.failed=true;
@@ -2172,12 +2180,8 @@ async function handle(req, env, usage) {
       const refreshSeen = liveIds
         ? Math.floor((me.seen+32400)/86400)!==Math.floor((now+32400)/86400)
         : !checkpoint || me.seen <= now - 10;
-      // When a question arrived during an empty refresh, keep the ordinary
-      // sweep but never undo a simultaneous reset of this account.
-      const writes = !refreshSeen ? [] : [lostRenewal
-        ? sql("update users set seen=? where id=? and active=1 and seen=? and mode=? and stream_rev=?",
-            now,u,me.seen,me.mode,me.stream_rev)
-        : sql("update users set seen=? where id=?", now, u)];
+      const snapshot=refreshSeen ? [u,me.seen,me.mode,me.stream_rev] : null;
+      const writes = [];
       if (Number.isSafeInteger(ack) && ack > 0)
         writes.push(
           sql(
@@ -2219,9 +2223,15 @@ async function handle(req, env, usage) {
       let pulse;
       if(!usage && env.feed?.localHint && !env.hub && !pool && env.stream &&
          !working && !ack && !lostRenewal && env.socketActor===u){
-        pulse=await sharedPulse(db,env.defer,now,refreshSeen?u:null,probe);
+        const actor=snapshot ? {id:u,snapshot,renewed:false} : null;
+        pulse=await sharedPulse(db,env.defer,now,actor,probe);
+        if(actor && !actor.renewed)lostRenewal=true;
       }else{
-        const result=(await db.batch([...writes,probe])).at(-1);
+        if(snapshot)writes.unshift(sql(`update users set seen=? where id=? and active=1
+          and seen=? and mode=? and stream_rev=? returning id`,now,...snapshot));
+        const batch=await db.batch([...writes,probe]);
+        if(snapshot && !batch[0].results.length)lostRenewal=true;
+        const result=batch.at(-1);
         pulse={...result.results[0],size:result.meta?.size_after};
       }
       const {due,eligible,drained,epoch}=pulse;
@@ -2229,7 +2239,7 @@ async function handle(req, env, usage) {
       noQuestions=!!drained;
       if (checkpoint) {
         checkpoint.lastPulse = lostRenewal ? 0 : now;
-        checkpoint.lastSeen = refreshSeen ? now : me.seen;
+        checkpoint.lastSeen = refreshSeen && !lostRenewal ? now : me.seen;
       }
       if (due && await one("insert into config values('gc',?) on conflict(k) do update set v=excluded.v where v<=? returning v",now+900,now)) {
         await cleanupMedia();
@@ -2629,7 +2639,7 @@ async function handle(req, env, usage) {
     // every new snapshot, including replies after scheduled maintenance.
     if(env.stream)forgetQuiet(env.stream);
     if (env.stream && env.socketActor===u && env.feed?.localHint && !env.hub &&
-        !pool && !usage && !watching && !ack && !working && !composing && !raced)
+        !pool && !usage && !watching && !ack && !working && !composing && !raced && !lostRenewal)
       rememberQuiet(env.stream,sid,me,state,now);
     if (req.headers.has("X-NE3XS-Revision")) {
       const tag = await hash(

@@ -33,6 +33,9 @@ function setup(t) {
     ) {
       const shared = /json_each\(/i.test(text);
       const renewal = /update users /i.test(text);
+      // The ordinary routing pulse also batches updates and returns IDs.
+      // The admission shortcut has the extra no-pending-first guard.
+      const shortcut = shared && /from waiting_first/i.test(text);
       for (const method of ["first", "run", "all"]) {
         const execute = stmt[method];
         stmt[method] = (...args) => {
@@ -41,6 +44,7 @@ function setup(t) {
           if (renewal) {
             updates.push({
               shared,
+              shortcut,
               ids: result?.results?.map((x) => x.id) ?? [],
             });
             if (shared && hooks.lost) return { results: [] };
@@ -331,9 +335,21 @@ for (const goal of [1, 5])
       assert(rows.every((r) => r.status === 200));
       for (const a of waiting) assert.equal(seen(a), now);
       assert.equal(
-        updates.some((u) => u.shared && u.ids.length === waiting.length),
+        updates.some((u) => u.shortcut && u.ids.length === waiting.length),
         goal === 1,
       );
+      const recipients = sql(
+        "select u from assignments where p=? and skip=0 and u<>?",
+      ).all(p, respondent.id);
+      assert.equal(recipients.length > 0, goal > 1);
+      // A response goal is not a hard cap on concurrent invitations.
+      assert.equal(new Set(recipients.map((r) => r.u)).size, recipients.length);
+      for (const [i, a] of waiting.entries()) {
+        assert.equal(
+          rows[i].prompts.some((x) => x.id === p),
+          recipients.some((x) => x.u === a.id),
+        );
+      }
       if (goal === 1) assert(rows.every((r) => !r.prompts.length));
     },
   );

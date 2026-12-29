@@ -1,10 +1,10 @@
-import { api, reward, tokens } from "../nexus/api.mjs";
+import { api } from "../nexus/api.mjs";
 import { database } from "./db.mjs";
+import { checkpoint, migrateSQLite } from "./qa/schema.mjs";
 import assert from "node:assert/strict";
 import { randomUUID as id, createHash } from "node:crypto";
-const DB = database(),
+const DB = migrateSQLite(database(null, checkpoint)),
   q = (s) => DB.raw.prepare(s),
-  M = 1e6,
   now = Math.floor(Date.now() / 1000);
 const persons = [];
 for (let i = 0; i < 4; i++) {
@@ -52,9 +52,52 @@ async function call(
   if (r.status === 503) throw Error(path + " " + JSON.stringify(v));
   return { ...v, status: r.status };
 }
-const sync = (w) => call(w, "sync/events");
+const sync = async (w) => {
+  const state = await call(w, "sync/events");
+  assert.equal(state.status, 200);
+  return state;
+};
 q("update users set seen=unixepoch() where id=?").run(b.u);
-const root=(await call(a,'prompt',{fee:3,body:'休日の朝、気分を変えるなら何をする？',lang:'ja',tag:'travel',kind:'adaptive',context:[],bounty:0,priority:0,n:3,days:1})).id;
-assert.equal((await call(b,'reply',{p:root,body:'川沿いを散歩して、朝の光を浴びます。',ask:0})).status,200);
-q("update users set mode='answer',seen=0 where id in (?,?)").run(c.u,d.u);
+const posted = await call(a, "prompt", {
+  fee: 3,
+  body: "休日の朝、気分を変えるなら何をする？",
+  lang: "ja",
+  tag: "travel",
+  kind: "adaptive",
+  context: [],
+  bounty: 0,
+  priority: 0,
+  n: 3,
+  days: 1,
+});
+assert.equal(posted.status, 200);
+const root = posted.id;
+assert.equal(
+  (
+    await call(b, "reply", {
+      p: root,
+      body: "川沿いを散歩して、朝の光を浴びます。",
+      ask: 0,
+    })
+  ).status,
+  200,
+);
+q("update users set mode='answer',seen=0 where id in (?,?)").run(c.u, d.u);
 export { api, DB, q, persons, a, b, c, d, root, call, sync };
+
+// The current client cannot create another opinion request. Upgrade and
+// cleanup paths must still honor one already in storage for this thread.
+export async function loadPersistedOpinion() {
+  const request = q("select * from opinion_queue where p=?");
+  const ledger = q("select count(*) n from movements");
+  const entries = ledger.get().n;
+  assert.equal(request.get(root), undefined);
+  const denied = await call(a, "opinion", { p: root });
+  assert.equal(denied.status, 404);
+  assert.equal(denied.error, "NOT_FOUND");
+  assert.equal(request.get(root), undefined);
+  assert.equal(ledger.get().n, entries);
+  q("insert into opinion_queue(p,requested) values(?,unixepoch())").run(root);
+  assert.equal(request.get(root).recipient, null);
+  assert.equal(request.get(root).deadline, null);
+}

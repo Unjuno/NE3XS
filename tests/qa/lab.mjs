@@ -98,11 +98,18 @@ const server = createServer(
           "Content-Type": mime + ";charset=utf-8",
           "Cache-Control": "no-store",
         });
+        const file = read(
+          (process.env.QA_UI || "nexus") + (path === "/" ? "/index.html" : path),
+        );
+        // Match worker/index.ts. A guest must not attempt a signed-in
+        // socket and enter retry backoff before Passkey registration.
+        const guest =
+          path === "/" &&
+          !/(?:^|; *)__Host-ne3xs=[a-f0-9-]+/.test(req.headers.cookie || "");
         res.end(
-          read(
-            (process.env.QA_UI || "nexus") +
-              (path === "/" ? "/index.html" : path),
-          ),
+          guest
+            ? file.toString().replace('<body class="guest">', '<body class="guest" data-guest>')
+            : file,
         );
         return;
       }

@@ -2,6 +2,7 @@
 
 Run from a project checkout with npm dependencies installed. Requires Node 24,
 OpenSSL and Python Playwright with Chromium. Set CHROME for a custom executable.
+  python tests/qa/flow.py /tmp/release release  # after npm run build
   python tests/qa/flow.py /tmp/spend spend
   python tests/qa/flow.py /tmp/chat chat
   python tests/qa/flow.py /tmp/media media
@@ -20,7 +21,7 @@ project = root.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument(
-    "scenario", nargs="?", default="chat", choices=("chat", "spend", "media", "first", "legacy")
+    "scenario", nargs="?", default="chat", choices=("release", "chat", "spend", "media", "first", "legacy")
 )
 parser.add_argument("--record", action="store_true", help="Record each context to a separate WebM")
 parser.add_argument("--desktop", action="store_true", help="Use a desktop for the first-time asker")
@@ -61,6 +62,15 @@ def run():
         offsets = {}
         tracks = ("ask", "b", "c", "d")
 
+        def check_frame(frame):
+            # A retry can hide a server failure from the visible UI.
+            if isinstance(frame, str):
+                data = json.loads(frame)
+                if (isinstance(data, list) and len(data) >= 2
+                        and isinstance(data[0], int) and isinstance(data[1], int)
+                        and 500 <= data[1] < 600):
+                    errs.append(f"WSS status {data[1]}")
+
         def page(i, w, h):
             c = b.new_context(
                 ignore_https_errors=True,
@@ -73,7 +83,8 @@ def run():
                 is_mobile=w < 500,
                 color_scheme="light" if i == 0 else "dark",
             )
-            c.set_extra_http_headers({"x-qa": str(i)})
+            if args.scenario != "release":
+                c.set_extra_http_headers({"x-qa": str(i)})
             c.route(
                 "**/*",
                 lambda r: r.continue_() if r.request.url.startswith(url) else r.abort(),
@@ -83,6 +94,8 @@ def run():
             offsets[tracks[i]] = (made + time.monotonic()) / 2
             p.set_default_timeout(6500)
             p.on("pageerror", lambda e: errs.append(str(e)))
+            p.on("response", lambda r: errs.append(f"HTTP status {r.status}") if r.status >= 500 else None)
+            p.on("websocket", lambda ws: ws.on("framereceived", check_frame))
             d = c.new_cdp_session(p)
             d.send("WebAuthn.enable")
             d.send(
@@ -100,6 +113,8 @@ def run():
             )
             p.goto(url)
             p.wait_for_selector("#composer textarea")
+            if not os.getenv("QA_UI"):
+                assert p.locator("body[data-guest]").count() == 1
             pages.append(p)
             return p
 
@@ -114,6 +129,10 @@ def run():
             p.click("#quick button[type=submit]")
 
         def runflow():
+            if args.scenario == "release":
+                from release_flow import verify
+                verify(page, register, control, out, errs)
+                return
             if args.scenario == "first":
                 from first_visit import exercise
                 exercise(page, control, out, args.desktop)
@@ -241,12 +260,9 @@ def run():
                 send(x, body)
                 text = a.locator(".answerStream .replyText").first
                 text.wait_for()
-                # Do not split a ZWJ sequence. A tap reveals the rest now.
-                assert text.evaluate("""e=>{
-                    const r=[...(CSS.highlights.get('reply-suffix')||[])][0];
-                    return r && r.startContainer===e.firstChild && [...new Intl.Segmenter(undefined,
-                      {granularity:"grapheme"}).segment(e.textContent)].some(x=>x.index===r.startOffset);
-                }""")
+                # Full ZWJ sequences and the whole reply are visible on arrival.
+                assert text.text_content() == body
+                assert not a.evaluate("CSS.highlights.has('reply-suffix') || CSS.highlights.has('reply-edge')")
                 text.tap()
                 assert not a.evaluate("CSS.highlights.has('reply-suffix')")
                 assert text.text_content() == body
@@ -334,9 +350,13 @@ def run():
 
         try:
             runflow()
+            assert not errs, errs
         except Exception:
-            print("ERRORS", errs, control("status"), control("audit"))
+            state = None if args.scenario == "release" else control("status")
+            print("ERRORS", errs, state, control("audit"))
             for i, p in enumerate(pages):
+                if p.is_closed():
+                    continue
                 print(i, p.inner_text("body")[-160:])
                 p.screenshot(path=str(out / f"fail{i}.png"))
             raise
@@ -373,7 +393,7 @@ with tempfile.TemporaryDirectory() as folder:
         capture_output=True,
     )
     with subprocess.Popen(
-        ["node", str(root / "lab.mjs"), folder],
+        ["node", str(root / ("release-lab.mjs" if args.scenario == "release" else "lab.mjs")), folder],
         cwd=project,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,

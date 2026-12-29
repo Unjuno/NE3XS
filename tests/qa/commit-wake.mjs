@@ -91,6 +91,31 @@ test("all three live local recipients wake on commit even with 2048 subscribers"
   assert.deepEqual(seen.sort(), expected);
 });
 
+test("a lone language match receives the first invitation during a secondary burst", async (t) => {
+  const { scheduleExtra } = await import("../../nexus/quiet.mjs");
+  const { DB, q, readers, assigned, post, command } = setup(t, 2048);
+  const feed = localHints(DB), jobs = [], seen = [];
+  const only = readers.at(-1);
+  q("update users set lang='en' where mode='answer' and id<>?").run(only);
+  q("update users set lang='ja,fr' where id=?").run(only);
+  const stop = readers.map((id) => feed.subscribe(id, () => seen.push(id)));
+  t.after(() => stop.forEach((release) => release()));
+  const env = { DB, feed, stream: {} };
+  const now = Math.floor(Date.now() / 1000);
+  const allowed = Array.from({ length: 319 }, () => scheduleExtra(env, now));
+  assert.equal(allowed.slice(255).filter(Boolean).length, 1);
+  const submit = post({ feed, defer: (job) => jobs.push(job) });
+  const receipt = await submit();
+  assert.deepEqual(assigned(receipt.id), [only]);
+  assert.deepEqual(seen, [only]);
+  await Promise.all(jobs);
+  assert.deepEqual(await submit(), receipt);
+  assert.deepEqual(seen, [only]);
+  const answer = command(only, "reply", { p: receipt.id, body: "ok", ask: 0 });
+  assert.deepEqual(await answer(), await answer());
+  assert.equal(q("select count(*) n from responses where p=?").get(receipt.id).n, 1);
+});
+
 test("one failed hint does not strand the other committed assignments", async (t) => {
   const { post, assigned } = setup(t);
   const attempts = [];

@@ -1,0 +1,1387 @@
+{
+  "scope": "Isolated local simulations. No hosted measurements or user data.",
+  "tcp": [
+    {
+      "users": 10000,
+      "questions": 106,
+      "seconds": 60,
+      "waves": 3,
+      "batch": 64,
+      "priorHits": 120000,
+      "probe": 2,
+      "direct": false,
+      "control": false,
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "logicalCpus": 9,
+      "cpuMHz": 2596.138,
+      "serverSHA256": "01b6d09ea5d7fa6db887efdbdc5e0eb0389b676cb360fc8fcca41d9e58c2a695",
+      "scope": "local compiled Worker, independent Node ws client, real TCP loopback and synthetic sessions, immediate simulated replies",
+      "samples": [
+        {
+          "atMs": 5008.4,
+          "worker": {
+            "received": 3371,
+            "handlersDone": 3340,
+            "maxHandlerMs": 139,
+            "acks": 3340,
+            "hints": 3811,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 1572,
+            "rowsRead": 84217,
+            "rowsWritten": 23385,
+            "missing": 0
+          },
+          "cpuMs": 4160,
+          "rssKiB": 515912,
+          "probeMs": 32.2,
+          "active": {
+            "recent": 3392,
+            "responders": 3286
+          }
+        },
+        {
+          "atMs": 10007.8,
+          "worker": {
+            "received": 6540,
+            "handlersDone": 6509,
+            "maxHandlerMs": 139,
+            "acks": 6509,
+            "hints": 11377,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 3024,
+            "rowsRead": 171861,
+            "rowsWritten": 45124,
+            "missing": 0
+          },
+          "cpuMs": 8510,
+          "rssKiB": 861352,
+          "probeMs": 31.1,
+          "active": {
+            "recent": 6464,
+            "responders": 6358
+          }
+        },
+        {
+          "atMs": 15007.9,
+          "worker": {
+            "received": 9415,
+            "handlersDone": 9384,
+            "maxHandlerMs": 154,
+            "acks": 9384,
+            "hints": 22458,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 4381,
+            "rowsRead": 251453,
+            "rowsWritten": 64777,
+            "missing": 0
+          },
+          "cpuMs": 12950,
+          "rssKiB": 1135652,
+          "probeMs": 31,
+          "active": {
+            "recent": 9216,
+            "responders": 9110
+          }
+        },
+        {
+          "atMs": 20008.5,
+          "worker": {
+            "received": 13968,
+            "handlersDone": 13937,
+            "maxHandlerMs": 396,
+            "acks": 13937,
+            "hints": 34063,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 9338,
+            "rowsRead": 700919,
+            "rowsWritten": 91290,
+            "missing": 0
+          },
+          "cpuMs": 18190,
+          "rssKiB": 1314348,
+          "probeMs": 1656.3,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 25007.8,
+          "worker": {
+            "received": 14988,
+            "handlersDone": 14988,
+            "maxHandlerMs": 396,
+            "acks": 14988,
+            "hints": 42792,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 11693,
+            "rowsRead": 853872,
+            "rowsWritten": 99532,
+            "missing": 0
+          },
+          "cpuMs": 20780,
+          "rssKiB": 1344024,
+          "probeMs": 3.5,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 30008,
+          "worker": {
+            "received": 18221,
+            "handlersDone": 18221,
+            "maxHandlerMs": 396,
+            "acks": 18221,
+            "hints": 51386,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 14076,
+            "rowsRead": 1192716,
+            "rowsWritten": 105608,
+            "missing": 0
+          },
+          "cpuMs": 23640,
+          "rssKiB": 1341152,
+          "probeMs": 6,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 35008.3,
+          "worker": {
+            "received": 21108,
+            "handlersDone": 21078,
+            "maxHandlerMs": 396,
+            "acks": 21078,
+            "hints": 62695,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 16795,
+            "rowsRead": 1532071,
+            "rowsWritten": 114305,
+            "missing": 0
+          },
+          "cpuMs": 26620,
+          "rssKiB": 1354988,
+          "probeMs": 393.7,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 40008.1,
+          "worker": {
+            "received": 24188,
+            "handlersDone": 24155,
+            "maxHandlerMs": 396,
+            "acks": 24155,
+            "hints": 72962,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 19668,
+            "rowsRead": 1897501,
+            "rowsWritten": 124582,
+            "missing": 0
+          },
+          "cpuMs": 30030,
+          "rssKiB": 1366632,
+          "probeMs": 490.4,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 45008.3,
+          "worker": {
+            "received": 26864,
+            "handlersDone": 26860,
+            "maxHandlerMs": 396,
+            "acks": 26860,
+            "hints": 81354,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 22716,
+            "rowsRead": 2219077,
+            "rowsWritten": 133449,
+            "missing": 0
+          },
+          "cpuMs": 32810,
+          "rssKiB": 1369152,
+          "probeMs": 7.4,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 50008.1,
+          "worker": {
+            "received": 27551,
+            "handlersDone": 27550,
+            "maxHandlerMs": 396,
+            "acks": 27550,
+            "hints": 92019,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 25031,
+            "rowsRead": 2402999,
+            "rowsWritten": 135198,
+            "missing": 0
+          },
+          "cpuMs": 35250,
+          "rssKiB": 1376736,
+          "probeMs": 6.7,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 55008.6,
+          "worker": {
+            "received": 30226,
+            "handlersDone": 30195,
+            "maxHandlerMs": 396,
+            "acks": 30195,
+            "hints": 104354,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 28053,
+            "rowsRead": 2772091,
+            "rowsWritten": 143447,
+            "missing": 0
+          },
+          "cpuMs": 38890,
+          "rssKiB": 1380748,
+          "probeMs": 611.1,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 60008.7,
+          "worker": {
+            "received": 32354,
+            "handlersDone": 32351,
+            "maxHandlerMs": 396,
+            "acks": 32351,
+            "hints": 113498,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 30937,
+            "rowsRead": 3085243,
+            "rowsWritten": 150568,
+            "missing": 0
+          },
+          "cpuMs": 41820,
+          "rssKiB": 1376712,
+          "probeMs": 10.2,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 65009.4,
+          "worker": {
+            "received": 35713,
+            "handlersDone": 35665,
+            "maxHandlerMs": 396,
+            "acks": 35665,
+            "hints": 122435,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 34636,
+            "rowsRead": 3475360,
+            "rowsWritten": 161057,
+            "missing": 0
+          },
+          "cpuMs": 45280,
+          "rssKiB": 1391856,
+          "probeMs": 77.5,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 70009.3,
+          "worker": {
+            "received": 38675,
+            "handlersDone": 38670,
+            "maxHandlerMs": 396,
+            "acks": 38670,
+            "hints": 131294,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 38605,
+            "rowsRead": 3854685,
+            "rowsWritten": 170578,
+            "missing": 0
+          },
+          "cpuMs": 49010,
+          "rssKiB": 1411148,
+          "probeMs": 8.4,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 75009.1,
+          "worker": {
+            "received": 40925,
+            "handlersDone": 40925,
+            "maxHandlerMs": 396,
+            "acks": 40925,
+            "hints": 141540,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 42262,
+            "rowsRead": 4196714,
+            "rowsWritten": 177651,
+            "missing": 0
+          },
+          "cpuMs": 52250,
+          "rssKiB": 1437484,
+          "probeMs": 4.6,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        }
+      ],
+      "status": "ok",
+      "stage": "drain",
+      "driverCpuMs": 9683.5,
+      "driverRssKiB": 157796,
+      "driverLoopMs": {
+        "n": 7523,
+        "min": 8.1,
+        "p50": 10.1,
+        "p95": 10.9,
+        "max": 135.1
+      },
+      "metrics": {
+        "connected": 10000,
+        "ready": 10000,
+        "local": 10000,
+        "sent": 41166,
+        "acked": 41166,
+        "dirty": 1292,
+        "proofs": 134573,
+        "closed": 0,
+        "peakOutstanding": 2146,
+        "bytesIn": 9525317,
+        "bytesOut": 747836,
+        "maxEvidenceGapMs": 7059.8,
+        "over5s": 9080,
+        "registrationMs": 16504.4,
+        "registrationAcks": 10318,
+        "activeMs": 60077.4,
+        "unackedFrames": 0,
+        "pendingFrames": 0,
+        "oldestPendingMs": null,
+        "maxReadAgeMs": 23475.9,
+        "maxEvidenceAgeMs": 5046.1,
+        "frameMs": {
+          "n": 41166,
+          "min": 2,
+          "p50": 71.2,
+          "p95": 1696.8,
+          "max": 2059.3
+        },
+        "activeFrameMs": {
+          "n": 30832,
+          "min": 2,
+          "p50": 173.8,
+          "p95": 1806.3,
+          "max": 2059.3
+        },
+        "periodicLaunchLagMs": {
+          "n": 28361,
+          "min": 0,
+          "p50": 0.8,
+          "p95": 1.8,
+          "max": 3123.2
+        },
+        "activePeriodicLaunchLagMs": {
+          "n": 28043,
+          "min": 0,
+          "p50": 0.8,
+          "p95": 1.8,
+          "max": 3123.2
+        },
+        "posted": 106,
+        "answers": 794,
+        "decoded": 794,
+        "viewed": 794,
+        "unanswered": 0,
+        "firstDeliveryMs": {
+          "n": 106,
+          "min": 25.4,
+          "p50": 824.3,
+          "p95": 1162.2,
+          "max": 1183.7
+        },
+        "firstReplyMs": {
+          "n": 106,
+          "min": 39,
+          "p50": 1375.2,
+          "p95": 2502.7,
+          "max": 2545.7
+        },
+        "firstVisibleMs": {
+          "n": 106,
+          "min": 43,
+          "p50": 1631.2,
+          "p95": 4550.7,
+          "max": 4554.8
+        }
+      },
+      "lastSample": {
+        "atMs": 76698.7,
+        "worker": {
+          "received": 41166,
+          "handlersDone": 41166,
+          "maxHandlerMs": 396,
+          "acks": 41166,
+          "hints": 146060,
+          "throws": 0,
+          "throwKinds": {},
+          "throwCauses": {},
+          "statements": 43151,
+          "rowsRead": 4273740,
+          "rowsWritten": 178266,
+          "missing": 0
+        },
+        "cpuMs": 53240,
+        "rssKiB": 1438712,
+        "probeMs": 3.4,
+        "active": {
+          "recent": 10000,
+          "responders": 9894
+        }
+      },
+      "coordinatorLoopMs": {
+        "n": 7304,
+        "min": 8.7,
+        "p50": 10.1,
+        "p95": 10.4,
+        "max": 1366.3
+      },
+      "emp": {
+        "prompts": 106,
+        "hits": 130000,
+        "answers": 794,
+        "rewards": 318,
+        "distinctRewards": 318,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 794,
+        "wallets": 318000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "elapsedMs": 78580.7
+    },
+    {
+      "users": 10000,
+      "questions": 106,
+      "seconds": 60,
+      "waves": 3,
+      "batch": 64,
+      "priorHits": 120000,
+      "probe": 2,
+      "direct": false,
+      "control": false,
+      "node": "v24.24.0",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "logicalCpus": 9,
+      "cpuMHz": 2596.138,
+      "serverSHA256": "01b6d09ea5d7fa6db887efdbdc5e0eb0389b676cb360fc8fcca41d9e58c2a695",
+      "scope": "local compiled Worker, independent Node ws client, real TCP loopback and synthetic sessions, immediate simulated replies",
+      "samples": [
+        {
+          "atMs": 5007.4,
+          "worker": {
+            "received": 3392,
+            "handlersDone": 3392,
+            "maxHandlerMs": 110,
+            "acks": 3392,
+            "hints": 3928,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 1570,
+            "rowsRead": 85491,
+            "rowsWritten": 23751,
+            "missing": 0
+          },
+          "cpuMs": 4450,
+          "rssKiB": 529400,
+          "probeMs": 36.2,
+          "active": {
+            "recent": 3438,
+            "responders": 3332
+          }
+        },
+        {
+          "atMs": 10007.1,
+          "worker": {
+            "received": 6589,
+            "handlersDone": 6570,
+            "maxHandlerMs": 110,
+            "acks": 6570,
+            "hints": 11561,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 3040,
+            "rowsRead": 173655,
+            "rowsWritten": 45554,
+            "missing": 0
+          },
+          "cpuMs": 8910,
+          "rssKiB": 873200,
+          "probeMs": 28,
+          "active": {
+            "recent": 6528,
+            "responders": 6422
+          }
+        },
+        {
+          "atMs": 15007.8,
+          "worker": {
+            "received": 9876,
+            "handlersDone": 9860,
+            "maxHandlerMs": 122,
+            "acks": 9860,
+            "hints": 23067,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 4541,
+            "rowsRead": 263738,
+            "rowsWritten": 68136,
+            "missing": 0
+          },
+          "cpuMs": 13440,
+          "rssKiB": 1196352,
+          "probeMs": 26.7,
+          "active": {
+            "recent": 9664,
+            "responders": 9558
+          }
+        },
+        {
+          "atMs": 20007.7,
+          "worker": {
+            "received": 14157,
+            "handlersDone": 14123,
+            "maxHandlerMs": 313,
+            "acks": 14123,
+            "hints": 33191,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 9281,
+            "rowsRead": 680587,
+            "rowsWritten": 93856,
+            "missing": 0
+          },
+          "cpuMs": 17740,
+          "rssKiB": 1286412,
+          "probeMs": 746.7,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 25007.5,
+          "worker": {
+            "received": 14746,
+            "handlersDone": 14746,
+            "maxHandlerMs": 334,
+            "acks": 14746,
+            "hints": 43560,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 10911,
+            "rowsRead": 827845,
+            "rowsWritten": 98597,
+            "missing": 0
+          },
+          "cpuMs": 19890,
+          "rssKiB": 1303088,
+          "probeMs": 3.3,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 30007.8,
+          "worker": {
+            "received": 17046,
+            "handlersDone": 17046,
+            "maxHandlerMs": 334,
+            "acks": 17046,
+            "hints": 53942,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 13019,
+            "rowsRead": 1108186,
+            "rowsWritten": 102548,
+            "missing": 0
+          },
+          "cpuMs": 22370,
+          "rssKiB": 1306344,
+          "probeMs": 3,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 35008.3,
+          "worker": {
+            "received": 19756,
+            "handlersDone": 19740,
+            "maxHandlerMs": 334,
+            "acks": 19740,
+            "hints": 63832,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 15777,
+            "rowsRead": 1445747,
+            "rowsWritten": 111185,
+            "missing": 0
+          },
+          "cpuMs": 25240,
+          "rssKiB": 1332580,
+          "probeMs": 15.9,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 40008.8,
+          "worker": {
+            "received": 23025,
+            "handlersDone": 23025,
+            "maxHandlerMs": 334,
+            "acks": 23025,
+            "hints": 73051,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 18946,
+            "rowsRead": 1813879,
+            "rowsWritten": 121965,
+            "missing": 0
+          },
+          "cpuMs": 28400,
+          "rssKiB": 1358972,
+          "probeMs": 3.1,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 45009.2,
+          "worker": {
+            "received": 26288,
+            "handlersDone": 26242,
+            "maxHandlerMs": 334,
+            "acks": 26242,
+            "hints": 82868,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 22603,
+            "rowsRead": 2194413,
+            "rowsWritten": 132406,
+            "missing": 0
+          },
+          "cpuMs": 31470,
+          "rssKiB": 1360704,
+          "probeMs": 80,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 50009.8,
+          "worker": {
+            "received": 27447,
+            "handlersDone": 27446,
+            "maxHandlerMs": 334,
+            "acks": 27446,
+            "hints": 93577,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 25026,
+            "rowsRead": 2406771,
+            "rowsWritten": 135844,
+            "missing": 0
+          },
+          "cpuMs": 34080,
+          "rssKiB": 1362328,
+          "probeMs": 2.8,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 55010.4,
+          "worker": {
+            "received": 29867,
+            "handlersDone": 29836,
+            "maxHandlerMs": 334,
+            "acks": 29836,
+            "hints": 105446,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 28035,
+            "rowsRead": 2757765,
+            "rowsWritten": 143222,
+            "missing": 0
+          },
+          "cpuMs": 36850,
+          "rssKiB": 1370312,
+          "probeMs": 276.2,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 60010.2,
+          "worker": {
+            "received": 30917,
+            "handlersDone": 30917,
+            "maxHandlerMs": 334,
+            "acks": 30917,
+            "hints": 115743,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 30552,
+            "rowsRead": 2992403,
+            "rowsWritten": 146725,
+            "missing": 0
+          },
+          "cpuMs": 39440,
+          "rssKiB": 1371832,
+          "probeMs": 4.5,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 65010.6,
+          "worker": {
+            "received": 34457,
+            "handlersDone": 34427,
+            "maxHandlerMs": 334,
+            "acks": 34427,
+            "hints": 124563,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 34554,
+            "rowsRead": 3408259,
+            "rowsWritten": 158134,
+            "missing": 0
+          },
+          "cpuMs": 42750,
+          "rssKiB": 1381600,
+          "probeMs": 40.5,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 70010.5,
+          "worker": {
+            "received": 37857,
+            "handlersDone": 37825,
+            "maxHandlerMs": 334,
+            "acks": 37825,
+            "hints": 134417,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 38541,
+            "rowsRead": 3819789,
+            "rowsWritten": 168964,
+            "missing": 0
+          },
+          "cpuMs": 46480,
+          "rssKiB": 1416476,
+          "probeMs": 410.1,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        },
+        {
+          "atMs": 75010.7,
+          "worker": {
+            "received": 40476,
+            "handlersDone": 40475,
+            "maxHandlerMs": 334,
+            "acks": 40475,
+            "hints": 143589,
+            "throws": 0,
+            "throwKinds": {},
+            "throwCauses": {},
+            "statements": 41939,
+            "rowsRead": 4167033,
+            "rowsWritten": 177475,
+            "missing": 0
+          },
+          "cpuMs": 49520,
+          "rssKiB": 1432312,
+          "probeMs": 4.1,
+          "active": {
+            "recent": 10000,
+            "responders": 9894
+          }
+        }
+      ],
+      "status": "ok",
+      "stage": "drain",
+      "driverCpuMs": 8848.2,
+      "driverRssKiB": 214032,
+      "driverLoopMs": {
+        "n": 7459,
+        "min": 9,
+        "p50": 10.1,
+        "p95": 10.9,
+        "max": 37
+      },
+      "metrics": {
+        "connected": 10000,
+        "ready": 10000,
+        "local": 10000,
+        "sent": 40581,
+        "acked": 40581,
+        "dirty": 1319,
+        "proofs": 134360,
+        "closed": 0,
+        "peakOutstanding": 1203,
+        "bytesIn": 9478597,
+        "bytesOut": 730828,
+        "maxEvidenceGapMs": 6324.8,
+        "over5s": 8841,
+        "registrationMs": 15674.8,
+        "registrationAcks": 10318,
+        "activeMs": 60010.7,
+        "unackedFrames": 0,
+        "pendingFrames": 0,
+        "oldestPendingMs": null,
+        "maxReadAgeMs": 27850.5,
+        "maxEvidenceAgeMs": 4891.8,
+        "frameMs": {
+          "n": 40581,
+          "min": 1.6,
+          "p50": 47.7,
+          "p95": 986.6,
+          "max": 1402.9
+        },
+        "activeFrameMs": {
+          "n": 30260,
+          "min": 1.6,
+          "p50": 81.9,
+          "p95": 1109,
+          "max": 1402.9
+        },
+        "periodicLaunchLagMs": {
+          "n": 27842,
+          "min": 0,
+          "p50": 0.8,
+          "p95": 1.8,
+          "max": 2648.1
+        },
+        "activePeriodicLaunchLagMs": {
+          "n": 27524,
+          "min": 0,
+          "p50": 0.8,
+          "p95": 1.8,
+          "max": 2648.1
+        },
+        "posted": 106,
+        "answers": 781,
+        "decoded": 781,
+        "viewed": 781,
+        "unanswered": 0,
+        "firstDeliveryMs": {
+          "n": 106,
+          "min": 29.1,
+          "p50": 693.2,
+          "p95": 925.7,
+          "max": 975.4
+        },
+        "firstReplyMs": {
+          "n": 106,
+          "min": 37.9,
+          "p50": 1146.9,
+          "p95": 1406,
+          "max": 1406
+        },
+        "firstVisibleMs": {
+          "n": 106,
+          "min": 39.6,
+          "p50": 2322.4,
+          "p95": 2607.1,
+          "max": 2607.1
+        }
+      },
+      "lastSample": {
+        "atMs": 75780.6,
+        "worker": {
+          "received": 40581,
+          "handlersDone": 40581,
+          "maxHandlerMs": 334,
+          "acks": 40581,
+          "hints": 145743,
+          "throws": 0,
+          "throwKinds": {},
+          "throwCauses": {},
+          "statements": 42375,
+          "rowsRead": 4207539,
+          "rowsWritten": 177778,
+          "missing": 0
+        },
+        "cpuMs": 49950,
+        "rssKiB": 1441584,
+        "probeMs": 6.4,
+        "active": {
+          "recent": 10000,
+          "responders": 9894
+        }
+      },
+      "coordinatorLoopMs": {
+        "n": 7312,
+        "min": 8.9,
+        "p50": 10.1,
+        "p95": 10.4,
+        "max": 1299.2
+      },
+      "emp": {
+        "prompts": 106,
+        "hits": 130000,
+        "answers": 781,
+        "rewards": 318,
+        "distinctRewards": 318,
+        "wrongRecipient": 0,
+        "wrongPayout": 0,
+        "net": 0,
+        "assignments": 781,
+        "wallets": 318000000,
+        "low": 0,
+        "mismatches": 0
+      },
+      "elapsedMs": 77600.7
+    }
+  ],
+  "browser": [
+    {
+      "audit": {
+        "accounts": 2,
+        "owners": 2,
+        "signedIn": 2,
+        "prompts": 1,
+        "answers": 1,
+        "rewards": 1,
+        "uniqueRewards": 1,
+        "net": 0,
+        "wallets": 1000000,
+        "low": 0,
+        "hits": 35
+      },
+      "reconnectMs": 204,
+      "received": [
+        9,
+        12
+      ],
+      "during": [
+        5,
+        4
+      ],
+      "deliveryMs": 112,
+      "replyToVisibleMs": 71,
+      "totalMs": 196
+    },
+    {
+      "audit": {
+        "accounts": 2,
+        "owners": 2,
+        "signedIn": 2,
+        "prompts": 1,
+        "answers": 1,
+        "rewards": 1,
+        "uniqueRewards": 1,
+        "net": 0,
+        "wallets": 1000000,
+        "low": 0,
+        "hits": 36
+      },
+      "reconnectMs": 203,
+      "received": [
+        9,
+        11
+      ],
+      "during": [
+        5,
+        5
+      ],
+      "deliveryMs": 104,
+      "replyToVisibleMs": 85,
+      "totalMs": 202
+    },
+    {
+      "audit": {
+        "accounts": 2,
+        "owners": 2,
+        "signedIn": 2,
+        "prompts": 1,
+        "answers": 1,
+        "rewards": 1,
+        "uniqueRewards": 1,
+        "net": 0,
+        "wallets": 1000000,
+        "low": 0,
+        "hits": 35
+      },
+      "reconnectMs": 203,
+      "received": [
+        9,
+        11
+      ],
+      "during": [
+        5,
+        5
+      ],
+      "deliveryMs": 89,
+      "replyToVisibleMs": 77,
+      "totalMs": 186
+    },
+    {
+      "audit": {
+        "accounts": 2,
+        "owners": 2,
+        "signedIn": 2,
+        "prompts": 1,
+        "answers": 1,
+        "rewards": 1,
+        "uniqueRewards": 1,
+        "net": 0,
+        "wallets": 1000000,
+        "low": 0,
+        "hits": 35
+      },
+      "reconnectMs": 202,
+      "received": [
+        9,
+        13
+      ],
+      "during": [
+        5,
+        5
+      ],
+      "deliveryMs": 115,
+      "replyToVisibleMs": 94,
+      "totalMs": 221
+    },
+    {
+      "audit": {
+        "accounts": 2,
+        "owners": 2,
+        "signedIn": 2,
+        "prompts": 1,
+        "answers": 1,
+        "rewards": 1,
+        "uniqueRewards": 1,
+        "net": 0,
+        "wallets": 1000000,
+        "low": 0,
+        "hits": 35
+      },
+      "reconnectMs": 102,
+      "received": [
+        9,
+        11
+      ],
+      "during": [
+        5,
+        5
+      ],
+      "deliveryMs": 86,
+      "replyToVisibleMs": 70,
+      "totalMs": 183
+    }
+  ],
+  "browserFinalWithServerErrorCheck": {
+    "audit": {
+      "accounts": 2,
+      "owners": 2,
+      "signedIn": 2,
+      "prompts": 1,
+      "answers": 1,
+      "rewards": 1,
+      "uniqueRewards": 1,
+      "net": 0,
+      "wallets": 1000000,
+      "low": 0,
+      "hits": 35
+    },
+    "reconnectMs": 102,
+    "received": [
+      11,
+      11
+    ],
+    "during": [
+      5,
+      5
+    ],
+    "deliveryMs": 74,
+    "replyToVisibleMs": 62,
+    "totalMs": 172
+  },
+  "marketTwoRounds": [
+    {
+      "n": 20,
+      "count": 16,
+      "rate": 0,
+      "p95": 82,
+      "s95": 50,
+      "r95": 21,
+      "jobs": 4,
+      "replies": 4,
+      "firsts": 4,
+      "errors": 0
+    },
+    {
+      "rate": 0,
+      "n": 20,
+      "round": 2,
+      "replies": 8,
+      "firsts": 8
+    },
+    {
+      "n": 20,
+      "count": 16,
+      "rate": 0.25,
+      "p95": 76,
+      "s95": 52,
+      "r95": 13,
+      "jobs": 8,
+      "replies": 8,
+      "firsts": 8,
+      "errors": 0
+    },
+    {
+      "rate": 0.25,
+      "n": 20,
+      "round": 2,
+      "replies": 12,
+      "firsts": 12
+    },
+    {
+      "n": 20,
+      "count": 16,
+      "rate": 0.5,
+      "p95": 57,
+      "s95": 60,
+      "r95": 20,
+      "jobs": 12,
+      "replies": 12,
+      "firsts": 9,
+      "errors": 0
+    },
+    {
+      "rate": 0.5,
+      "n": 20,
+      "round": 2,
+      "replies": 16,
+      "firsts": 13
+    },
+    {
+      "n": 20,
+      "count": 16,
+      "rate": 0.75,
+      "p95": 66,
+      "s95": 81,
+      "r95": 29,
+      "jobs": 16,
+      "replies": 16,
+      "firsts": 13,
+      "errors": 0
+    },
+    {
+      "rate": 0.75,
+      "n": 20,
+      "round": 2,
+      "replies": 18,
+      "firsts": 15
+    },
+    {
+      "n": 20,
+      "count": 16,
+      "rate": 1,
+      "p95": 60,
+      "s95": 75,
+      "r95": 37,
+      "jobs": 20,
+      "replies": 20,
+      "firsts": 16,
+      "errors": 0
+    },
+    {
+      "rate": 1,
+      "n": 20,
+      "round": 2,
+      "replies": 20,
+      "firsts": 16
+    },
+    {
+      "n": 100,
+      "count": 80,
+      "rate": 0,
+      "p95": 394,
+      "s95": 326,
+      "r95": 122,
+      "jobs": 20,
+      "replies": 20,
+      "firsts": 20,
+      "errors": 0
+    },
+    {
+      "rate": 0,
+      "n": 100,
+      "round": 2,
+      "replies": 40,
+      "firsts": 40
+    },
+    {
+      "n": 100,
+      "count": 80,
+      "rate": 0.25,
+      "p95": 417,
+      "s95": 282,
+      "r95": 239,
+      "jobs": 40,
+      "replies": 40,
+      "firsts": 38,
+      "errors": 0
+    },
+    {
+      "rate": 0.25,
+      "n": 100,
+      "round": 2,
+      "replies": 60,
+      "firsts": 58
+    },
+    {
+      "n": 100,
+      "count": 80,
+      "rate": 0.5,
+      "p95": 342,
+      "s95": 322,
+      "r95": 86,
+      "jobs": 60,
+      "replies": 60,
+      "firsts": 52,
+      "errors": 0
+    },
+    {
+      "rate": 0.5,
+      "n": 100,
+      "round": 2,
+      "replies": 78,
+      "firsts": 70
+    },
+    {
+      "n": 100,
+      "count": 80,
+      "rate": 0.75,
+      "p95": 338,
+      "s95": 349,
+      "r95": 132,
+      "jobs": 80,
+      "replies": 80,
+      "firsts": 65,
+      "errors": 0
+    },
+    {
+      "rate": 0.75,
+      "n": 100,
+      "round": 2,
+      "replies": 93,
+      "firsts": 78
+    },
+    {
+      "n": 100,
+      "count": 80,
+      "rate": 1,
+      "p95": 375,
+      "s95": 367,
+      "r95": 146,
+      "jobs": 100,
+      "replies": 100,
+      "firsts": 78,
+      "errors": 0
+    },
+    {
+      "rate": 1,
+      "n": 100,
+      "round": 2,
+      "replies": 102,
+      "firsts": 80
+    }
+  ]
+}

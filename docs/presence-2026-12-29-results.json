@@ -3070,10 +3070,11 @@
       }
     },
     "day6": {
-      "state": "running",
+      "state": "stopped",
       "began": "2026-12-29T06:32:48.384Z",
-      "wallMs": 1130626,
-      "updated": "2026-12-29T06:51:39.010Z",
+      "ended": "2026-12-29T07:37:33.097Z",
+      "wallMs": 3884713,
+      "updated": "2026-12-29T07:37:33.097Z",
       "profile": "100000x199",
       "config": {
         "SOAK_SECONDS": 86400,
@@ -3092,33 +3093,47 @@
       "workerSha256": "1f5606f9ca564a96fad3cbe22bf669fccd7743a1afd0ba73fd4b1a9a5c8ff8f1",
       "driverSha256": "fae1e67b74544f6d8cb89db026b8551909b95d28a249daf4216c9be601da28f9",
       "migrationsSha256": "097dfec5f87cf817e33567272460779a008bfbd8b14827cb55ce83c576f594fb",
-      "minAvailableMiB": 2104,
+      "minAvailableMiB": 1533,
       "peakObservedRss": {
-        "atMs": 1104238,
+        "atMs": 3663359,
         "processes": 2,
-        "rssKiB": 5135092,
-        "anonymousKiB": 5053168,
-        "largestKiB": 4945084,
+        "rssKiB": 5412040,
+        "anonymousKiB": 5330108,
+        "largestKiB": 5221892,
         "ticksPerSecond": 100,
         "roles": {
           "controller": {
             "processes": 1,
-            "rssKiB": 190008,
-            "anonymousKiB": 152772,
-            "cpuTicks": 424
+            "rssKiB": 190148,
+            "anonymousKiB": 152876,
+            "cpuTicks": 569
           },
           "workerd": {
             "processes": 1,
-            "rssKiB": 4945084,
-            "anonymousKiB": 4900396,
-            "cpuTicks": 109868
+            "rssKiB": 5221892,
+            "anonymousKiB": 5177232,
+            "cpuTicks": 363492
           }
         },
-        "availableMiB": 3484
+        "availableMiB": 2788
       },
       "hostOomKillsAtStart": 0,
+      "hostOomKillsAtEnd": 0,
       "ready": 100000,
-      "belowPaceChecks": 12,
+      "stopReason": "memory reserve reached",
+      "checks": {
+        "completed": false,
+        "config": false,
+        "duration": false,
+        "connections": false,
+        "activity": false,
+        "cadence": false,
+        "replies": false,
+        "accounting": false
+      },
+      "allPaceChecks": false,
+      "fullScaleDay": false,
+      "belowPaceChecks": 19,
       "ramp": [
         "2026-12-29T06:33:00.522Z pairs ready 5120 2912 0 0 0",
         "2026-12-29T06:33:03.503Z pairs ready 10112 5896 3385 125 199",
@@ -3144,137 +3159,137 @@
       "rampFields": "ready registrationMs acceptedProofs maxLagMs framesOtherThanRegistration (last three only under idle push)",
       "lastRampBacklog": "2026-12-29T06:35:17.185Z ramp backlog {\"ready\":98944,\"lag\":5600,\"periodic\":512,\"sent\":395954,\"acked\":395442,\"proofs\":1879891,\"rowsWritten\":1569577}",
       "lastCheckpoint": {
-        "maxPresenceBoundSec": 40,
+        "maxPresenceBoundSec": 47,
         "expiredRenewals": 0,
         "targetRounds": 17280,
-        "rounds": 192,
+        "rounds": 744,
         "lateRounds": 0,
-        "proofs": 16990610,
-        "acks": 3384874,
-        "over5s": 1893294,
+        "proofs": 61246889,
+        "acks": 12009227,
+        "over5s": 8971228,
         "gaps": {
           "proofToproof": {
-            "count": 13780818,
+            "count": 49768769,
             "max": 5925,
-            "over5s": 18173
+            "over5s": 23549
           },
           "proofToack": {
-            "count": 3211115,
-            "max": 28745,
-            "over5s": 1698611
+            "count": 11477913,
+            "max": 36008,
+            "over5s": 8412411
           },
           "ackToack": {
-            "count": 173759,
-            "max": 34323,
-            "over5s": 173174
+            "count": 531314,
+            "max": 40528,
+            "over5s": 530719
           },
           "ackToproof": {
-            "count": 3209792,
+            "count": 11478120,
             "max": 5894,
-            "over5s": 3336
+            "over5s": 4549
           }
         },
-        "maxEvidenceGapMs": 34323,
-        "maxReadGapMs": 34513,
-        "peakBytes": 116723712,
+        "maxEvidenceGapMs": 40528,
+        "maxReadGapMs": 42337,
+        "peakBytes": 116744192,
         "startsDuringPosts": 1024,
         "acksDuringPosts": 512,
         "deferred": 0,
         "minRecent": 100000,
         "minResponders": 99801,
-        "maxLaunchDelayMs": 29225,
-        "maxQueueLagMs": 29225,
-        "maxSampleLagMs": 1355,
-        "maxSampleDBMs": 35,
+        "maxLaunchDelayMs": 35452,
+        "maxQueueLagMs": 35452,
+        "maxSampleLagMs": 1364,
+        "maxSampleDBMs": 157,
         "d1": {
-          "statements": 193948,
-          "rowsRead": 63086583,
-          "rowsWritten": 11680680,
+          "statements": 651327,
+          "rowsRead": 225016957,
+          "rowsWritten": 42112689,
           "missing": 0
         },
-        "elapsedMs": 960197,
+        "elapsedMs": 3720082,
         "closed": 0,
-        "receipts": 313,
-        "maxReadAgeMs": 28155,
-        "maxEvidenceAgeMs": 15016,
-        "maxPendingAgeMs": 1842,
-        "posted": 105,
-        "answered": 105,
-        "confirmed": 313,
-        "visible": 313,
+        "receipts": 319,
+        "maxReadAgeMs": 36412,
+        "maxEvidenceAgeMs": 32828,
+        "maxPendingAgeMs": 2075,
+        "posted": 108,
+        "answered": 108,
+        "confirmed": 319,
+        "visible": 319,
         "firstVisibleMs": {
-          "min": 1910,
-          "p50": 3530,
+          "min": 1569,
+          "p50": 3516,
           "p95": 4181,
           "max": 4329
         },
-        "maxQueueLagIncludingRampMs": 29225,
+        "maxQueueLagIncludingRampMs": 35452,
         "timingMs": {
           "driverWait": {
-            "n": 3384226,
-            "p50": 1462,
+            "n": 12008753,
+            "p50": 4067,
             "p95": 6500,
             "p99": 6500,
-            "max": 29225,
-            "atLeast6500": 649714
+            "max": 35452,
+            "atLeast6500": 4327331
           },
           "sync": {
-            "n": 3375902,
-            "p50": 79,
-            "p95": 216,
-            "p99": 459,
+            "n": 11988947,
+            "p50": 91,
+            "p95": 227,
+            "p99": 483,
             "max": 3015,
             "atLeast6500": 0
           },
           "prompt": {
-            "n": 105,
-            "p50": 550,
+            "n": 108,
+            "p50": 547,
             "p95": 636,
             "p99": 645,
             "max": 647,
             "atLeast6500": 0
           },
           "reply": {
-            "n": 313,
-            "p50": 751,
+            "n": 319,
+            "p50": 746,
             "p95": 1939,
             "p99": 2106,
             "max": 2161,
             "atLeast6500": 0
           },
           "ownerRead": {
-            "n": 8972,
-            "p50": 240,
-            "p95": 598,
-            "p99": 1823,
+            "n": 20280,
+            "p50": 251,
+            "p95": 580,
+            "p99": 1717,
             "max": 2236,
             "atLeast6500": 0
           },
           "viewed": {
-            "n": 296,
+            "n": 299,
             "p50": 3,
             "p95": 6,
-            "p99": 15,
+            "p99": 16,
             "max": 72,
             "atLeast6500": 0
           }
         },
         "paired": {
-          "matchedPrompts": 105,
+          "matchedPrompts": 108,
           "deliveryToAckMs": {
-            "min": 500,
+            "min": 71,
             "p50": 599,
             "p95": 2004,
             "max": 2142
           },
           "ackToVisibleMs": {
-            "min": 254,
-            "p50": 1969,
+            "min": 2,
+            "p50": 1964.5,
             "p95": 2206,
             "max": 2236
           },
           "visibleBeforeAck": 0,
-          "matchedReads": 105,
+          "matchedReads": 108,
           "readBeforeAck": 34,
           "ackToReadStartMs": {
             "min": -1,
@@ -3283,8 +3298,8 @@
             "max": 0
           },
           "readStartToVisibleMs": {
-            "min": 254,
-            "p50": 1970,
+            "min": 2,
+            "p50": 1965,
             "p95": 2206,
             "max": 2236
           }
@@ -3487,19 +3502,64 @@
           "answered": 104
         },
         {
-          "elapsedMs": 960197,
+          "elapsedMs": 1800090,
           "minRecent": 100000,
           "minResponders": 99801,
-          "maxReadGapMs": 34513,
-          "maxQueueLagMs": 29225,
-          "maxEvidenceGapMs": 34323,
-          "peakBytes": 116723712,
+          "maxReadGapMs": 35935,
+          "maxQueueLagMs": 29673,
+          "maxEvidenceGapMs": 34815,
+          "peakBytes": 116744192,
           "expiredRenewals": 0,
           "closed": 0,
-          "acks": 3384874,
-          "proofs": 16990610,
+          "acks": 6274752,
+          "proofs": 32135580,
           "posted": 105,
           "answered": 105
+        },
+        {
+          "elapsedMs": 2700123,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 37478,
+          "maxQueueLagMs": 32173,
+          "maxEvidenceGapMs": 37315,
+          "peakBytes": 116744192,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 9143930,
+          "proofs": 46497941,
+          "posted": 106,
+          "answered": 106
+        },
+        {
+          "elapsedMs": 3600081,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 40726,
+          "maxQueueLagMs": 35452,
+          "maxEvidenceGapMs": 40528,
+          "peakBytes": 116744192,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 11678034,
+          "proofs": 59694955,
+          "posted": 107,
+          "answered": 107
+        },
+        {
+          "elapsedMs": 3720082,
+          "minRecent": 100000,
+          "minResponders": 99801,
+          "maxReadGapMs": 42337,
+          "maxQueueLagMs": 35452,
+          "maxEvidenceGapMs": 40528,
+          "peakBytes": 116744192,
+          "expiredRenewals": 0,
+          "closed": 0,
+          "acks": 12009227,
+          "proofs": 61246889,
+          "posted": 108,
+          "answered": 108
         }
       ],
       "memorySamples": [
@@ -3600,77 +3660,292 @@
           "soakSeconds": 913.7
         },
         {
-          "atMs": 1129316,
+          "atMs": 1370091,
           "processes": 2,
-          "rssKiB": 5122264,
-          "anonymousKiB": 5040340,
-          "largestKiB": 4932252,
+          "rssKiB": 5152276,
+          "anonymousKiB": 5070352,
+          "largestKiB": 4962264,
           "ticksPerSecond": 100,
           "roles": {
             "controller": {
               "processes": 1,
               "rssKiB": 190012,
               "anonymousKiB": 152776,
-              "cpuTicks": 426
+              "cpuTicks": 440
             },
             "workerd": {
               "processes": 1,
-              "rssKiB": 4932252,
-              "anonymousKiB": 4887564,
-              "cpuTicks": 112397
+              "rssKiB": 4962264,
+              "anonymousKiB": 4917576,
+              "cpuTicks": 136680
             }
           },
-          "availableMiB": 3499,
-          "soakSeconds": 973.9
+          "availableMiB": 3385,
+          "soakSeconds": 1214.7
+        },
+        {
+          "atMs": 1656023,
+          "processes": 2,
+          "rssKiB": 5180156,
+          "anonymousKiB": 5098212,
+          "largestKiB": 4990132,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190024,
+              "anonymousKiB": 152784,
+              "cpuTicks": 458
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 4990132,
+              "anonymousKiB": 4945428,
+              "cpuTicks": 165462
+            }
+          },
+          "availableMiB": 3246,
+          "soakSeconds": 1500.6
+        },
+        {
+          "atMs": 1956964,
+          "processes": 2,
+          "rssKiB": 5222608,
+          "anonymousKiB": 5140664,
+          "largestKiB": 5032584,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190024,
+              "anonymousKiB": 152784,
+              "cpuTicks": 476
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5032584,
+              "anonymousKiB": 4987880,
+              "cpuTicks": 195571
+            }
+          },
+          "availableMiB": 3261,
+          "soakSeconds": 1801.6
+        },
+        {
+          "atMs": 2257928,
+          "processes": 2,
+          "rssKiB": 5260324,
+          "anonymousKiB": 5178424,
+          "largestKiB": 5070288,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190036,
+              "anonymousKiB": 152792,
+              "cpuTicks": 492
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5070288,
+              "anonymousKiB": 5025632,
+              "cpuTicks": 225521
+            }
+          },
+          "availableMiB": 3118,
+          "soakSeconds": 2102.6
+        },
+        {
+          "atMs": 2558994,
+          "processes": 2,
+          "rssKiB": 5299124,
+          "anonymousKiB": 5217216,
+          "largestKiB": 5109036,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190088,
+              "anonymousKiB": 152836,
+              "cpuTicks": 510
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5109036,
+              "anonymousKiB": 5064380,
+              "cpuTicks": 255088
+            }
+          },
+          "availableMiB": 3102,
+          "soakSeconds": 2403.6
+        },
+        {
+          "atMs": 2860229,
+          "processes": 2,
+          "rssKiB": 5361292,
+          "anonymousKiB": 5279364,
+          "largestKiB": 5171160,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190132,
+              "anonymousKiB": 152864,
+              "cpuTicks": 526
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5171160,
+              "anonymousKiB": 5126500,
+              "cpuTicks": 284632
+            }
+          },
+          "availableMiB": 2930,
+          "soakSeconds": 2704.9
+        },
+        {
+          "atMs": 3161375,
+          "processes": 2,
+          "rssKiB": 5309724,
+          "anonymousKiB": 5227792,
+          "largestKiB": 5119580,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190144,
+              "anonymousKiB": 152872,
+              "cpuTicks": 542
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5119580,
+              "anonymousKiB": 5074920,
+              "cpuTicks": 314511
+            }
+          },
+          "availableMiB": 2985,
+          "soakSeconds": 3006.0
+        },
+        {
+          "atMs": 3462556,
+          "processes": 2,
+          "rssKiB": 5335888,
+          "anonymousKiB": 5253956,
+          "largestKiB": 5145740,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190148,
+              "anonymousKiB": 152876,
+              "cpuTicks": 558
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5145740,
+              "anonymousKiB": 5101080,
+              "cpuTicks": 343806
+            }
+          },
+          "availableMiB": 2911,
+          "soakSeconds": 3307.2
+        },
+        {
+          "atMs": 3763777,
+          "processes": 2,
+          "rssKiB": 5386824,
+          "anonymousKiB": 5304904,
+          "largestKiB": 5196676,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190148,
+              "anonymousKiB": 152876,
+              "cpuTicks": 575
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5196676,
+              "anonymousKiB": 5152028,
+              "cpuTicks": 373107
+            }
+          },
+          "availableMiB": 2894,
+          "soakSeconds": 3608.4
+        },
+        {
+          "atMs": 3884287,
+          "processes": 2,
+          "rssKiB": 5400904,
+          "anonymousKiB": 5323836,
+          "largestKiB": 5210756,
+          "ticksPerSecond": 100,
+          "roles": {
+            "controller": {
+              "processes": 1,
+              "rssKiB": 190148,
+              "anonymousKiB": 152876,
+              "cpuTicks": 582
+            },
+            "workerd": {
+              "processes": 1,
+              "rssKiB": 5210756,
+              "anonymousKiB": 5170960,
+              "cpuTicks": 384680
+            }
+          },
+          "availableMiB": 1560,
+          "soakSeconds": 3728.9
         }
       ],
       "loadMemory": {
-        "atMs": 1129316,
+        "atMs": 3884687,
         "processes": 2,
-        "rssKiB": 5122264,
-        "anonymousKiB": 5040340,
-        "largestKiB": 4932252,
+        "rssKiB": 5401776,
+        "anonymousKiB": 5324708,
+        "largestKiB": 5211628,
         "ticksPerSecond": 100,
         "roles": {
           "controller": {
             "processes": 1,
-            "rssKiB": 190012,
-            "anonymousKiB": 152776,
-            "cpuTicks": 426
+            "rssKiB": 190148,
+            "anonymousKiB": 152876,
+            "cpuTicks": 582
           },
           "workerd": {
             "processes": 1,
-            "rssKiB": 4932252,
-            "anonymousKiB": 4887564,
-            "cpuTicks": 112397
+            "rssKiB": 5211628,
+            "anonymousKiB": 5171832,
+            "cpuTicks": 384717
           }
         },
-        "availableMiB": 3499
+        "availableMiB": 1533
       },
       "lowestObservedRoom": {
-        "atMs": 667177,
+        "atMs": 3884687,
         "processes": 2,
-        "rssKiB": 5059772,
-        "anonymousKiB": 4974124,
-        "largestKiB": 4869840,
+        "rssKiB": 5401776,
+        "anonymousKiB": 5324708,
+        "largestKiB": 5211628,
         "ticksPerSecond": 100,
         "roles": {
           "controller": {
             "processes": 1,
-            "rssKiB": 189932,
-            "anonymousKiB": 152752,
-            "cpuTicks": 387
+            "rssKiB": 190148,
+            "anonymousKiB": 152876,
+            "cpuTicks": 582
           },
           "workerd": {
             "processes": 1,
-            "rssKiB": 4869840,
-            "anonymousKiB": 4821372,
-            "cpuTicks": 66416
+            "rssKiB": 5211628,
+            "anonymousKiB": 5171832,
+            "cpuTicks": 384717
           }
         },
-        "availableMiB": 2377
-      },
-      "partial": true
+        "availableMiB": 1533
+      }
     },
     "latest65": {
       "state": "complete",
