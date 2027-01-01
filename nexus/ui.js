@@ -869,18 +869,35 @@ function threadNotice(p,r){
 }
 
 // A per-question confirmation must not follow the user to the next screen.
-let noticeQuestion = "";
+let noticeQuestion = "",noticeOwner;
+const pendingNotices=[];
+function nextNotice(){
+  $("output").hidden=true;
+  while(pendingNotices.length){
+    const [s,id,owner,until]=pendingNotices.shift();
+    if(owner===scope && (!id || id===active) && Date.now()<until && (!navigator.onLine || s!==offlineMessage()))return notice(s,id);
+  }
+}
 function notice(s, forQuestion = "") {
-  noticeQuestion = forQuestion;
+
   if(/failed to fetch|networkerror|load failed|network request failed|timeout|aborted|unexpected token/i.test(String(s)))
     s=t("通信できませんでした。接続を確認して、もう一度お試しください。","Connection lost. Check your network and try again.");
   let o = $("output");
+  if(!o.hidden && noticeOwner===scope && o.parentNode===(dialog.open?$("#sheet"):document.body)){
+    if(o.textContent===s || pendingNotices.some(x=>x[0]===s))return;
+    if(pendingNotices.length<2){
+      pendingNotices.push([s,forQuestion,scope,Date.now()+10000]);
+      return;
+    }
+  }
+  noticeOwner=scope;
+  noticeQuestion=forQuestion;
   (dialog.open ? $("#sheet") : document.body).append(o);
   o.hidden = false;
   o.textContent = s;
   o.isOfflineNotice = s === offlineMessage();
   clearTimeout(timer);
-  timer = setTimeout(() => (o.hidden = true), 4200);
+  timer = setTimeout(nextNotice, 3100);
 }
 const errors = () => ({
   NOT_FOUND: t(
@@ -2576,7 +2593,7 @@ function price() {
   const blocked=boostShortage();
   boost.setAttribute("aria-disabled",String(busy || !!blocked));
   boost.ariaLabel=boostLabel+(blocked?" · "+blocked:"");
-  const boostState=boostLabel+(cfg.priority?" ✓":"");
+  const boostState=boostLabel+(cfg.priority?" ✓":blocked?" · "+estimate({...cfg,priority:1})+" EMP":"");
   if(boost.textContent!==boostState)boost.innerHTML=icon("boltA")+boostState;
   boost.title=blocked || t("優先配信の成立時のみ","Only when moved ahead")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
   const missing = mode==="ask" && shortage(amount);
@@ -2670,9 +2687,7 @@ function offerSwitch() {
     offersOn() + '"><span></span>' + t("ほかの質問も表示","Show other questions") + "</button>";
 }
 function historyHint() {
-  return innerWidth <= 760
-    ? t("あとで読むには、左上のメニューから「最近の質問」を開いてください。","Open Recent in the top-left menu to read replies later.")
-    : t("回答はあとで「最近の質問」から読めます。","You can read replies later under Recent.");
+  return innerWidth<=760?t("左上のメニュー → 最近の質問","Menu → Recent"):t("履歴は「最近の質問」へ","History in Recent");
 }
 // Keep the status node and adjacent controls mounted across typing updates.
 // An assignment confirms routing, not that anyone has read the question.
@@ -2799,9 +2814,11 @@ function quickForm() {
     quickAt = -Infinity;
     shortText.value = shortDrafts.get(id)?.body || "";
   }
+  const duplicate=cards.get(id);
+  if(duplicate?.dataset.kind==="question" && !duplicate.contains(document.activeElement))duplicate.dismiss();
   quick.hidden = !id;
   if (!id) return;
-  shortText.placeholder = t("回答を書く", "Write your answer");
+  shortText.placeholder = active ? t("ほかの人の質問に回答","Reply to the other question") : t("回答を書く", "Write your answer");
   shortText.setAttribute(
     "aria-label",
     t("この質問に答える", "Reply to this question"),
@@ -2931,7 +2948,7 @@ function replyContent(r){
 // text selection or an audio clip in the same article.
 const displayedAnswers=new WeakMap();
 function updateAnswers(list,{rows,live,award}){
-  const canTip=live && !tipReason();
+
   let cursor=list.firstElementChild, byId, changed=false;
   for(const r of rows){
     // Normal delivery appends in order. Build an index only for a reordering
@@ -2949,7 +2966,7 @@ function updateAnswers(list,{rows,live,award}){
     }
     let el=byId?byId.get(r.id):cursor;
     const old=displayedAnswers.get(el);
-    const tip=!live ? "" : r.tipped||tips.has(r.id) ? "sent" : canTip ? "tip" : "";
+    const tip=!live ? "" : r.tipped||tips.has(r.id) ? "sent" : "tip";
     const same=old && old.en===en && old.body===r.body && old.media===r.media;
     if(!same || old.tip!==tip || old.award!==award || old.live!==live){
       if(!el){
@@ -2964,7 +2981,7 @@ function updateAnswers(list,{rows,live,award}){
       }
       el.lastElementChild.innerHTML=
         (tip==="sent"?'<small>'+t("贈りました","Tip sent")+'</small>':
-         tip==="tip"?btn("tip",t("1 EMPを贈る","Tip 1 EMP"),r.id):"")+
+         tip==="tip"?btn("tip",t("チップ 1 EMP","Tip 1 EMP"),r.id):"")+
         (award?btn("release",t("懸賞を渡す","Award"),r.id):"")+
         (live?moreBtn(r.id):"");
       displayedAnswers.set(el,{en,body:r.body,media:r.media,tip,award,live});
@@ -3044,8 +3061,8 @@ let lastFeed, lastHistory, lastSelected;
 function render() {
   if (noticeQuestion && (!data || active !== noticeQuestion)) {
     clearTimeout(timer);
-    $("output").hidden = true;
     noticeQuestion = "";
+    nextNotice();
   }
   if(!data || scope!==trayOwner)clearCards();
   else for(const [id,card] of cards){
@@ -3429,8 +3446,8 @@ function settings() {
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
       '<h3>'+t("ヘルプと規約","Help and policies")+'</h3>'+
       btn("guide",t("使い方","How it works")) +
-      terms() + '<small class="releaseId">NE3XS v119</small>'+
-      (document.querySelector('meta[name="ne3xs-source"]')?.content ? '<small class="releaseSource"> · SHA-256 '+e(document.querySelector('meta[name="ne3xs-source"]').content.slice(0,12))+'</small>' : '')+
+      terms() + '<small class="releaseId">NE3XS v120</small>'+
+      (document.querySelector('meta[name="ne3xs-source"]')?.content ? '<small class="releaseSource">SHA-256 '+e(document.querySelector('meta[name="ne3xs-source"]').content.slice(0,12))+'</small>' : '')+
       "</div>",
     t("完了", "Done"),
     (v) => {
@@ -3799,8 +3816,7 @@ async function action(a, id) {
   if(a==="guide")return guide();
   if (a === "offers") {
     const saved=setPreference("whileWaiting:" + scope, offersOn() ? "off" : "on");
-    notice((offersOn()?t("ほかの質問が届いたら、この画面に表示します","Other questions will appear here when they arrive"):t("自分の質問だけ表示します","My questions only")) +
-      (saved?t("。このブラウザに保存しました"," · saved in this browser"):t("（このページのみ）"," · this page only")), active);
+    if(!saved)notice(t("このページのみ有効です","Applies to this page only"),active);
     render();
     $("[data-a=offers]")?.focus({ preventScroll: true });
     return;
@@ -4083,10 +4099,6 @@ async function action(a, id) {
       byAction("more", id),
       t("回答のメニュー", "Reply options"),
       '<div class="extras">' +
-        (!r.tipped && !tips.has(id) && data.replies.some((x) => x.id === id) && tipReason()
-          ? btn("tip", t("チップには1 EMP必要です", "Tips require 1 EMP"), id)
-          : "") +
-
         (data.prompts.some((p) => p.id === active) ? safety(id) : "") +
         "</div>",
     );
@@ -4743,7 +4755,7 @@ async function loop() {
 }
 setTimeout(loop, 1500);
 window.addEventListener("offline", () => {
-  $("#note").textContent=offlineMessage();
+  updateNote();
   if (!data) { if(streamSocket)stopLive(); return; }
   networkEpoch++;
   lostNetwork = true;
@@ -4758,6 +4770,7 @@ function offlineMessage(){
 }
 function updateNote(){
   const note=$("#note");
+  note.classList.toggle("disconnected",!navigator.onLine);
   const message = navigator.onLine ? t(
     "本文・画像・音声に個人情報を含めないでください。",
     "Keep personal details out of text, images and audio.",
@@ -4768,8 +4781,7 @@ window.addEventListener("online", () => {
   const o = $("output");
   if (o.isOfflineNotice) {
     clearTimeout(timer);
-    o.hidden = true;
-    o.textContent = "";
+    nextNotice();
   }
   if (!data) updateNote();
   return resumeConnection();
@@ -4911,7 +4923,8 @@ function replicaSettings(parent,account){
     };
     area.append(button);
   }
-  parent.append(area);
+  const localHistory=parent.querySelector(".preferences>details");
+  if(localHistory)localHistory.after(area);else parent.append(area);
 }
 let replicaExpiry, replicaEvent;
 function replicaStatus(account,msg){

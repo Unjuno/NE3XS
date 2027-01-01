@@ -95,6 +95,8 @@ def verify(page, register, control, out, errs):
     start = time.monotonic()
     a.click("#send")
     expect(b.locator("#quickQuestion")).to_have_text(question, timeout=14000)
+    expect(b.locator("#quick textarea")).to_have_attribute("aria-describedby","quickQuestion")
+    expect(b.locator("#threadTray [data-kind=question]")).to_have_count(0)
     delivered = time.monotonic()
     b.fill("#quick textarea", answer)
     replying = time.monotonic()
@@ -106,8 +108,8 @@ def verify(page, register, control, out, errs):
         audit = control("audit")
         if audit["rewards"]:
             break
-    expect(a.locator(".answerStream [data-a=tip]")).to_have_count(0)
-    a.click(".answerStream .more")
+    expect(a.locator(".answerStream [data-a=tip]")).to_have_count(1)
+    assert a.locator(".answerStream [data-a=tip]").evaluate("el=>el.offsetHeight>=44 && el.offsetWidth>=44")
     expect(a.locator("[data-a=tip]")).to_contain_text("1 EMP")
     a.click("[data-a=tip]")
     expect(a.locator("#fields")).to_contain_text("残高不足")

@@ -76,7 +76,7 @@ def exercise(browser, width, height, lang, blocked=False):
     page.click("#menu")
     check("settings")
     expect(page.locator("dialog")).to_have_attribute("aria-modal","true")
-    expect(page.locator(".releaseId")).to_have_text("NE3XS v119")
+    expect(page.locator(".releaseId")).to_have_text("NE3XS v120")
     page.focus("#x")
     page.keyboard.press("Shift+Tab")
     expect(page.locator("#apply")).to_be_focused()
@@ -120,6 +120,8 @@ def exercise(browser, width, height, lang, blocked=False):
     page.context.set_offline(True)
     offline = "オフライン" if lang == "ja" else "Offline"
     expect(page.locator("#note")).to_contain_text(offline)
+    expect(page.locator("#note.disconnected")).to_be_visible()
+    assert page.locator("#note").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight+1")
     send.click()
     expect(page.locator("output")).to_contain_text(offline)
     expect(page.locator("dialog")).not_to_be_visible()

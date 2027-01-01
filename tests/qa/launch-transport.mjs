@@ -116,7 +116,7 @@ function browser({ guest = false, hidden = false, storage = new Map() } = {}) {
     },
     performance: { now: () => now },
     serverSeconds: () => Math.floor(now / 1000),
-    $: () => ({}),
+    $: () => ({classList:{toggle(){}}}),
     t: (x) => x,
     render: noop,
     restoreText: noop,

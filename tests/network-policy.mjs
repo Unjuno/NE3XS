@@ -11,7 +11,7 @@ class Fake extends EventTarget{
 const ctx={group:null,recordLimit:()=>{},updateRouteStatus:()=>{},location:{host:'localhost'},window:{WebSocket:Fake,addEventListener:(key,f)=>listener[key]=f},WebSocket:Fake,
  Date:{now:()=>now},document:{hidden:false},navigator:{onLine:true},data:{pressure:0},
  offline:false,postLogin:false,busy:false,syncing:false,readingLive:false,wire:null,wireVersion:0,
- sync:async()=>{syncs++},setTimeout,clearTimeout,t:s=>s,$:()=>({})};
+ sync:async()=>{syncs++},setTimeout,clearTimeout,t:s=>s,$:()=>({classList:{toggle(){}}})};
 runInNewContext(section('let streamSocket,','window.addEventListener("pagehide"')+
  section('window.addEventListener("offline", () => {','document.addEventListener("visibilitychange"'),ctx);
 listener.offline();

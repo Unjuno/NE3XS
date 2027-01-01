@@ -2148,3 +2148,22 @@ body[data-mode] :is(input,textarea):autofill{-webkit-text-fill-color:var(--ink);
 @media(prefers-reduced-motion:reduce){#feed .justArrived{animation-timing-function:step-end}}
 #sheet #fields .reviewPrice{font-weight:700;margin:0 0 8px}
 #sheet .releaseId{display:block;color:var(--soft);padding:12px 0}
+
+/* Keep the other question and its reply field together. */
+main.thread #feed .inlineOffer{margin-top:18px;padding:12px 14px 0;border:1px solid var(--line);border-bottom:none;border-radius:20px 20px 0 0;background:var(--tint)}
+main.thread #workspace #quick:not([hidden]){position:static;border-radius:0 0 20px 20px;margin-top:0}
+body[data-mode].home:not(.guest) main #hero .a1mark{width:min(136px,16dvh)}
+body[data-mode].home:not(.guest) main #hero h1{font-size:24px}
+#sheet .releaseId,#sheet .releaseSource{display:block;white-space:nowrap;padding:3px 0;text-align:center}
+@media(max-width:540px){body[data-mode] #sheet .preferences>label{grid-template-columns:1fr;gap:4px;padding-block:6px}}
+#sheet summary{white-space:normal;text-wrap:balance}
+body[data-mode] :is(header button,#workspace .actions button,#workspace .toolbar button,#quick button,.offerSwitch){min-width:44px;min-height:44px}
+body[data-mode] #note.disconnected{color:var(--ink);background:var(--tint);font-weight:600}
+@media(max-height:480px){
+ body[data-mode] main #workspace :is(#composer,#quick):not([hidden]){position:static;margin-bottom:8px}
+ body[data-mode] #note{padding-block:4px}
+}
+@media(max-width:760px){
+ body.open #sidebar{bottom:auto;max-height:100dvh;overflow:auto;border-end-end-radius:18px}
+ #sidebar #hist{flex:auto}
+}
