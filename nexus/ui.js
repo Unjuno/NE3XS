@@ -152,7 +152,7 @@ function tipReason() {
 function shortage(cost) {
   if (!data || cost * 1e6 <= data.balance) return "";
   return t(
-    "あと" + emp(cost * 1e6 - data.balance) + "必要です",
+    "あと " + emp(cost * 1e6 - data.balance) + " 必要です",
     "Need " + emp(cost * 1e6 - data.balance) + " more",
   );
 }
@@ -303,7 +303,7 @@ for(const form of [$("#composer"),quick]){
       if(key!==keyFor()||owner!==scope||form.hidden)return;
       for(const c of added)c.url=URL.createObjectURL(c.blob);
       bundles.set(key,{clips:clips.concat(added)});
-      if(added.length<files.length)notice(t("合計5件まで追加しました。超過分は送信されません。","Added up to five files. Remaining files were skipped."));
+      if(added.length<files.length)notice(t("合計5件まで追加しました。超過分は送信されません。","Added up to five files. Remaining files were skipped."),"",true);
       if(form===quick)shortDrafts.set(key,{body:shortText.value});
     }catch(err){notice(err.message)}
     finally{preparing=false;refreshClips()}
@@ -472,7 +472,7 @@ async function settleViews(account,ids){
     try{
       const ack=await api("viewed",also.length?{r,also}:{r},request);
       if(account===scope && Number.isInteger(ack?.awarded) && ack.awarded<ids.length)
-        notice(t("一部またはすべての回答に新たな閲覧報酬は発生しませんでした。","No new reward for one or more replies."));
+        notice(t("一部またはすべての回答に新たな閲覧報酬は発生しませんでした。","No new reward for one or more replies."),"",true);
       return;
     }
     catch(e){
@@ -485,7 +485,7 @@ async function settleViews(account,ids){
     }
   }
   for(const id of ids)receipts.delete(account+":"+id);
-  if(account===scope && data)notice(t("閲覧の記録を確認できません。再表示時に再試行します。","Read receipt unconfirmed. Reopen the reply to retry."));
+  if(account===scope && data)notice(t("閲覧の記録を確認できません。再表示時に再試行します。","Read receipt unconfirmed. Reopen the reply to retry."),"",true);
 }
 function observeVisibleAnswer(el){
   const id=el.dataset.answer,account=scope,key=account+":"+id;
@@ -869,35 +869,66 @@ function threadNotice(p,r){
 }
 
 // A per-question confirmation must not follow the user to the next screen.
-let noticeQuestion = "",noticeOwner;
+let noticeQuestion = "",noticeOwner,noticeLang;
 const pendingNotices=[];
+function validNotice(item){
+  return item.owner===scope && item.lang===en && (!item.id || item.id===active) &&
+    Date.now()<item.until && (!navigator.onLine || !item.offline);
+}
+function pruneNotices(){
+  for(let i=pendingNotices.length-1;i>=0;i--)
+    if(!validNotice(pendingNotices[i]))pendingNotices.splice(i,1);
+}
 function nextNotice(){
   $("output").hidden=true;
-  while(pendingNotices.length){
-    const [s,id,owner,until]=pendingNotices.shift();
-    if(owner===scope && (!id || id===active) && Date.now()<until && (!navigator.onLine || s!==offlineMessage()))return notice(s,id);
-  }
+  pruneNotices();
+  const item=pendingNotices.shift();
+  if(item)showNotice(item);
 }
-function notice(s, forQuestion = "") {
-
+function showNotice(item){
+  const o=$("output");
+  noticeOwner=item.owner;
+  noticeQuestion=item.id;
+  noticeLang=item.lang;
+  (dialog.open ? $("#sheet") : $("main")).append(o);
+  o.hidden=false;
+  o.textContent=item.s+(item.more?" · "+t("ほか"+item.more+"件の通知",item.more+" more notices"):"");
+  o.isOfflineNotice=item.offline;
+  clearTimeout(timer);
+  timer=setTimeout(nextNotice,3100);
+}
+function notice(s,forQuestion="",important=false){
   if(/failed to fetch|networkerror|load failed|network request failed|timeout|aborted|unexpected token/i.test(String(s)))
     s=t("通信できませんでした。接続を確認して、もう一度お試しください。","Connection lost. Check your network and try again.");
-  let o = $("output");
-  if(!o.hidden && noticeOwner===scope && o.parentNode===(dialog.open?$("#sheet"):document.body)){
-    if(o.textContent===s || pendingNotices.some(x=>x[0]===s))return;
+  const o=$("output"), owner=scope, lang=en;
+  const item={s,id:forQuestion,owner,lang,important,until:Date.now()+10000,
+    offline:s===offlineMessage() || s===t("オフラインです","You are offline")};
+  pruneNotices();
+  if(!o.hidden && noticeOwner===owner && noticeLang===lang && (!noticeQuestion || noticeQuestion===active)){
+    if((o.textContent===s && noticeQuestion===forQuestion) ||
+       pendingNotices.some(x=>x.s===s && x.id===forQuestion && x.owner===owner))return;
     if(pendingNotices.length<2){
-      pendingNotices.push([s,forQuestion,scope,Date.now()+10000]);
+      const ordinary=pendingNotices.findIndex(x=>!x.important);
+      if(important && ordinary!==-1)pendingNotices.splice(ordinary,0,item);
+      else pendingNotices.push(item);
       return;
     }
+    if(important){
+      const replace=pendingNotices.findIndex(x=>!x.important);
+      if(replace!==-1){item.more=1+(pendingNotices[replace].more||0);pendingNotices.splice(replace,1,item);return;}
+    }
+    // Coalesce excess notices with the same context. Never mix another
+    // account or question into a visible message.
+    const last=pendingNotices.findLast(x=>x.id===item.id && x.important===important);
+    if(last){
+      if(important && last.s.length+s.length<640)last.s+="\n"+s;
+      else last.more=(last.more||0)+1;
+      return;
+    }
+    if(important && pendingNotices.length<4)pendingNotices.push(item);
+    return;
   }
-  noticeOwner=scope;
-  noticeQuestion=forQuestion;
-  (dialog.open ? $("#sheet") : document.body).append(o);
-  o.hidden = false;
-  o.textContent = s;
-  o.isOfflineNotice = s === offlineMessage();
-  clearTimeout(timer);
-  timer = setTimeout(nextNotice, 3100);
+  showNotice(item);
 }
 const errors = () => ({
   NOT_FOUND: t(
@@ -1651,6 +1682,8 @@ window.addEventListener("popstate",()=>{
   if(mode!==target)action("mode",target).catch(err=>notice(err.message)).finally(matchModeEntry);
 });
 dialog.addEventListener("close",()=>{
+  const o=$("output");
+  if(dialog.contains(o))$("main").append(o);
   if(!dialog.open && history.state?.[sheetKey] && !returningEntry)leaveEntry();
 });
 function sheet(title, body, submit, fn, presentation = null) {
@@ -2505,7 +2538,7 @@ async function sync(force = false, starter, launch = false) {
       } else if ($("#fields [data-quote]")) {
         dialog.close();
         notice(t("料金または残高が変わりました。送信前にご確認ください。",
-          "Cost or balance changed. Review before sending."));
+          "Cost or balance changed. Review before sending."),"",true);
       }
     }
   } catch (err) {
@@ -2596,6 +2629,14 @@ function price() {
   const boostState=boostLabel+(cfg.priority?" ✓":blocked?" · "+estimate({...cfg,priority:1})+" EMP":"");
   if(boost.textContent!==boostState)boost.innerHTML=icon("boltA")+boostState;
   boost.title=blocked || t("優先配信の成立時のみ","Only when moved ahead")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
+  const boostReason=$("#boostReason");
+  if(boostReason){
+    boostReason.hidden=boost.hidden || !blocked;
+    const reason=blocked?t("ブーストには ","Boost: ")+estimate({...cfg,priority:1})+" EMP · "+blocked:"";
+    if(boostReason.textContent!==reason)boostReason.textContent=reason;
+    if(!boostReason.hidden)boost.setAttribute("aria-describedby","boostReason");
+    else boost.removeAttribute("aria-describedby");
+  }
   const missing = mode==="ask" && shortage(amount);
   const row = $("#earnRow");
   row.hidden = !missing;
@@ -3059,7 +3100,7 @@ function renderControls(a){
 }
 let lastFeed, lastHistory, lastSelected;
 function render() {
-  if (noticeQuestion && (!data || active !== noticeQuestion)) {
+  if (!$("output").hidden && (noticeOwner!==scope || noticeLang!==en || (noticeQuestion && (!data || active!==noticeQuestion)))) {
     clearTimeout(timer);
     noticeQuestion = "";
     nextNotice();
@@ -3386,8 +3427,17 @@ function reset(keepMedia=false) {
   $("main").inert = false;
 }
 function displayLanguage(locale) {
+  const previous=en;
   setPreference("locale", locale);
   en = locale === "en" || (locale === "auto" && deviceEnglish());
+  if(previous!==en){
+    clearCards();
+    clearTimeout(creditTimer);
+    $("#creditNotice").hidden=true;
+    arrivalStatus.textContent="";
+    arrivalStatus.dataset.questions=0;
+    unreadReplies=-1;
+  }
   cfg.lang = replyLanguage(draft.value);
   render();
 }
@@ -3446,7 +3496,7 @@ function settings() {
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
       '<h3>'+t("ヘルプと規約","Help and policies")+'</h3>'+
       btn("guide",t("使い方","How it works")) +
-      terms() + '<small class="releaseId">NE3XS v120</small>'+
+      terms() + '<small class="releaseId">NE3XS v121</small>'+
       (document.querySelector('meta[name="ne3xs-source"]')?.content ? '<small class="releaseSource">SHA-256 '+e(document.querySelector('meta[name="ne3xs-source"]').content.slice(0,12))+'</small>' : '')+
       "</div>",
     t("完了", "Done"),

@@ -2167,3 +2167,46 @@ body[data-mode] #note.disconnected{color:var(--ink);background:var(--tint);font-
  body.open #sidebar{bottom:auto;max-height:100dvh;overflow:auto;border-end-end-radius:18px}
  #sidebar #hist{flex:auto}
 }
+
+/* Feedback stays in its own row, including on short displays. */
+main>output,#sheet>output{
+  position:static;transform:none;align-self:center;flex:none;
+  margin:4px auto;width:max-content;max-width:94%;max-height:24dvh;
+  overflow:auto;white-space:pre-line;padding:6px 12px;border-radius:12px;
+}
+main>output{order:0}
+main>#note{flex:none;order:1}
+main{min-height:0}
+body[data-mode] #workspace #boostReason:not([hidden]){
+  display:block;color:var(--soft);font-size:12px;line-height:1.5;
+  margin:6px 4px 0;text-wrap:pretty;overflow-wrap:normal;
+}
+body[data-mode] #workspace #composer #price,
+body[data-mode] #intro #how,
+body[data-mode] #retrySync{min-height:44px;min-width:44px}
+body[data-mode] #composer button#price:enabled::after{content:none}
+body[data-mode] :is(#composer,#quick) textarea:focus-visible{
+  outline:2px solid var(--accent);outline-offset:-2px;border-radius:12px
+}
+#sheet .preferences>details{margin:0;color:var(--ink)}
+#sheet .preferences>details>summary{font-size:15px;color:var(--ink)}
+#sheet .preferences>h3{font-size:14px}
+#earnRow :is(strong,small){overflow-wrap:normal;word-break:normal;line-break:strict;text-wrap:pretty}
+#earnRow>div{min-width:0}
+@media(max-height:480px){
+  body[data-mode] main #scroll{overflow-y:auto;min-height:0;display:block}
+  body[data-mode].home main #workspace{margin:0 auto;min-height:0;padding-block:8px;gap:0}
+  body[data-mode] main #workspace #composer[data-ask] textarea{min-height:48px}
+  body[data-mode] main #workspace :is(#composer,#quick):not([hidden]){margin-bottom:8px}
+  body[data-mode] main #note{padding-block:4px}
+}
+@media(max-height:480px){
+  body[data-mode].home:not(.guest) main #workspace #model{margin:0 auto 8px}
+  body[data-mode].home:not(.guest) main #workspace #composer[data-ask] textarea{min-height:48px;height:48px}
+  body[data-mode].home:not(.guest) main #workspace #composer{padding:8px}
+  body[data-mode].home:not(.guest) main #workspace #earnRow:not([hidden]){margin:4px 0 0;padding-top:4px}
+}
+#sheet .preferences :is(button,summary){font-size:15px}
+#sheet .preferences>details>summary::before{content:"›";margin-inline-end:8px;font-size:18px;color:var(--soft)}
+#sheet .preferences>details[open]>summary::before{transform:rotate(90deg)}
+#earnRow :lang(ja){word-break:auto-phrase}

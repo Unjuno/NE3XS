@@ -7,7 +7,7 @@ const source=readFileSync("nexus/ui.js","utf8");
 function fixture(){
   const output={hidden:true};
   const env={document:{body:{append(o){o.parentNode=this}}},dialog:{open:false},
-    $:()=>output,output,t:s=>s,scope:"a",active:"p",offlineMessage:()=>"offline",
+    $:s=>s==="main"?{append(o){o.parentNode=this}}:output,output,t:s=>s,en:false,scope:"a",active:"p",offlineMessage:()=>"offline",
     navigator:{onLine:true},timer:null,clearTimeout(){},setTimeout:f=>f};
   vm.runInNewContext(source.slice(source.indexOf("let noticeQuestion"),source.indexOf("const errors =")),env);
   return env;

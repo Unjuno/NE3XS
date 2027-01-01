@@ -392,6 +392,52 @@ def check_toolbar(browser):
     print("PASS narrow toolbar and maximum spend")
 
 
+def check_v121(browser):
+    page, errors = load(browser, (root / "ui.js").read_text() + """
+    window.shortfallTest=(english=false)=>{
+      en=english; scope="fixture"; mode="ask"; active="";
+      data={local:scope,mode,fee:3,balance:1e6,history:[],prompts:[],replies:[]};
+      cfg.priority=0;render();
+    };
+    window.noticeTest=notice;
+    window.localeFixture=()=>{
+      scope="fixture";mode="ask";active="";
+      data={local:scope,mode,fee:3,balance:0,history:[],replies:[],
+        prompts:[{id:"p",body:"other",context:"[]",created:serverSeconds(),expires:serverSeconds()+3600,kind:"adaptive"}]};
+      render();displayLanguage("en");
+    }
+    """)
+    for width,height in ((844,390),(568,320),(320,568),(390,844),(1280,800)):
+        page.set_viewport_size({"width":width,"height":height})
+        for english in (False,True):
+            page.evaluate("shortfallTest",english)
+            assert page.locator("#price").evaluate("e=>e.offsetHeight>=44 && e.offsetWidth>=44")
+            assert page.locator("#boostReason").is_visible()
+            assert "4 EMP" in page.locator("#boostReason").text_content()
+            page.locator("#composer textarea").focus()
+            page.keyboard.press("Tab")
+            page.keyboard.press("Shift+Tab")
+            assert page.locator("#composer textarea").evaluate("e=>getComputedStyle(e).outlineStyle==='solid'")
+            page.evaluate("noticeTest('Test status')")
+            assert page.evaluate("""()=>{
+              const r=document.querySelector("output").getBoundingClientRect();
+              const n=document.querySelector("#note").getBoundingClientRect();
+              return r.bottom<=n.top+1 && document.documentElement.scrollWidth<=innerWidth+1
+            }""")
+            assert page.evaluate("""()=>{
+              const s=document.querySelector("#scroll");s.scrollTop=s.scrollHeight;
+              const c=document.querySelector("#composer").getBoundingClientRect();
+              const f=s.getBoundingClientRect();
+              const r=document.querySelector("#earnRow button").getBoundingClientRect();
+              return c.bottom<=f.bottom+1 && r.bottom<=f.bottom+1 && r.top>=f.top-1
+            }"""), (width,height,english)
+            page.evaluate("document.querySelector('output').hidden=true")
+    page.evaluate("localeFixture()")
+    assert "unread" in page.locator(".arrivalStatus").text_content()
+    assert not errors, errors
+    page.close()
+    print("PASS v121 short viewport, scrolling, price, boost, focus, notice, locale")
+
 def measure(browser, previous):
     baseline = previous.read_text()
     legacy_toolbar = "#games" in baseline
@@ -427,6 +473,7 @@ with sync_playwright() as playwright:
     check_archive(browser)
     check_quotes(browser)
     check_toolbar(browser)
+    check_v121(browser)
     if len(sys.argv) > 1:
         measure(browser, Path(sys.argv[1]))
     browser.close()
