@@ -118,8 +118,24 @@ def verify(page, register, control, out, errs):
     until(a, "history.state?.ne3xsThread === true")
     a.go_back()
     until(a, "!history.state?.ne3xsThread && document.body.classList.contains('home')")
-    expect(a.locator("#earnRule")).to_contain_text("無料枠は使用済み")
-    expect(a.locator("#earnRule")).to_contain_text("次回は")
+    expect(a.locator("#earnRule")).to_contain_text("次回無料枠")
+    expect(a.locator("#earnRule")).to_contain_text("残高3 EMP未満")
+    a.click("#balance")
+    expect(a.locator("#fields")).to_contain_text("無料枠は使用済み")
+    expect(a.locator("#fields")).to_contain_text("次回は")
+    a.click("#x")
+    settled(a)
+    # Real signed-in account with its free turn already consumed.
+    a.set_viewport_size({"width":568,"height":320})
+    a.wait_for_timeout(150)
+    a.evaluate("document.querySelector('#scroll').scrollTop=0")
+    a.mouse.move(12,170)
+    a.mouse.wheel(0,1000)
+    a.wait_for_timeout(150)
+    assert a.locator("#earnRow button").evaluate("""e=>{const r=e.getBoundingClientRect(),s=document.querySelector('#scroll').getBoundingClientRect();
+      return r.top>=s.top-1 && r.bottom<=s.bottom+1 && e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+    a.screenshot(path=str(out/"v122-shortfall.png"))
+    print("PASS signed-in shortfall 568x320 reachable")
     print("Audit", audit, "received", received)
     assert audit["accounts"] == audit["owners"] == audit["signedIn"] == 2
     during = [end - begin for begin, end in zip(before, received)]

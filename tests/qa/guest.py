@@ -61,7 +61,7 @@ def exercise(browser, width, height, lang, blocked=False):
     expect(page.locator("#games, #playWords, #suggest, [data-game]")).to_have_count(0)
     expect(page.locator("#composer .pick input[type=file]")).to_have_count(1)
     expect(page.locator("#boost")).to_be_hidden()
-    expect(page.locator("#price")).to_have_text("初回無料" if lang == "ja" else "First free")
+    expect(page.locator("#guestPrice")).to_have_text("初回無料" if lang == "ja" else "First free")
     expect(send).to_be_in_viewport()
     if height >= 568:
         expect(page.locator("#how")).to_be_in_viewport()
@@ -76,7 +76,7 @@ def exercise(browser, width, height, lang, blocked=False):
     page.click("#menu")
     check("settings")
     expect(page.locator("dialog")).to_have_attribute("aria-modal","true")
-    expect(page.locator(".releaseId")).to_have_text("NE3XS v121")
+    expect(page.locator(".releaseId")).to_have_text("NE3XS v122")
     page.focus("#x")
     page.keyboard.press("Shift+Tab")
     expect(page.locator("#apply")).to_be_focused()

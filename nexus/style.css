@@ -1859,8 +1859,8 @@ body[data-mode] #feed .answerStream .actions button[data-a=tip]{
 /* Keep the counter, price and send action together in both modes. */
 body[data-mode] #workspace #composer .toolbar #price{flex:0 1 auto;text-align:center;text-wrap:balance}
 #composer .toolbar #remaining,
-#composer .toolbar #remaining[hidden] + #price,
-#composer .toolbar #remaining[hidden] + #price:empty + #send{margin-inline-start:auto}
+#composer .toolbar #remaining[hidden] + #guestPrice[hidden] + #price,
+#composer .toolbar #remaining[hidden] + #guestPrice[hidden] + #price:empty + #send{margin-inline-start:auto}
 body[data-mode] #composer button#price:enabled{position:relative;text-underline-offset:3px}
 body[data-mode] #composer button#price:enabled::after{content:"";position:absolute;inset:-6px 0}
 body[data-mode] #workspace #composer textarea{max-height:min(26dvh,180px);overflow-y:auto}
@@ -2210,3 +2210,30 @@ body[data-mode] :is(#composer,#quick) textarea:focus-visible{
 #sheet .preferences>details>summary::before{content:"›";margin-inline-end:8px;font-size:18px;color:var(--soft)}
 #sheet .preferences>details[open]>summary::before{transform:rotate(90deg)}
 #earnRow :lang(ja){word-break:auto-phrase}
+
+/* v122: price information is not an action for a guest. */
+#guestPrice:not([hidden]){
+  margin-inline-start:auto;color:var(--soft);font-size:13px;
+  padding-inline:6px;white-space:nowrap;align-self:center
+}
+body[data-mode] #sheet :is([data-a=add],[data-a=remove],[data-a=logout],[data-a=erase]){
+  min-height:44px;min-width:44px
+}
+body[data-mode] #sheet .consent{cursor:pointer;min-height:44px}
+/* Short signed-in screens need room for the input and the earn action.
+   The reader remains scrollable for long drafts, translations and notices. */
+@media(max-height:365px) and (orientation:landscape){
+  body[data-mode].home:not(.guest) main #workspace{padding-block:2px}
+  body[data-mode].home:not(.guest) main #workspace #model{margin:0 auto 2px}
+  body[data-mode].home:not(.guest) main #workspace #composer[data-ask] textarea{
+    padding-block:2px;min-height:48px;height:48px
+  }
+  body[data-mode].home:not(.guest) main #workspace #composer .toolbar{padding-top:2px;margin-top:0}
+  body[data-mode].home:not(.guest) main #workspace #boostReason:not([hidden]){margin:2px 4px 0}
+  body[data-mode].home:not(.guest) main #workspace #earnRow:not([hidden]){margin:2px 0 0;padding-top:2px}
+}
+@media(max-height:365px) and (orientation:landscape){
+  body[data-mode].home:not(.guest) main #workspace:has(#earnRow:not([hidden])){padding-top:2px}
+  body[data-mode].home:not(.guest) main #workspace #model{padding-block:0}
+  body[data-mode].home:not(.guest) main #workspace #composer:not([hidden]){padding:5px;margin-bottom:2px}
+}

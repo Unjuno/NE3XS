@@ -869,7 +869,7 @@ function threadNotice(p,r){
 }
 
 // A per-question confirmation must not follow the user to the next screen.
-let noticeQuestion = "",noticeOwner,noticeLang;
+let noticeQuestion = "",noticeOwner,noticeLang,noticeOverflow=0,noticeText="";
 const pendingNotices=[];
 function validNotice(item){
   return item.owner===scope && item.lang===en && (!item.id || item.id===active) &&
@@ -892,10 +892,19 @@ function showNotice(item){
   noticeLang=item.lang;
   (dialog.open ? $("#sheet") : $("main")).append(o);
   o.hidden=false;
-  o.textContent=item.s+(item.more?" · "+t("ほか"+item.more+"件の通知",item.more+" more notices"):"");
+  noticeOverflow=0;
+  noticeText=item.s+(item.more?" · "+t("ほか"+item.more+"件の通知",item.more+" more notices"):"");
+  o.textContent=noticeText;
   o.isOfflineNotice=item.offline;
   clearTimeout(timer);
   timer=setTimeout(nextNotice,3100);
+}
+// A bounded queue cannot retain every body during a burst. Make loss of
+// detail explicit immediately, without exposing another question's content.
+function overflowNotice(o){
+  noticeOverflow++;
+  o.textContent=noticeText+"\n"+t("重要な通知がほか"+noticeOverflow+"件あります。操作結果を確認してください。",
+    noticeOverflow+" more important notices. Check the results of your actions.");
 }
 function notice(s,forQuestion="",important=false){
   if(/failed to fetch|networkerror|load failed|network request failed|timeout|aborted|unexpected token/i.test(String(s)))
@@ -905,7 +914,7 @@ function notice(s,forQuestion="",important=false){
     offline:s===offlineMessage() || s===t("オフラインです","You are offline")};
   pruneNotices();
   if(!o.hidden && noticeOwner===owner && noticeLang===lang && (!noticeQuestion || noticeQuestion===active)){
-    if((o.textContent===s && noticeQuestion===forQuestion) ||
+    if((noticeText===s && noticeQuestion===forQuestion) ||
        pendingNotices.some(x=>x.s===s && x.id===forQuestion && x.owner===owner))return;
     if(pendingNotices.length<2){
       const ordinary=pendingNotices.findIndex(x=>!x.important);
@@ -922,10 +931,14 @@ function notice(s,forQuestion="",important=false){
     const last=pendingNotices.findLast(x=>x.id===item.id && x.important===important);
     if(last){
       if(important && last.s.length+s.length<640)last.s+="\n"+s;
+      else if(important)overflowNotice(o);
       else last.more=(last.more||0)+1;
       return;
     }
-    if(important && pendingNotices.length<4)pendingNotices.push(item);
+    if(important){
+      if(pendingNotices.length<4)pendingNotices.push(item);
+      else overflowNotice(o);
+    }
     return;
   }
   showNotice(item);
@@ -2582,11 +2595,12 @@ async function sync(force = false, starter, launch = false) {
 }
 const promptBy = (id) =>
   data?.prompts.find((x) => x.id === id) || archive.find((x) => x.id === id);
-function freeNotice(at=data?.balance<3e6 ? data.freeAt : 0){
+function freeNotice(at=data?.balance<3e6 ? data.freeAt : 0,compact=false){
   if(!at)return "";
-  const when=t("端末時刻 ", "local time ")+new Date(at*1000).toLocaleString(en?"en-US":"ja-JP",{
+  const when=(compact?"":t("端末時刻 ", "local time "))+new Date(at*1000).toLocaleString(en?"en-US":"ja-JP",{
     month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",timeZoneName:"short"
   });
+  if(compact)return t("次回無料枠: "+when+"（残高3 EMP未満）","Next free: "+when+" (below 3 EMP)");
   return t("無料枠は使用済みです。残高3 EMP未満なら次回は"+when+"から",
     "Free turn used. Available from "+when+" with less than 3 EMP.");
 }
@@ -2606,10 +2620,15 @@ function price() {
   const base=estimate(cfg);
   if(spendLimit && (spendLimit.scope!==scope || spendLimit.base!==base))spendLimit=null;
   const amount=spendLimit?.max??base;
+  const guestPrice=$("#guestPrice");
+  const guestHidden=!!data || mode!=="ask",guestLabel=guestHidden?"":t("初回無料","First free");
+  if(guestPrice.hidden!==guestHidden)guestPrice.hidden=guestHidden;
+  if(guestPrice.textContent!==guestLabel)guestPrice.textContent=guestLabel;
+  if($("#price").hidden!==!data)$("#price").hidden=!data;
   $("#price").disabled=busy || mode!=="ask" || !data;
   $("#price").title=data?t("最大支払額を設定","Set spending limit"):"";
   $("#price").textContent =
-    mode !== "ask"
+    mode !== "ask" || !data
       ? ""
       : amount
         ? (cfg.priority||spendLimit?t("最大","Up to "):"")+amount+" EMP"
@@ -2626,13 +2645,13 @@ function price() {
   const blocked=boostShortage();
   boost.setAttribute("aria-disabled",String(busy || !!blocked));
   boost.ariaLabel=boostLabel+(blocked?" · "+blocked:"");
-  const boostState=boostLabel+(cfg.priority?" ✓":blocked?" · "+estimate({...cfg,priority:1})+" EMP":"");
+  const boostState=boostLabel+(cfg.priority?" ✓":"");
   if(boost.textContent!==boostState)boost.innerHTML=icon("boltA")+boostState;
   boost.title=blocked || t("優先配信の成立時のみ","Only when moved ahead")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
   const boostReason=$("#boostReason");
   if(boostReason){
     boostReason.hidden=boost.hidden || !blocked;
-    const reason=blocked?t("ブーストには ","Boost: ")+estimate({...cfg,priority:1})+" EMP · "+blocked:"";
+    const reason=blocked?t("ブースト ","Boost: ")+estimate({...cfg,priority:1})+" EMP · "+blocked:"";
     if(boostReason.textContent!==reason)boostReason.textContent=reason;
     if(!boostReason.hidden)boost.setAttribute("aria-describedby","boostReason");
     else boost.removeAttribute("aria-describedby");
@@ -2642,7 +2661,7 @@ function price() {
   row.hidden = !missing;
   if(missing){
     $("#shortfall").textContent = missing;
-    $("#earnRule").textContent = freeNotice() || t("先に読まれた3人に各1 EMP","The first 3 replies read earn 1 EMP each");
+    $("#earnRule").textContent = freeNotice(undefined,true) || t("先に読まれた3人に各1 EMP","The first 3 replies read earn 1 EMP each");
     const earn = row.querySelector("button");
     earn.textContent = t("答えてためる","Earn EMP");
     earn.disabled = busy || preparing || !!modeFlight;
@@ -3496,7 +3515,7 @@ function settings() {
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
       '<h3>'+t("ヘルプと規約","Help and policies")+'</h3>'+
       btn("guide",t("使い方","How it works")) +
-      terms() + '<small class="releaseId">NE3XS v121</small>'+
+      terms() + '<small class="releaseId">NE3XS v122</small>'+
       (document.querySelector('meta[name="ne3xs-source"]')?.content ? '<small class="releaseSource">SHA-256 '+e(document.querySelector('meta[name="ne3xs-source"]').content.slice(0,12))+'</small>' : '')+
       "</div>",
     t("完了", "Done"),
