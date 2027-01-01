@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // node tests/qa/pair-scale.mjs . 1000x52  (after npm run build)
 // One workerd request holds both ends of real in-memory WebSocketPairs. This
 // excludes network and cross-request isolation. Use live-scale for those.
@@ -30,7 +31,6 @@ import { database } from "../db.mjs";
 import { Miniflare, Log, LogLevel } from "miniflare";
 import { globSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
-import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 
 const [users, questions] = (process.argv[3] ?? "1000x52")
@@ -1320,18 +1320,12 @@ const entry =
   exercise.toString() +
   ",worker,req,env,ctx," + pairTiming.toString() + ")}};";
 const cfg = JSON.parse(readFileSync("dist/server/wrangler.json"));
-const mf = new Miniflare({
+const mf = new Miniflare(singleWorker({
   host: "127.0.0.1",
   log: new Log(LogLevel.ERROR),
-  handleRuntimeStdio(stdout, stderr) {
-    for (const output of [stdout, stderr]) {
-      if (!soakSeconds) output.pipe(process.stderr, { end: false });
-      else
-        createInterface({ input: output }).on("line", (line) => {
-          // Keep checkpoints and errors, avoid millions of per-sample logs.
-          if (!/^NE3XS (sync|D1) /.test(line)) console.error(line);
-        });
-    }
+  handleStructuredLogs({ message }) {
+    // Keep checkpoints and errors without per-sample logs during soak runs.
+    if (!soakSeconds || !/^NE3XS (sync|D1) /.test(message)) console.error(message);
   },
   modulesRoot: "dist/server",
   modules: [
@@ -1345,7 +1339,7 @@ const mf = new Miniflare({
   compatibilityFlags: cfg.compatibility_flags,
   d1Databases: ["DB"],
   r2Buckets: ["BUCKET"],
-});
+}));
 async function seed(db) {
   const raw = database(null, checkpoint).raw;
   try {

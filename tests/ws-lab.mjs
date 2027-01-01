@@ -17,17 +17,17 @@ const burst = process.argv[4] === "burst";
 const lab = process.argv[2],
   bundle = process.argv[3];
 const read = (name) => readFileSync(lab + "/" + name);
-const { Miniflare } = createRequire(import.meta.url)(
+const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)(
   process.env.MF_MODULE || "miniflare",
 );
-const mf = new Miniflare({
+const mf = new Miniflare(convertV4MiniflareOptions({
   modules: true,
   outboundService: () => new Response(null,{status:403}),
   host:"127.0.0.1",
   cf:false,
   script: "export default {fetch(){return new Response('ok')}}",
   d1Databases: ["DB"],
-});
+}));
 const raw = await mf.getD1Database("DB");
 const worker = (await import(bundle)).default;
 const seed = database().raw;

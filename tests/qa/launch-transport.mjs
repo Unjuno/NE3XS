@@ -909,3 +909,13 @@ test("rolling free turn wakes a quiet reader once without granting credit from t
     assert.equal(b.timers.size,1);
   }
 });
+
+test("70s no-WebSocket comparison separates an empty inbox from pending owner work",async()=>{
+  for(const random of [0,.999]){
+    const idle=await fallbackTicks({random,ms:70000});
+    const pending=await fallbackTicks({random,ms:70000,prompt:{mine:true}});
+    console.log("70s HTTP",random,idle.starts.length,pending.starts.length);
+    assert.ok(idle.starts.length<=19);
+    assert.equal(pending.starts.length,32);
+  }
+});

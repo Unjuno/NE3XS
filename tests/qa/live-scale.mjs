@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // node tests/qa/live-scale.mjs . 1000x52   (after npm run build)
 // One real loopback WS per actor, compact delta frames, actual dist Worker and local D1.
 // Actors sync on dirty only by default. FALLBACK_MS=5000 adds one timed responder
@@ -157,13 +158,10 @@ export default { fetch(req,env,ctx){
  return worker.fetch(req,{DB:instrument ? instrument(env.DB,counts) : env.DB,BUCKET:env.BUCKET,NE3XS_TEST_OBSERVER:observe},ctx);
 }};`;
 const cfg = JSON.parse(readFileSync("dist/server/wrangler.json"));
-const mf = new Miniflare({
+const mf = new Miniflare(singleWorker({
   host: "127.0.0.1",
   log: new Log(LogLevel.ERROR),
-  handleRuntimeStdio(stdout, stderr) {
-    stdout.pipe(process.stderr, { end: false });
-    stderr.pipe(process.stderr, { end: false });
-  },
+  handleStructuredLogs({ message }) { console.error(message); },
   modulesRoot: "dist/server",
   modules: [
     { type: "ESModule", path: "dist/server/qa-live.js", contents: wrapper },
@@ -176,7 +174,7 @@ const mf = new Miniflare({
   compatibilityFlags: cfg.compatibility_flags,
   d1Databases: ["DB"],
   r2Buckets: ["BUCKET"],
-});
+}));
 async function seed(db) {
   const raw = database(null, checkpoint).raw;
   try {

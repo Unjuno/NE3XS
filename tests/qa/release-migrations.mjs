@@ -174,6 +174,18 @@ test(
           (entry.parentPath + "/" + entry.name).slice(dir.length + 1),
         )
         .sort();
+    // Handwritten SQL can skip snapshots, but snapshots must form one chain.
+    let parent = "00000000-0000-0000-0000-000000000000";
+    const ids = new Set([parent]);
+    const snapshots = readdirSync("drizzle/meta").filter(f => /^\d{4}_snapshot\.json$/.test(f)).sort();
+    assert.ok(snapshots.length);
+    for (const file of snapshots) {
+      const { id, prevId } = JSON.parse(readFileSync("drizzle/meta/" + file, "utf8"));
+      assert.equal(prevId, parent, file);
+      assert.ok(id && !ids.has(id), file);
+      ids.add(id);
+      parent = id;
+    }
     const build = "dist/.openai/drizzle";
     const source = artifacts("drizzle");
     assert.deepEqual(artifacts(build), source);

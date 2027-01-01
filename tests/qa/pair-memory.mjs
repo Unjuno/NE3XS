@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // After npm run build on Linux: MALLOC_ARENA_MAX=2 node tests/qa/pair-memory.mjs
 // Single workerd request, real in-memory WebSocketPairs, local echo only.
 // No NE3XS code, D1, authentication, TCP clients or presence updates.
@@ -83,7 +84,7 @@ const report = {
 };
 const start = performance.now();
 let pulse;
-const mf = new Miniflare({
+const mf = new Miniflare(singleWorker({
   host: "127.0.0.1",
   log: new Log(LogLevel.ERROR),
   modules: true,
@@ -104,7 +105,7 @@ const mf = new Miniflare({
     ")}};",
   compatibilityDate: cfg.compatibility_date,
   compatibilityFlags: cfg.compatibility_flags,
-});
+}));
 let monitor;
 try {
   await mf.ready;

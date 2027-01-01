@@ -75,6 +75,13 @@ def exercise(browser, width, height, lang, blocked=False):
         page.wait_for_function("!history.state?.ne3xsSheet")
     page.click("#menu")
     check("settings")
+    expect(page.locator("dialog")).to_have_attribute("aria-modal","true")
+    expect(page.locator(".releaseId")).to_have_text("NE3XS v118")
+    page.focus("#x")
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#apply")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#x")).to_be_focused()
     if blocked:
         page.select_option("select[name=replyPreview]", "off")
         expect(page.locator("#prefStatus")).to_be_visible()

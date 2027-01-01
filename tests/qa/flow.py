@@ -23,12 +23,12 @@ project = root.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument(
-    "scenario", nargs="?", default="chat", choices=("release", "http-loss", "navigation", "chat", "spend", "media", "first", "legacy")
+    "scenario", nargs="?", default="chat", choices=("keyflow","release", "http-loss", "navigation", "chat", "spend", "media", "first", "legacy")
 )
 parser.add_argument("--record", action="store_true", help="Record each context to a separate WebM")
 parser.add_argument("--desktop", action="store_true", help="Use a desktop for the first-time asker")
 args = parser.parse_args()
-compiled = args.scenario in ("release", "http-loss")
+compiled = args.scenario in ("keyflow","release", "http-loss")
 out = args.output.resolve()
 out.mkdir(exist_ok=True, parents=True)
 
@@ -103,7 +103,7 @@ def run():
             p.on("websocket", lambda ws: ws.on("framereceived", check_frame))
             d = c.new_cdp_session(p)
             d.send("WebAuthn.enable")
-            d.send(
+            auth_id = d.send(
                 "WebAuthn.addVirtualAuthenticator",
                 {
                     "options": {
@@ -116,6 +116,7 @@ def run():
                     }
                 },
             )
+            p.test_auth=(d,auth_id["authenticatorId"])
             p.goto(url)
             p.wait_for_selector("#composer textarea")
             if not os.getenv("QA_UI"):
@@ -134,6 +135,12 @@ def run():
             p.click("#quick button[type=submit]")
 
         def runflow():
+            if args.scenario=="keyflow":
+                from keys116 import verify
+                p=page(0,390,844)
+                verify(p,register,control,*p.test_auth)
+                assert not errs,errs
+                return
             if args.scenario == "http-loss":
                 from http_loss import exercise_loss
                 exercise_loss(page, register, control)

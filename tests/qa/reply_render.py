@@ -322,6 +322,8 @@ def check_quotes(browser):
             page.evaluate("review()")
             assert page.is_visible("dialog [data-quote]")
             if balance>=3000000:
+                assert "3 EMP" in page.inner_text(".reviewPrice")
+                assert page.evaluate("document.querySelector('.reviewPrice').nextElementSibling.matches('.reviewText')")
                 assert page.evaluate("""()=>{
                   const apply=document.querySelector('#apply');
                   const send=document.querySelector('#send');

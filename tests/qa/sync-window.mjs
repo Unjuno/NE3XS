@@ -349,7 +349,12 @@ test("an isolated read in a sustained HTTP burst shares the existing optional in
   assert((await Promise.all(users.map(token => sync(token)))).every(r => r.status === 200));
   assert.equal(total(),318);
   raw.prepare("update users set mode='ask' where id=?").run(owner);
-  raw.prepare("update users set seen=unixepoch()-6 where id in (?,?)").run(idle,volunteer);
+  // The handler's clock was pinned before the burst. Wall time spent
+  // processing 256 requests must not make the six-second fixture younger.
+  const at=Math.floor(Date.now()/1000);
+  raw.prepare("update users set seen=? where id in (?,?)").run(at-6,idle,volunteer);
+  assert.equal(raw.prepare("select count(*) n from users where seen=? and id in (?,?)")
+    .get(at-6,idle,volunteer).n,2);
   raw.prepare("insert into prompts values(?,?,'post','[]','ja','','adaptive',3,0,unixepoch()-30,unixepoch()+600,0)").run(p,owner);
   raw.prepare("insert into assignments values(?,?,?,unixepoch()-20,0)").run(p,first,"first");
   raw.prepare("insert into responses values(?,?,?,'reply',unixepoch()-10,null,0)").run(uuid(),p,first);

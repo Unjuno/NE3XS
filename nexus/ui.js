@@ -479,6 +479,7 @@ async function settleViews(account,ids){
     }
   }
   for(const id of ids)receipts.delete(account+":"+id);
+  if(account===scope && data)notice(t("閲覧の記録を確認できません。再表示時に再試行します。","Read receipt unconfirmed. Reopen the reply to retry."));
 }
 function observeVisibleAnswer(el){
   const id=el.dataset.answer,account=scope,key=account+":"+id;
@@ -1626,6 +1627,7 @@ function sheet(title, body, submit, fn, presentation = null) {
     restorePanel();
   }
   surface = presentation;
+  dialog.setAttribute("aria-modal",surface?"false":"true");
   $("#sheet > .estimate")?.remove();
   $("#fields").oninput = null;
   $("#fields").onchange = null;
@@ -1655,6 +1657,7 @@ function sheet(title, body, submit, fn, presentation = null) {
     surface.trigger()?.setAttribute("aria-expanded", "true");
     dialog.show();
     positionPanel();
+    $("#x").focus({preventScroll:true});
     if (surface.inline)
       requestAnimationFrame(() => {
         if (surface !== presentation) return;
@@ -1683,6 +1686,16 @@ function leavePolicy() {
   $('#fields [data-a="' + source + '"]')?.focus({preventScroll:true});
   return true;
 }
+dialog.addEventListener("keydown",ev=>{
+  if(surface || ev.key!=="Tab")return;
+  const items=[...dialog.querySelectorAll("button,input,select,textarea,summary,a[href],audio[controls],[tabindex]")]
+    .filter(el=>el.tabIndex>=0 && !el.disabled && el.getClientRects().length);
+  const edge=ev.shiftKey?items[0]:items.at(-1);
+  if(edge && document.activeElement===edge){
+    ev.preventDefault();
+    (ev.shiftKey?items.at(-1):items[0]).focus();
+  }
+});
 dialog.addEventListener("cancel", ev => { if (leavePolicy()) ev.preventDefault(); });
 $("#x").onclick = () => {
   if (leavePolicy()) return;
@@ -1729,7 +1742,7 @@ async function forgetKeys(ids) {
   await Promise.allSettled([...new Set(ids)].map(async credentialId =>
     PublicKeyCredential.signalUnknownCredential({rpId, credentialId})));
 }
-async function auth(kind) {
+async function auth(kind, key, registration) {
   if(!navigator.onLine)throw Error(offlineMessage());
   if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON)
     throw Error(
@@ -1738,15 +1751,15 @@ async function auth(kind) {
         "Update your browser for passkey support",
       ),
     );
-  let a = await api("options", {
-    kind,
+  const a = registration ?? await api("options", {
+    kind, ...(key?{key}:{}),
     age: kind === "signup" && !!$("#age")?.checked,
   });
   if (kind === "erase" && data?.keys.length)
     a.options.allowCredentials = data.keys.map(id => ({type:"public-key",id}));
   let credential;
   try {
-    credential = ["login", "erase"].includes(kind)
+    credential = !registration && ["login","erase","add","remove"].includes(kind)
       ? await navigator.credentials.get({
           publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(a.options),
         })
@@ -1766,6 +1779,11 @@ async function auth(kind) {
     ...(kind === "signup" ? { lang: cfg.lang } : {}),
     challenge: a.challenge,
   });
+  if(kind==="add" && !registration){
+    if(!finished.options || scope!==accountScope)throw Error(errors().LOGIN);
+    return auth("add",null,finished);
+  }
+  if(kind==="remove")return finished;
   if (kind === "erase" && finished.deleted) {
     forgetText();
     const signals = forgetKeys(finished.revoked || [credential.id]);
@@ -1987,8 +2005,8 @@ const policyText = {
     [
       "削除・開示等",
       "Deletion and access",
-      "アカウントから退会すると登録鍵・セッション・自分の投稿本文を削除し利用を停止します。照合用の無効ID、取引・監査記録は整合性維持のため運用中保持します。通報等は上記の期間保持します。相手の控え、引用、別端末の履歴や保存済みファイルは残ります。対応環境ではパスキー管理機能に削除を通知します。端末に残った場合は手動で削除してください。",
-      "Closure removes registered keys, sessions and your post text. Disabled identifiers, transaction and audit records remain during operation for integrity. Report retention still applies. Quotes, others’ copies, other devices, and downloads remain. We notify supported passkey providers of revoked credentials. Remove any remaining device copies manually.",
+      "アカウントから退会すると登録鍵・セッション・サーバー上の相互保管データ・自分の投稿本文を削除し利用を停止します。照合用の無効ID、取引・監査記録は整合性維持のため運用中保持します。通報等は上記の期間保持します。相手の控え、引用、別端末の履歴や保存済みファイルは残ります。対応環境ではパスキー管理機能に削除を通知します。端末に残った場合は手動で削除してください。",
+      "Closure removes registered keys, sessions, server-side replica data and your post text. Disabled identifiers, transaction and audit records remain during operation for integrity. Report retention still applies. Quotes, others’ copies, other devices, and downloads remain. We notify supported passkey providers of revoked credentials. Remove any remaining device copies manually.",
     ],
   ],
 };
@@ -2359,7 +2377,8 @@ async function sync(force = false, starter, launch = false) {
       v.pressure === 3 ? new Date().toISOString().slice(0, 7) : null;
     if (v.pressure === 3 && data?.pressure !== 3) notice(errors().BUDGET_PAUSE);
     const auditChanged = !data || data.local!==v.local || data.balance!==v.balance || data.reserved!==v.reserved;
-    const quoteChanged = sameAccount && (auditChanged || data.fee!==v.fee || data.freeAt!==v.freeAt);
+    const quoteChanged = sameAccount && (auditChanged || data.fee!==v.fee || data.freeAt!==v.freeAt ||
+      (data.boostPrices?.[1]??1)!==(v.boostPrices?.[1]??1) || (data.boostPrices?.[2]??1)!==(v.boostPrices?.[2]??1));
     const nextTimes=new Map();
     for(const r of v.replies){
       if(sameAccount && arrivals.has(r.id))nextTimes.set(r.id,arrivals.get(r.id));
@@ -3388,7 +3407,7 @@ function settings() {
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
       '<h3>'+t("ヘルプと規約","Help and policies")+'</h3>'+
       btn("guide",t("使い方","How it works")) +
-      terms() +
+      terms() + '<small class="releaseId">NE3XS v118</small>'+
       "</div>",
     t("完了", "Done"),
     (v) => {
@@ -3434,6 +3453,7 @@ $("#account").onclick = () => {
             (accountKeys.length > 1 ? btn("remove",t("削除","Remove"),i) : "") +
             "</div>").join("") +
           btn("add", t("パスキー追加", "Add passkey")) +
+          "<p>"+t("変更には登録済みパスキーでの本人確認が必要です。変更後、ほかの端末からはログアウトします。","Verify with an existing passkey to make changes. Other devices will be signed out.")+"</p>"+
           btn("logout", t("ログアウト", "Sign out")) +
           btn("erase", t("アカウント削除", "Delete account")) +
           terms(),
@@ -3987,7 +4007,7 @@ async function action(a, id) {
     if (!confirm(t("このパスキーを削除しますか？　","Remove this passkey?  ") + key.slice(-6))) return;
     keyBusy = true;
     try {
-      const receipt = await api("remove", {key});
+      const receipt = await auth("remove",key);
       void forgetKeys([key]);
       if (!data || owner !== scope) return;
       if (usedKey === key) usedKey = "";
@@ -4274,7 +4294,14 @@ $("#composer").onsubmit = async (ev) => {
   const approvedFee = baseFee(cfg);
   const approvedBase=estimate(cfg);
   const approvedBoost=(data.boostPrices??[0,1,1])[cfg.priority];
+  const reviewedScope=scope,reviewedMode=mode;
   let send = async () => {
+    if(scope!==reviewedScope || mode!==reviewedMode || !data ||
+       (mode==="ask" && (baseFee(cfg)!==approvedFee || estimate(cfg)!==approvedBase ||
+        price()!==cost || shortage(cost)))){
+      dialog.close();
+      throw Error(errors().PRICE_CHANGED);
+    }
     busy = true;
     $("#send").disabled = true;
     draft.readOnly = true;
@@ -4392,6 +4419,7 @@ $("#composer").onsubmit = async (ev) => {
   if (mode === "ask" && cost)
     return sheet(
       t("送信内容の確認", "Review question"),
+      '<p class="reviewPrice">'+t("送信時の上限 ","Maximum cost: ")+cost+' EMP</p>'+
       questionReview(draft.value,bundle,true) + '<p>' +
         (cfg.priority?t("混雑時に順番が繰り上がったときだけ＋1 EMP。回答は保証されません。","Only pay 1 EMP extra if your question moves ahead. Replies are not guaranteed."):t("通常配信", "Standard delivery")) +
         " · " +

@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // From the repo root, after npm run build:
 // node tests/qa/worker-sync.mjs dist 1000
 // The compiled Worker runs in workerd. No live database, accounts or network.
@@ -14,7 +15,7 @@ const home = process.argv[2] ?? "dist",
   count = Number(process.argv[3] ?? 104);
 assert(Number.isSafeInteger(count) && count > 0 && count <= 2000);
 const cfg = JSON.parse(readFileSync(home + "/server/wrangler.json"));
-const mf = new Miniflare({
+const mf = new Miniflare(singleWorker({
   modules: true,
   modulesRoot: home + "/server",
   host: "127.0.0.1",
@@ -24,7 +25,7 @@ const mf = new Miniflare({
   compatibilityFlags: cfg.compatibility_flags,
   d1Databases: ["DB"],
   r2Buckets: ["BUCKET"],
-});
+}));
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const secret = uuid() + uuid();
 const mac = (value) => createHmac("sha256", secret).update(value).digest("hex");

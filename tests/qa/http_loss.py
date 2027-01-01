@@ -1,6 +1,7 @@
 """Drop three completed reads on the isolated release fixture, between Worker and tab."""
 import time
 from playwright.sync_api import expect
+from local_fetch import fetch_local
 
 
 def exercise_loss(page, register, control):
@@ -20,7 +21,7 @@ def exercise_loss(page, register, control):
         if len(times) >= 4:
             return route.continue_()
         times.append(time.monotonic())
-        res = route.fetch(max_retries=0)
+        res = fetch_local(route)
         codes.append(res.status)
         if len(times) in (1, 3):
             return route.abort("connectionclosed")

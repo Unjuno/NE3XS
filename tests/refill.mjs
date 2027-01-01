@@ -7,7 +7,7 @@ import { checkpoint, migrateSQLite } from "./qa/schema.mjs";
 import worker from "../dist/server/index.js";
 const DB = migrateSQLite(database(null, checkpoint)),
   q = (s) => DB.raw.prepare(s),
-  origin = "https://example.org";
+  origin = "https://ne3xs.com";
 const now = Math.floor(Date.now() / 1000);
 q("insert into secrets values('alias',?)").run(id());
 q("insert into market values(1,?,0,1)").run(now);

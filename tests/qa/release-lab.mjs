@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // Local TLS endpoint for flow.py release. Serve the compiled module directly.
 // No per-request bindings, account seeding, API substitutes or test routes.
 import { Miniflare, Log, LogLevel } from "miniflare";
@@ -10,20 +11,18 @@ const cfg = JSON.parse(readFileSync("dist/server/wrangler.json"));
 const files = globSync("dist/server/**/*.js").sort();
 const entry = "dist/server/index.js";
 assert(files.includes(entry));
-const mf = new Miniflare({
+const mf = new Miniflare(singleWorker({
   host: "127.0.0.1", port: 0,
-  httpsKeyPath: join(process.argv[2], "key"),
-  httpsCertPath: join(process.argv[2], "cert"),
+  httpsKey: readFileSync(join(process.argv[2], "key"), "utf8"),
+  httpsCert: readFileSync(join(process.argv[2], "cert"), "utf8"),
   log: new Log(LogLevel.ERROR),
-  handleRuntimeStdio(out, err) {
-    for (const pipe of [out, err]) pipe.pipe(process.stderr, { end: false });
-  },
+  handleStructuredLogs({ message }) { console.error(message); },
   modulesRoot: "dist/server",
   modules: [entry, ...files.filter(f => f !== entry)].map(path => ({ type: "ESModule", path })),
   compatibilityDate: cfg.compatibility_date,
   compatibilityFlags: cfg.compatibility_flags,
   d1Databases: ["DB"], r2Buckets: ["BUCKET"],
-});
+}));
 try {
   const url = await mf.ready;
   assert.equal(url.protocol, "https:");
@@ -37,8 +36,20 @@ try {
   }
   console.log(url.port);
   for await (const line of createInterface({ input: process.stdin })) {
+    if(line==="seed-key-test"){
+      // Test-only control pipe, never exposed by the Worker.
+      await db.batch([
+        db.prepare("insert into sessions select lower(hex(randomblob(32))),id,unixepoch()+600 from users where active=1"),
+        db.prepare("insert or ignore into emp_segments select id,1,'fixture' from users where active=1"),
+      ]);
+      console.log(true);
+      continue;
+    }
     assert.equal(line, "audit");
     const row = await db.prepare(`select
+      (select count(*) from keys) keyCount,
+      (select count(*) from sessions) sessions,
+      (select count(*) from emp_segments) segments,
       (select count(*) from users where active=1) accounts,
       (select count(distinct u) from keys) owners,
       (select count(distinct u) from sessions where expires>unixepoch()) signedIn,

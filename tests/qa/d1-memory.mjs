@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // Linux after npm run build: MALLOC_ARENA_MAX=2 node tests/qa/d1-memory.mjs
 // --batched runs only an 8-byte control with one DB.batch per 16 SELECTs.
 // Fresh local workerd per case, no WebSockets, app or fixture users.
@@ -83,7 +84,7 @@ async function measure(bytes, requests = 1, batch = false) {
     peakKiB = Math.max(peakKiB, workerdKiB + nodeKiB);
     return { ms: Math.round(performance.now() - start), workerdKiB, nodeKiB };
   };
-  const mf = new Miniflare({
+  const mf = new Miniflare(singleWorker({
     host: "127.0.0.1",
     log: new Log(LogLevel.ERROR),
     modules: true,
@@ -100,7 +101,7 @@ async function measure(bytes, requests = 1, batch = false) {
         });
       },
     },
-  });
+  }));
   try {
     assert.equal((await mf.ready).hostname, "127.0.0.1");
     pid = workerdPid();

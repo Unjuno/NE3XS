@@ -97,7 +97,8 @@ const str = z.string().trim().min(1),
   lang = str.regex(/^[a-z]{2,3}$/);
 const schema = {
   options: {
-    kind: z.enum(["signup", "login", "add", "erase"]),
+    kind: z.enum(["signup", "login", "add", "remove", "erase"]),
+    key: str.min(1).max(2048).optional(),
     age: z.boolean(),
   },
   finish: {
@@ -157,7 +158,6 @@ const schema = {
     repair:z.strictObject({slot:z.string().length(32),box:z.string().max(1900000).regex(/^[a-f0-9.]+$/)}).optional(),
     checks: z.array(z.strictObject({slot:z.string().length(32),size:z.number().int().min(0).max(1900000).optional(),digest:z.string().length(64)})).max(6),
   },
-  remove: { key: str.max(2048) },
 };
 const parsers = new Map();
 // Exponential race. Keep paid and rescue tiers ahead of ordinary work.
@@ -1235,34 +1235,27 @@ async function handle(req, env, usage) {
       u || null,
     );
   if (auth) {
-    let rpID = url.hostname;
+    // Restrict ceremonies to the canonical relying party or the local HTTPS lab.
+    const localRP = url.protocol === "https:" && url.hostname === "localhost";
+    if (!localRP && url.origin !== "https://ne3xs.com") fail("FORBIDDEN", 403);
+    const rpID = localRP ? "localhost" : "ne3xs.com";
+    const registration = async user => generateRegistrationOptions({
+      rpID, rpName:"NE3XS", userName:"NE3XS "+user.slice(0,6), userID:enc.encode(user),
+      authenticatorSelection:{ residentKey:"required", userVerification:"required" },
+      excludeCredentials: u===user ? await all("select id from keys where u=?",user) : [],
+    });
     if (path === "options") {
       if (b.kind === "signup" && !b.age) {
         if (!(await authLimit.first())) fail("QUEUE_SATURATED", 429);
         fail("AGE_GATE_REQUIRED", 403);
       }
-      if (["add", "erase"].includes(b.kind) && !u) fail("LOGIN", 401);
-      let user = b.kind === "signup" ? uuid() : u || "",
-        cid = uuid();
-      let options = ["login", "erase"].includes(b.kind)
-        ? await generateAuthenticationOptions({
-            rpID,
-            userVerification: "required",
-          })
-        : await generateRegistrationOptions({
-            rpID,
-            rpName: "NE3XS",
-            userName: "NE3XS " + user.slice(0, 6),
-            userID: enc.encode(user),
-            authenticatorSelection: {
-              residentKey: "required",
-              userVerification: "required",
-            },
-            excludeCredentials:
-              b.kind === "signup"
-                ? []
-                : await all("select id from keys where u=?", user),
-          });
+      const change = b.kind==="add" || b.kind==="remove";
+      if ((change || b.kind==="erase") && !u) fail("LOGIN",401);
+      if ((b.kind==="remove") !== !!b.key) fail("INVALID_INPUT");
+      const user=b.kind==="signup"?uuid():u||"", cid=uuid();
+      const options=b.kind==="signup" ? await registration(user)
+        : await generateAuthenticationOptions({rpID,userVerification:"required",
+            ...(change?{allowCredentials:await all("select id from keys where u=?",u)}:{})});
       // A signup creates a challenge only if the preceding rate-limit write
       // admitted the request in this same atomic batch.
       const signup = b.kind === "signup";
@@ -1271,9 +1264,9 @@ async function handle(req, env, usage) {
           (signup ? " where changes()=1" : ""),
         cid,
         user,
-        b.kind,
-        options.challenge,
-        now + 240,
+        change ? "verify-"+b.kind : b.kind,
+        change ? JSON.stringify({sid,key:b.key,challenge:options.challenge}) : options.challenge,
+        now + (change?120:240),
       );
       if (signup) {
         const [limit] = await db.batch([authLimit, create]);
@@ -1292,16 +1285,21 @@ async function handle(req, env, usage) {
     if (!limit.results.length) fail("QUEUE_SATURATED", 429);
     const c = challenge.results[0];
     if (!c) fail("EXPIRED", 403);
+    const change=["verify-add","verify-remove","register-extra"].includes(c.kind);
+    if(!change && !["signup","login","erase"].includes(c.kind))fail("EXPIRED",403);
+    const proof=change?JSON.parse(c.value):null;
+    if(change && (!u || c.u!==u || proof.sid!==sid))fail("AUTH",403);
     let opts = {
       response: b.credential,
-      expectedChallenge: c.value,
+      expectedChallenge: change ? proof.challenge : c.value,
       expectedOrigin: url.origin,
       expectedRPID: rpID,
       requireUserVerification: true,
     };
     let tx = [],
       user = c.u;
-    if (["login", "erase"].includes(c.kind)) {
+    if(change)tx.push(guard("exists(select 1"+account+" and a.id=? and s.expires>unixepoch())",sid,now,u),clear);
+    if (["login","erase","verify-add","verify-remove"].includes(c.kind)) {
       let k = await one(
         "SELECT keys.* FROM keys JOIN users ON keys.u=users.id WHERE keys.id=? AND active=1",
         str.parse(b.credential.id),
@@ -1329,8 +1327,18 @@ async function handle(req, env, usage) {
         guard("changes()=1"),
         clear,
       );
+      if(c.kind==="verify-add"){
+        const options=await registration(user), challenge=uuid();
+        tx.push(sql("insert into challenges values(?,?,?, ?,1,?)",
+          challenge,user,"register-extra",JSON.stringify({sid,challenge:options.challenge}),now+120));
+        await db.batch(tx);
+        return json({options,challenge});
+      }
+      if(c.kind==="verify-remove"){
+        tx.push(sql("delete from keys where u=? and id=? and (select count(*) from keys where u=?)>1",
+          user,proof.key,user),requireOne());
+      }
     } else {
-      if (c.kind === "add" && u !== user) fail("AUTH", 403);
       let v = await verifyRegistrationResponse(opts).catch(() => null);
       if (!v?.verified) fail("AUTH", 403);
       let k = v.registrationInfo.credential;
@@ -1359,7 +1367,8 @@ async function handle(req, env, usage) {
     if (c.kind === "erase") {
       tx.push(sql("delete from emp_hosts where u=?",u),
         sql("delete from emp_copies where owner=? or host=?",u,u),
-        sql("delete from emp_heads where u=?",u));
+        sql("delete from emp_heads where u=?",u),
+        sql("delete from emp_segments where u=?",u));
       // Irreversible sign-out and erasure. No change to historical ledger rows.
       tx.push(
         sql(
@@ -1419,7 +1428,10 @@ async function handle(req, env, usage) {
     }
     let token = uuid() + uuid();
     tx.push(
-      sql("delete from sessions where id=?", sid),
+      ...(change ? [
+        sql("delete from challenges where u=?",user),
+        sql("delete from sessions where u=?",user),
+      ] : [sql("delete from sessions where id=?", sid)]),
       sql(
         "insert into sessions values(?,?,?)",
         await hash(token),
@@ -1468,8 +1480,9 @@ async function handle(req, env, usage) {
         cookie(token),
       );
     }
-    await db.batch(tx);
-    return json({ ok: true }, 200, cookie(token));
+    if(change)tx.push(sql("select id from keys where u=?",user));
+    const result=await db.batch(tx);
+    return json(change?{ok:true,keys:result.at(-1).results.map(k=>k.id)}:{ok:true},200,cookie(token));
   }
   const access =
     "(prompts.u=? or (exists(select 1 from assignments where p=prompts.id and u=? and skip=0) and " +
@@ -2744,18 +2757,6 @@ async function handle(req, env, usage) {
       ),
     );
   }
-  if (path === "remove") {
-    tx.push(
-      sql(
-        "delete from keys where u=? and id=? and (select count(*) from keys where u=?)>1",
-        u,
-        b.key,
-        u,
-      ),
-      requireOne(),
-    );
-    tx.push(sql("select id from keys where u=?",u));
-  }
   if (path === "release" || b.bounty) {
     if (!aged && !(await one("select 1 where " + earnedSQL, u)))
       fail("TRANSFER_LOCKED", 403);
@@ -3091,7 +3092,6 @@ async function handle(req, env, usage) {
     if(viewedUser && (saved[1].meta?.changes ?? saved[1].changes)){
       wakeUpdate(env, viewedUser);
     }
-    if (path === "remove") result.keys = saved.at(-1).results.map(row => row.id);
     if (preselect) {
       direct.extra=!!b.priority;
       direct.initialCandidates=saved.at(-1).results;

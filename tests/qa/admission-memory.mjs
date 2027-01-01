@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // Linux after npm run build. Each arm has one long-lived request. Compare
 // per-reader and shared alarms and promises in a single execution context.
 // Excludes credentials, sockets, the app and D1. RSS includes the runtime.
@@ -72,7 +73,7 @@ const runs = [];
 for (const mode of ["per-reader", "shared", "shared", "per-reader"]) {
   const samples = [];
   let start;
-  const mf = new Miniflare({
+  const mf = new Miniflare(singleWorker({
     host: "127.0.0.1",
     modules: true,
     compatibilityDate: cfg.compatibility_date,
@@ -90,7 +91,7 @@ for (const mode of ["per-reader", "shared", "shared", "per-reader"]) {
         return new Response(null, { status: rssKiB < 640 * 1024 ? 204 : 503 });
       },
     },
-  });
+  }));
   try {
     await mf.ready;
     start = performance.now();

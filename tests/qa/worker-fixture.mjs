@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // Wrap the actual dist Worker in a local-only Miniflare module. Each dispatch
 // has its own execution context. Do not add test routes or bindings to dist.
 import { Miniflare, Log, LogLevel } from "miniflare";
@@ -20,7 +21,7 @@ export default {
 }`;
 export async function workerFixture(checkpoint) {
   const cfg = JSON.parse(readFileSync("dist/server/wrangler.json"));
-  const mf = new Miniflare({
+  const mf = new Miniflare(singleWorker({
     log: new Log(LogLevel.ERROR),
     host: "127.0.0.1",
     modulesRoot: "dist/server",
@@ -35,7 +36,7 @@ export async function workerFixture(checkpoint) {
     compatibilityFlags: cfg.compatibility_flags,
     d1Databases: ["DB"],
     r2Buckets: ["BUCKET"],
-  });
+  }));
   const db = await mf.getD1Database("DB"),
     raw = database(null, checkpoint).raw;
   try {

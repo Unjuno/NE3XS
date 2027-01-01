@@ -70,10 +70,10 @@ async function call(
   path,
   body,
   key = id(),
-  origin = "https://example.org",
+  origin = "https://ne3xs.com",
 ) {
   let r = await api(
-    new Request("https://example.org/api/" + path, {
+    new Request("https://ne3xs.com/api/" + path, {
       headers: {
         cookie: "__Host-ne3xs=" + who.token,
         "X-NE3XS-Client": "1",

@@ -1,11 +1,12 @@
+import { singleWorker } from "./worker-options.mjs";
 import {Miniflare} from "miniflare";
 import {api} from "../nexus/api.mjs";
 import {sweepMedia} from "../nexus/post-media.mjs";
 import {database} from "./db.mjs";
 import assert from "node:assert/strict";
 import {randomUUID as id,createHash} from "node:crypto";
-const mf=new Miniflare({modules:true,cf:false,host:"127.0.0.1",outboundService:()=>new Response(null,{status:403}),
- script:"export default {fetch(){return new Response(null,{status:404})}}",d1Databases:["DB"],r2Buckets:["BUCKET"]});
+const mf=new Miniflare(singleWorker({modules:true,cf:false,host:"127.0.0.1",outboundService:()=>new Response(null,{status:403}),
+ script:"export default {fetch(){return new Response(null,{status:404})}}",d1Databases:["DB"],r2Buckets:["BUCKET"]}));
 try{
 const DB=await mf.getD1Database("DB"),BUCKET=await mf.getR2Bucket("BUCKET");
 const seed=database().raw;

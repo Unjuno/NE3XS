@@ -1,5 +1,4 @@
 /// <reference types="vite/client" />
-import {snapshot} from "../nexus/snapshot.mjs";
 import { notices } from "../nexus/notice.mjs";
 export { Notice } from "../nexus/notice.mjs";
 import { continuous, observedBinding } from "../nexus/diagnostic.mjs";
@@ -192,7 +191,7 @@ const worker = {
   ) {
     const url = new URL(request.url),
       path = url.pathname;
-    if(path==="/api/maintenance/v64" && request.method==="GET")return snapshot(request,env);
+    if(path==="/api/maintenance/v64")return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
     const channel=path==="/api/live"?"socket":path.startsWith("/api/")?"http":"assets";
     // Only a trusted test runtime can supply this binding. Never trust a client run ID.
     const observer = Reflect.get(env,"NE3XS_TEST_OBSERVER");

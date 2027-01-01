@@ -1,3 +1,4 @@
+import { singleWorker } from "../worker-options.mjs";
 // npm run build, then from the checkout on Linux:
 // PRIOR_HITS=120000 POST_WAVES=3 SOAK_SECONDS=60 node tests/qa/split-live.mjs . 10000x106
 // Repeat with DRIVER_CONTROL=workerd for an echo-only TCP ceiling (no auth,
@@ -205,12 +206,10 @@ async function coordinate() {
   const paths = globSync("dist/server/**/*.js").sort();
   const hash = createHash("sha256");
   for (const path of paths) hash.update(readFileSync(path));
-  const mf = new Miniflare({
+  const mf = new Miniflare(singleWorker({
     host: "127.0.0.1",
     log: new Log(LogLevel.ERROR),
-    handleRuntimeStdio(stdout, stderr) {
-      for (const s of [stdout, stderr]) s.pipe(process.stderr, { end: false });
-    },
+    handleStructuredLogs({ message }) { console.error(message); },
     unsafeDirectSockets: direct ? [{ host: "127.0.0.1", port: 0 }] : undefined,
     modulesRoot: "dist/server",
     modules: [
@@ -221,7 +220,7 @@ async function coordinate() {
     compatibilityFlags: cfg.compatibility_flags,
     d1Databases: ["DB"],
     r2Buckets: ["BUCKET"],
-  });
+  }));
   const t = clock(),
     cpu = cpus(),
     report = {

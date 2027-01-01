@@ -2146,3 +2146,5 @@ body[data-mode] :is(input,textarea):autofill{-webkit-text-fill-color:var(--ink);
 @keyframes replyArrival{0%,75%{box-shadow:inset 3px 0 #9d97ff}100%{box-shadow:none}}
 #feed .justArrived{animation:replyArrival 5s ease-out}
 @media(prefers-reduced-motion:reduce){#feed .justArrived{animation-timing-function:step-end}}
+#sheet #fields .reviewPrice{font-weight:700;margin:0 0 8px}
+#sheet .releaseId{display:block;color:var(--soft);padding:12px 0}
