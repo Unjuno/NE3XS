@@ -577,6 +577,9 @@ function modeBadge(button,count,label){
 }
 function signalQuestions(){
   const n=incoming.size;
+  if(n>0 && n>Number(arrivalStatus.dataset.questions||0))
+    arrivalStatus.textContent=t("未読の質問 "+n+"件",n+(n===1?" unread question":" unread questions"));
+  if(n!==Number(arrivalStatus.dataset.questions||0))arrivalStatus.dataset.questions=n;
   modeBadge($('#model [data-id="answer"]'),n,
     t("答える、未読の質問"+n+"件","Answer, "+n+(n===1?" unread question":" unread questions")));
   titleSignal();
@@ -638,6 +641,9 @@ function historyButtons(hist, a, ownIds) {
     if(changedLabel)label.insertAdjacentHTML("beforeend",btn("readAll",t("回答をすべて既読にする","Mark all replies as read")));
     if(a && changedLabel)label.insertAdjacentHTML("beforeend",btn("mode",t("未読の回答 "+count+"件",count+" unread replies"),"ask"));
   } else menu.ariaLabel=menu.title;
+  if(count!==unreadReplies){
+    arrivalStatus.textContent=count?t("未読の回答 "+count+"件",count+(count===1?" unread reply":" unread replies")):"";
+  }
   unreadReplies=count;
   modeBadge($('#model [data-id="ask"]'),count,
     t("聞く、未読の回答"+count+"件","Ask, "+count+(count===1?" unread reply":" unread replies")));
@@ -731,7 +737,12 @@ function creditNotice(label,delta) {
 // A toast is a preview only. It never acknowledges a read or changes focus.
 const threadTray = document.createElement("section");
 threadTray.id="threadTray";
-threadTray.setAttribute("aria-live","polite");
+// Keep question and reply text out of screen-reader announcements.
+const arrivalStatus=document.createElement("span");
+arrivalStatus.className="arrivalStatus";
+arrivalStatus.setAttribute("role","status");
+arrivalStatus.setAttribute("aria-atomic","true");
+document.body.append(arrivalStatus);
 $("#note").before(threadTray);
 const cards=new Map();
 let trayOwner;
@@ -1589,7 +1600,11 @@ window.addEventListener("popstate",()=>{
   // Skip stale entries instead of leaving an invisible sheet above the mode.
   if(history.state?.[sheetKey] && !dialog.open &&
      (!data || !history.state[drawerKey] || innerWidth>760))return leaveEntry();
-  if(!data)return;
+  if(!data){
+    if(!dialog.open && !history.state?.ne3xsGuestAnswer)
+      $('#model [data-id="ask"]')?.focus({preventScroll:true});
+    return;
+  }
   if(drawerOpen() && !history.state?.[drawerKey])closeDrawer();
   else if(history.state?.[drawerKey] && !drawerOpen() && innerWidth<=760)openDrawer();
   if(history.state?.[sheetKey]){
@@ -1617,6 +1632,18 @@ function sheet(title, body, submit, fn, presentation = null) {
   $("#fields").scrollTop = 0;
   $("#sheet h2").textContent = title;
   $("#fields").innerHTML = body;
+  const preview=$("#fields .reviewMedia");
+  if(preview){
+    const clips=(data?bundles.get("question"):intent?.bundle)?.clips||[];
+    for(const c of clips){
+      if(!c.url?.startsWith("blob:"))continue;
+      const media=document.createElement(c.kind==="i"?"img":"audio");
+      if(c.kind==="i")media.alt=t("添付画像","Attached image");
+      else {media.controls=true;media.preload="none";media.ariaLabel=t("添付音声","Attached audio")}
+      media.src=c.url;
+      preview.append(media);
+    }
+  }
   $("#apply").disabled = false;
   $("#apply").hidden = !submit;
   $("#apply").textContent = submit || "";
@@ -1633,7 +1660,10 @@ function sheet(title, body, submit, fn, presentation = null) {
         if (surface !== presentation) return;
         dialog.scrollIntoView({ block: "nearest" });
       });
-  } else dialog.showModal();
+  } else {
+    dialog.showModal();
+    $("#x").focus({preventScroll:true});
+  }
   $("#fields").scrollTop = 0;
 }
 let policyOrigin = null;
@@ -1659,6 +1689,22 @@ $("#x").onclick = () => {
   if (surface) dismissPanel();
   else dialog.close();
 };
+// Reject a second tap landing on a newly opened paid approval button.
+let sendPoint;
+$("#send").addEventListener("click",ev=>{
+  sendPoint=ev.detail?[ev.clientX,ev.clientY,performance.now()]:null;
+},true);
+$("#apply").addEventListener("click",ev=>{
+  if(!ev.detail || !$("#fields .reviewText[data-quote]"))return;
+  if(ev.detail>1 || (sendPoint && performance.now()-sendPoint[2]<550 &&
+    Math.hypot(ev.clientX-sendPoint[0],ev.clientY-sendPoint[1])<32)){
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }
+},true);
+$("#sheet").addEventListener("keydown",ev=>{
+  if(ev.repeat && ev.key==="Enter")ev.preventDefault();
+});
 $("#sheet").onsubmit = async (ev) => {
   ev.preventDefault();
   if (!cb || submitting || $("#apply").disabled) return;
@@ -1764,6 +1810,7 @@ dialog.addEventListener("close", () => {
   if (!dialog.open) {
     $("#fields .reviewText")?.remove();
     $("#fields .reviewFiles")?.remove();
+    $("#fields .reviewMedia")?.remove();
     intent = null; policyOrigin = null; trackReader();
   }
 });
@@ -1813,7 +1860,8 @@ async function completeAuth(kind) {
 }
 function questionReview(text,bundle,paid=false){
   return '<p class="reviewText" dir="auto"'+(paid?" data-quote":"")+'>'+e(postBody(text,bundle))+'</p>'+
-    (bundle && text.trim() ? '<small class="reviewFiles">'+e(postBody("",bundle))+'</small>' : "");
+    (bundle && text.trim() ? '<small class="reviewFiles">'+e(postBody("",bundle))+'</small>' : "")+
+    (bundle?'<details class="reviewMedia"><summary>'+t("添付を確認","Review attachments")+'</summary></details>':"");
 }
 function signin(next = null) {
   intent = next;
@@ -2445,7 +2493,7 @@ const promptBy = (id) =>
   data?.prompts.find((x) => x.id === id) || archive.find((x) => x.id === id);
 function freeNotice(at=data?.balance<3e6 ? data.freeAt : 0){
   if(!at)return "";
-  const when=new Date(at*1000).toLocaleString(en?"en-US":"ja-JP",{
+  const when=t("端末時刻 ", "local time ")+new Date(at*1000).toLocaleString(en?"en-US":"ja-JP",{
     month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",timeZoneName:"short"
   });
   return t("無料枠は使用済みです。残高3 EMP未満なら次回は"+when+"から",
@@ -2867,6 +2915,7 @@ function updateAnswers(list,{rows,live,award}){
         el=document.createElement("article");
         el.className="response";
         el.dataset.answer=r.id;
+        if(!r.mine && recentReply(r,8))el.classList.add("justArrived");
       }
       if(!same){
         el.innerHTML=replyContent(r)+'<div class="row actions"></div>';
@@ -3289,6 +3338,7 @@ function settings() {
   sheet(
     t("設定", "Settings"),
     '<div class="preferences"><small id="prefStatus" role="status" hidden></small>' +
+      '<h3>'+t("表示と操作","Display and controls")+'</h3>'+
       select(
         t("表示言語", "Display language"),
         "locale",
@@ -3336,6 +3386,7 @@ function settings() {
           "</details>"
         : "") +
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
+      '<h3>'+t("ヘルプと規約","Help and policies")+'</h3>'+
       btn("guide",t("使い方","How it works")) +
       terms() +
       "</div>",
@@ -3775,8 +3826,14 @@ async function action(a, id) {
     render();
     return;
   }
-  if (!data)
-    return signin(a === "mode" && id === "answer" ? { mode: "answer" } : null);
+  if (!data){
+    const answer=a==="mode" && id==="answer";
+    // A single return to the draft after dismissing Answer. Never trap
+    // subsequent Back presses or persist draft contents in browser history.
+    if(answer && draft.value.trim() && !history.state?.ne3xsGuestAnswer && !history.state?.[sheetKey])
+      history.pushState({...history.state,ne3xsGuestAnswer:true},"");
+    return signin(answer?{mode:"answer"}:null);
+  }
   if (a === "mode" && id === "ask" && mode === "ask" && data.mode === "ask") {
     reset();
     resumeQuestion();

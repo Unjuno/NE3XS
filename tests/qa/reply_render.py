@@ -148,6 +148,7 @@ def check_arrivals(browser):
         prompts:[{...q("self"),mine:1},...ids.map(q)]};
       render();
     };
+    window.secondArrival=()=>{data.replies.unshift({id:"second",p:"self",body:"secret"});render();render()};
     window.emptyTest=async()=>{
       data.prompts=[];data.replies=[];data.history=[{kind:"tip",delta:1e6}];active="";
       render();
@@ -220,6 +221,10 @@ def check_arrivals(browser):
     count(ask, 1)
     count(answer, 2)
     assert page.title()=="(3) NE3XS"
+    page.evaluate("secondArrival()")
+    count(ask, 2)
+    assert page.title()=="(4) NE3XS"
+    assert page.locator(".arrivalStatus").text_content()=="未読の回答 2件"
     page.click("#menu")
     page.evaluate("arrive(true,['one','two'],false,true)")
     page.wait_for_timeout(100)
@@ -283,6 +288,7 @@ def check_quotes(browser):
       });
       if(offline)throw Error("quote refresh failed");
     };
+    window.checkSettings=settings;
     window.review=()=>{
       window.onlineForSubmit=true;
       try{$("#composer").requestSubmit()}finally{window.onlineForSubmit=false}
@@ -292,9 +298,17 @@ def check_quotes(browser):
         page, errors = load(browser, source, zone=zone)
         page.set_default_timeout(4000)
         page.evaluate("showQuote(false)")
+        page.evaluate("checkSettings()")
+        assert page.locator(".preferences h3").count()==2
+        assert page.evaluate("document.activeElement.id==='x'")
+        for _ in range(3):
+            page.keyboard.press("Tab")
+            assert page.evaluate("document.activeElement.closest('dialog')!==null")
+        page.keyboard.press("Escape")
+        page.wait_for_function("!history.state?.ne3xsSheet")
         page.click("#balance")
         message = page.locator("#fields p").first
-        assert time in message.inner_text()
+        assert time in message.inner_text() and "端末時刻" in message.inner_text()
         assert ("UTC" if zone=="UTC" else "JST") in message.inner_text()
         page.evaluate("showQuote(true)")
         assert "1回無料" in message.inner_text()
@@ -307,6 +321,15 @@ def check_quotes(browser):
             page.fill("#composer textarea",text)
             page.evaluate("review()")
             assert page.is_visible("dialog [data-quote]")
+            if balance>=3000000:
+                assert page.evaluate("""()=>{
+                  const apply=document.querySelector('#apply');
+                  const send=document.querySelector('#send');
+                  const tap=()=>new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:190,clientY:640});
+                  send.addEventListener('click',e=>e.preventDefault(),{once:true});
+                  send.dispatchEvent(tap());
+                  return !apply.dispatchEvent(tap()) && !apply.disabled
+                }""")
             page.evaluate("showQuote(true)")
             page.wait_for_function("!history.state?.ne3xsSheet")
             assert not page.is_visible("dialog") and page.inner_text("#price")=="無料枠"

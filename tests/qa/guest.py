@@ -160,6 +160,17 @@ def exercise(browser, width, height, lang, blocked=False):
     page.keyboard.press("Escape")
     expect(page.locator("dialog")).not_to_be_visible()
     expect(draft).to_have_value(text)
+    page.wait_for_function("!history.state?.ne3xsSheet")
+    send.click()
+    page.keyboard.press("Escape")
+    page.wait_for_function("!history.state?.ne3xsSheet")
+    page.click("#model [data-id=answer]")
+    page.click("#x")
+    page.wait_for_function("history.state?.ne3xsGuestAnswer && !history.state?.ne3xsSheet")
+    page.go_back()
+    page.wait_for_function("!history.state?.ne3xsGuestAnswer")
+    assert page.url=="https://localhost/"
+    expect(draft).to_have_value(text)
     if not blocked:
         page.wait_for_function("!history.state?.ne3xsSheet")
         page.reload()

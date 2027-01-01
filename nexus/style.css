@@ -2130,3 +2130,19 @@ body[data-mode] :is(input,textarea):autofill{-webkit-text-fill-color:var(--ink);
   #sheet:has(#age) #fields>*{margin-block:0;line-height:1.35}
   #sheet:has(#age) #fields p.reviewText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+/* Keep approval controls outside the scrollable review. */
+#sheet #fields p.reviewText[data-quote],#sheet:has(#age) #fields p.reviewText{
+  white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;flex:none
+}
+#sheet #fields .reviewMedia{grid-column:1;min-width:0;margin:4px 0}
+.reviewMedia summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:var(--ink)}
+.reviewMedia summary::before{content:"＋";margin-right:6px}
+.reviewMedia[open] summary::before{content:"−"}
+.reviewMedia :is(img,audio){display:block;max-width:100%;max-height:42vh;margin:6px auto;border-radius:10px}
+#sheet .preferences h3{font-size:14px;color:var(--soft);margin:16px 0 4px}
+#sheet .preferences h3:first-of-type{margin-top:2px}
+#sheet :is(button,summary,select):focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+.arrivalStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@keyframes replyArrival{0%,75%{box-shadow:inset 3px 0 #9d97ff}100%{box-shadow:none}}
+#feed .justArrived{animation:replyArrival 5s ease-out}
+@media(prefers-reduced-motion:reduce){#feed .justArrived{animation-timing-function:step-end}}

@@ -190,6 +190,12 @@ def run():
                     preview = a.locator("dialog[open] .reviewText")
                     assert preview.text_content() == (message or "画像 1件")
                     assert not preview.locator("*").count()
+                    assert a.evaluate("""()=>!document.querySelector('#apply').dispatchEvent(
+                        new MouseEvent('click',{detail:2,bubbles:true,cancelable:true}))""")
+                    a.click(".reviewMedia summary")
+                    a.wait_for_function("document.querySelector('.reviewMedia img')?.naturalWidth>0")
+                    assert a.locator(".reviewMedia img").get_attribute("src").startswith("blob:")
+                    assert preview.evaluate("el=>getComputedStyle(el).whiteSpace==='pre-wrap'")
                     if message:
                         assert a.inner_text("#fields .reviewFiles") == "画像 1件"
                     else:
@@ -401,6 +407,7 @@ def run():
             a.locator("#threadTray").filter(has_text="レコード").wait_for()
             assert a.locator("#threadTray>div").count() == 1
             assert toast.evaluate("b => b === document.activeElement")
+            a.wait_for_function("""()=>document.querySelector('#model [data-id=ask] .unreadCount')?.textContent.trim()==='2'""")
             shot(a, "12-grouped")
             a.locator("#threadTray button").first.click()
             # View receipts require 800ms continuous visibility before credit.

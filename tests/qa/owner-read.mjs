@@ -8,7 +8,7 @@ import { api } from "../../nexus/api.mjs";
 import { fixture } from "../fixture85.mjs";
 import { checkpoint, migrateD1 } from "./schema.mjs";
 
-async function setup(t, beforePost = false) {
+async function setup(t, beforePost = false, fixedPulse = true) {
   const { db, mf } = await fixture(checkpoint);
   t.after(() => mf.dispose());
   await migrateD1(db);
@@ -31,6 +31,14 @@ async function setup(t, beforePost = false) {
     q("insert into keys values(?,?,'key',0)", randomUUID(), owner),
     q("insert or replace into config values('gc',unixepoch()+600)"),
   ]);
+  // Replay both reads at the same age of the persisted presence pulse.
+  // A slow runner otherwise crosses the five-second routing heartbeat while
+  // replaying a single checkpoint. Keep performance.now(), D1 and timers live.
+  // The quota test uses SQLite's current minute and runs on wall time.
+  if (fixedPulse) {
+    const { seen } = await q("select seen from users where id=?", owner).first();
+    t.mock.timers.enable({ apis: ["Date"], now: seen * 1000 });
+  }
   const initial = beforePost ? await sync({}, false, 200, owner, null) : null;
   await db.batch([
     q(
@@ -204,6 +212,21 @@ test("a notified owner receives the identical first reply, media and cursor in o
     2 * n,
   );
   reportTimes("retained", ordinary, direct);
+
+  // This checkpoint has a nonzero cursor. At five seconds the normal
+  // maintenance batch is due even though both cached views are still valid.
+  assert.ok(stream.cursor > 0);
+  t.mock.timers.tick(4000);
+  const early = await sync(stream, true);
+  assert.equal(early.calls, 1);
+  assert.equal((await sync(stream, false)).calls, 2);
+  t.mock.timers.tick(1000);
+  assert.ok(stream.rows.until > Date.now() / 1000);
+  assert.ok(stream.empView.until > Date.now() / 1000);
+  const due = await sync(stream, true);
+  assert.equal(due.calls, 3);
+  assert.deepEqual(due.data, early.data);
+  assert.equal((await sync(stream, false)).calls, 3);
 });
 
 function reportTimes(phase, ordinary, direct) {
@@ -294,7 +317,7 @@ test("journal gaps, erasure, changed wallet and other threads take ordinary read
 });
 
 test("a notified read still enforces blocks in both directions, actor binding, revocation and quota", async (t) => {
-  const { owner, q, recipients, answer, stream, sync } = await setup(t);
+  const { owner, q, recipients, answer, stream, sync } = await setup(t, false, false);
   await answer(0);
   await answer(1);
   await sync(stream, true, 401, recipients[2]);
