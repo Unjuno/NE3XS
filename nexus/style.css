@@ -1,18 +1,23 @@
 :root{
  color-scheme:only dark;
+ --art:url(/crystal.png);
  --bg:#0c0c11;--side:#111118;--paper:#191921;--tint:#262633;
- --ink:#f3f2fa;--soft:#b6b5c8;--line:#363646;--veil:#11111cec;
- --violet:#cfb5ff;--aqua:#81e6eb;--green:var(--violet);--dark:#e5d6ff;
- --accent:var(--violet);--caret:var(--accent);--wash:#34264e;
+ --ink:#f3f2fa;--soft:#b6b5c8;--line:#363646;
+ --violet:#cfb5ff;--aqua:#81e6eb;
+ --wash:#34264e;
  --action:linear-gradient(115deg,#6843aa,#513193);
- --primary:linear-gradient(122deg,#e8deff,#c0a6fc);--on-primary:#211635;
  --hairline:#ffffff19;--quiet:#a5a5ba;
- --shadow:0 12px 40px #0004;--shade:none;
+ --shadow:0 12px 40px #0004;
  background:var(--bg);accent-color:var(--accent);
+}
+/* Shared settings and help use the same action in either role. */
+:root, #sheet:has(.preferences,.steps) #apply{
+ --primary:linear-gradient(122deg,#e8deff,#c0a6fc);--on-primary:#211635;
+ --accent:var(--violet);
 }
 body[data-mode=answer]{
  --primary:linear-gradient(122deg,#caf9f4,#7edbe2);--on-primary:#092c34;
- --accent:var(--aqua);--caret:var(--aqua);--wash:#12373c;--action:linear-gradient(115deg,#11606d,#124c60)
+ --accent:var(--aqua);--wash:#12373c;--action:linear-gradient(115deg,#11606d,#124c60)
 }
 * {
   box-sizing: border-box;
@@ -61,14 +66,13 @@ button:focus-visible,
 textarea:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
 aside {
   display: flex;
   flex-direction: column;
   width: 252px;
-  background: var(--side);
   padding: 0 15px;
   border-right: 1px solid var(--line);
   flex: none;
@@ -90,13 +94,11 @@ header,
 }
 .brand {
   font-size: 21px;
-  font-weight: 750;
-  letter-spacing: -1px;
   height: 78px;
   padding: 0 9px;
 }
 .brand svg:first-child {
-  color: var(--green);
+  color: var(--violet);
 }
 #hide {
   margin-left: auto;
@@ -145,13 +147,6 @@ footer {
   padding: 12px 0 18px;
   border-top: 1px solid var(--line);
 }
-b {
-  font-weight: 600;
-}
-footer b {
-  margin-left: auto;
-  color: var(--green);
-}
 main {
   min-width: 0;
   flex: 1;
@@ -160,38 +155,26 @@ main {
   position: relative;
 }
 header {
-  padding: 0 26px;
-  height: 74px;
   flex: none;
 }
 #model {
   font-weight: 650;
   font-size: 15px;
 }
-.dot {
-  width: 8px;
-  height: 8px;
-  display: inline-block;
-  background: var(--aqua);
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px #81e6eb17;
-  margin-right: 3px;
+@media (max-width: 760px) {
+  #model {font-size:12px}
 }
 .right,
 #x {
   margin-left: auto;
 }
-#account,
-.solid,
-#send {
+.solid {
   background:var(--action);
   color: white;
   border-radius: 30px;
   padding: 9px 18px;
 }
-#account:hover,
-.solid:hover,
-#send:hover {
+.solid:hover {
   background: var(--wash);
 }
 #scroll {
@@ -209,12 +192,6 @@ header {
   text-align: center;
   margin-bottom: 33px;
 }
-canvas {
-  width: min(300px, 75%);
-  height: auto;
-  display: block;
-  margin: auto;
-}
 h1 {
   font-size: clamp(29px, 3vw, 43px);
   line-height: 1.32;
@@ -226,18 +203,6 @@ p {
   color: var(--soft);
   margin: 8px 0;
   font-size: 14px;
-}
-#composer {
-  background: var(--paper);
-  padding: 18px 17px 14px;
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  box-shadow:
-    0 12px 38px #233c3010,
-    0 2px 5px #233c3008;
-}
-#composer:focus-within {
-  border-color: #70a28b;
 }
 textarea {
   width: 100%;
@@ -254,20 +219,14 @@ textarea {
 .toolbar {
   gap: 4px;
 }
-.toolbar button:not(#send),
-.pill {
-  border: 1px solid var(--line);
+.toolbar button:not(#send) {
   border-radius: 24px;
   font-size: 13px;
   padding: 7px 12px;
-}
-.toolbar button:not(#send) {
   border: 0;
   background: var(--side);
 }
 #send {
-  width: 41px;
-  height: 41px;
   padding: 0;
   flex: none;
 }
@@ -276,13 +235,11 @@ textarea {
   color: var(--soft);
   padding-right: 8px;
 }
-#boost svg,
-.green {
-  color: var(--green);
+#boost svg {
+  color: var(--violet);
 }
 #note {
   text-align: center;
-  padding: 12px 14px 19px;
 }
 #menu,
 body.collapsed aside,
@@ -293,16 +250,11 @@ body.collapsed #menu {
   display: inline-flex !important;
 }
 dialog {
-  border: 1px solid var(--line);
-  border-radius: 22px;
   width: min(450px, 94vw);
   padding: 23px;
-  background: var(--paper);
-  color: var(--ink);
   max-height: 88dvh;
 }
 dialog::backdrop {
-  background: #061d1580;
   backdrop-filter: blur(3px);
 }
 h2 {
@@ -328,7 +280,7 @@ select {
   margin-top: 5px;
 }
 input {
-  accent-color: var(--green);
+  accent-color: var(--violet);
 }
 #apply {
   width: 100%;
@@ -354,14 +306,12 @@ article,
 .bubble {
   border: 1px solid var(--line);
   padding: 18px;
-  border-radius: 18px;
   margin: 16px 0;
   background: var(--paper);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .bubble {
-  background: var(--tint);
   margin-left: 10%;
   border: 0;
 }
@@ -392,6 +342,7 @@ article .row:first-child {
 .thread #composer {
   position: sticky;
   bottom: 0;
+  margin: 24px auto 8px;
 }
 details {
   margin: 8px 0;
@@ -417,29 +368,14 @@ svg {
   #menu {
     display: flex !important;
   }
-  header {
-    height: 60px;
-    padding: 0 9px;
-    gap: 0;
-  }
   header button {
     padding: 8px;
-  }
-  #model {
-    font-size: 13px;
   }
   .right {
     gap: 0;
   }
-  #account {
-    padding: 7px 11px;
-    font-size: 12px;
-  }
   #workspace {
     padding: 10px 14px 5vh;
-  }
-  #hero {
-    margin-bottom: 24px;
   }
   .toolbar button:not(#send) {
     font-size: 12px;
@@ -449,83 +385,22 @@ svg {
   #price {
     font-size: 10px;
   }
-  #composer {
-    padding: 13px;
-  }
   #note {
     font-size: 10px;
   }
-  canvas {
-    width: 240px;
-  }
-  #hero h1 {
-    font-size: clamp(23px, 6vw, 30px);
-  }
-}
-@media (max-width: 390px) {
-  #theme {
-    display: none;
-  }
-}
-#how {
-  display: flex;
-  margin: 14px auto 0;
-  color: var(--green);
-  font-size: 13px;
-}
-.thread #how {
-  display: none;
 }
 .replyText {
   font-size: 16px;
   line-height: 1.85;
   margin: 8px 0 14px;
 }
-.accessibleText {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-@keyframes pulse {
-  from {
-    opacity: 0.38;
-  }
-  to {
-    opacity: 1;
-  }
-}
-body {
-  --mist: #d9f6e8;
-  --sky: var(--wash);
-  --jade: var(--accent);
-}
-#hero canvas {
-  width: min(300px, 77%);
-  filter: drop-shadow(0 10px 20px #05a47822);
-}
-#hero h1 {
-  letter-spacing: -0.06em;
-  font-weight: 720;
-}
 #composer {
-  border: 1px solid color-mix(in srgb, var(--green) 22%, var(--paper));
-  box-shadow:
-    0 15px 48px #0c513514,
-    0 2px 6px #113b2810;
   transition:
     box-shadow 0.25s,
     border-color 0.25s;
+  container-type: inline-size;
+  scroll-margin-bottom: 12px;
 }
-#composer:focus-within {
-  box-shadow:
-    0 0 0 3px #12aa7a14,
-    0 16px 45px #0070431a;
-  border-color: var(--jade);
-}
-#send,
 .incoming [data-a="open"] {
   background:var(--action);
   box-shadow: 0 4px 12px #0a7e5329;
@@ -534,9 +409,6 @@ body {
 #send:hover,
 .incoming [data-a="open"]:hover {
   filter: brightness(1.12);
-}
-#model .dot {
-  background: var(--jade);
 }
 .miniBrand {
   display: none;
@@ -551,31 +423,24 @@ body {
 .standby {
   text-align: center;
   padding: 60px 18px;
-  border-radius: 24px;
   background: color-mix(in srgb, var(--paper) 70%, transparent);
   border: 1px solid var(--line);
-  box-shadow: var(--shade);
 }
 .standby strong {
   font-size: 19px;
 }
 .beacon,
 .entryTag {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--green);
+  color: var(--violet);
 }
 .beacon {
   width: 58px;
   height: 58px;
-  border-radius: 50%;
   background: var(--tint);
   margin: 12px auto 36px;
   display: flex;
-  box-shadow:
-    0 0 0 12px #65dee714,
-    0 0 0 25px #65dee70b;
 }
 .beacon svg {
   width: 26px;
@@ -594,19 +459,14 @@ body {
   line-height: 1.75;
   padding: 22px;
 }
-.incoming p {
-  font-size: 12px;
-  margin: 16px 0;
-}
 .incoming button {
   font-size: 13px;
 }
 .incoming [data-a="open"] {
-  border-radius: 22px;
   padding-inline: 21px;
 }
 article {
-  box-shadow: var(--shade);
+  box-shadow: none;
   border-radius: 22px;
 }
 .bubble {
@@ -614,7 +474,6 @@ article {
   max-width: 90%;
   margin: 24px 0 26px auto;
   padding: 14px 19px;
-  border-radius: 20px 20px 4px 20px;
   font-size: 16px;
   line-height: 1.75;
   background: var(--tint);
@@ -625,24 +484,12 @@ article {
 }
 .response .replyText {
   font-size: 17px;
-  line-height: 1.9;
 }
 .response .replyText + .row {
-  border-top: 1px solid var(--line);
   padding-top: 12px;
-}
-.response label {
-  margin-bottom: 0;
-  color: var(--soft);
-}
-#feed > p[role="status"] {
-  padding: 10px 5px;
 }
 .thread #workspace {
   padding-top: 15px;
-}
-.thread #composer {
-  margin: 24px auto 8px;
 }
 @media (max-width: 760px) {
   .miniBrand {
@@ -651,14 +498,6 @@ article {
     font-weight: 800;
     font-size: 17px;
     margin-right: 12px;
-  }
-  #model {
-    font-size: 12px;
-    gap: 5px;
-    padding: 5px 9px;
-  }
-  #hero canvas {
-    width: min(260px, 72%);
   }
   .response {
     padding: 17px;
@@ -679,19 +518,11 @@ article {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #hero canvas {
-    animation: floatMark 7s ease-in-out infinite;
-  }
   .beacon {
     animation: listen 2.2s ease-in-out infinite;
   }
   .incoming {
     animation: enterCard 0.38s ease-out;
-  }
-}
-@keyframes floatMark {
-  50% {
-    transform: translateY(-5px) scale(1.025);
   }
 }
 @keyframes listen {
@@ -728,21 +559,6 @@ article {
   color: var(--soft);
   padding: 18px 6px;
 }
-.sortLine {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 18px 0 10px;
-}
-.sortLine select {
-  width: auto;
-  margin: 0;
-  font-size: 12px;
-  color: var(--soft);
-  border: 0;
-  background: transparent;
-  padding: 6px;
-}
 #feed .response {
   padding: 12px 4px 18px;
   margin: 12px 0 18px;
@@ -758,16 +574,14 @@ article {
 #feed .response .actions {
   border: 0;
   padding: 0;
-  gap: 2px;
   color: var(--soft);
 }
 .actions button {
   min-height: 36px;
-  font-size: 13px;
   gap: 5px;
 }
 .actions [data-a="release"] {
-  color: var(--green);
+  color: var(--violet);
 }
 .actions svg {
   width: 16px;
@@ -776,20 +590,15 @@ article {
   line-height: 1.85;
   margin-bottom: 14px;
 }
-.incoming p:empty {
-  display: none;
-}
-.prior,
-.quoteLine {
-  border-left: 3px solid var(--green);
+.prior {
+  border-left: 3px solid var(--violet);
   padding: 4px 12px;
   font-size: 13px;
   color: var(--soft);
   margin: 10px 0 20px;
   overflow-wrap: anywhere;
 }
-.prior div,
-.quoteLine div {
+.prior div {
   white-space: pre-wrap;
   max-height: 100px;
   overflow: auto;
@@ -816,35 +625,13 @@ article {
   }
 }
 .nextReply button {
-  color: var(--green);
+  color: var(--violet);
   background: var(--tint);
   border-radius: 30px;
 }
 #hero {
   position: relative;
   isolation: isolate;
-}
-#hero::before {
-  content: "";
-  position: absolute;
-  inset: -35% -2% 12%;
-  pointer-events: none;
-  z-index: -1;
-  background: radial-gradient(circle, var(--green) 0.85px, transparent 1.2px) 0
-    0 / 24px 24px;
-  mask-image: radial-gradient(ellipse, #000 8%, transparent 70%);
-  opacity: 0.17;
-}
-@media (prefers-reduced-motion: no-preference) {
-  #hero::before {
-    animation: pulse 5s ease-in-out alternate infinite;
-    opacity: 1;
-    background-image: radial-gradient(
-      circle,
-      color-mix(in srgb, var(--green) 19%, transparent) 0.85px,
-      transparent 1.2px
-    );
-  }
 }
 dialog:has(.preferences) {
   padding: 0;
@@ -895,7 +682,7 @@ dialog:has(.preferences) {
 }
 .preferences details button {
   background: var(--tint);
-  color: var(--green);
+  color: var(--violet);
   margin: 4px 0;
 }
 .preferences [data-a="clear"] {
@@ -903,26 +690,6 @@ dialog:has(.preferences) {
   color: #ff999e;
   display: block;
   margin-top: 16px;
-}
-.preferences .pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.preferences .pair label {
-  min-width: 0;
-  margin-top: 0;
-}
-#sheet > .estimate {
-  flex: none;
-  margin-bottom: 8px;
-  text-align: center;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--tint);
-  color: var(--green);
-  font-size: 14px;
-  font-weight: 600;
 }
 .preferences fieldset {
   padding: 0;
@@ -949,22 +716,13 @@ dialog:has(.preferences) {
 }
 .preferences fieldset label:has(:checked) {
   background: var(--tint);
-  color: var(--green);
+  color: var(--violet);
   border-color: transparent;
 }
 .preferences fieldset input {
   min-height: 0;
   width: 16px;
   height: 16px;
-}
-.preferences input[type="range"] {
-  padding: 0;
-  margin: 0;
-  cursor: pointer;
-}
-#capacity {
-  float: right;
-  color: var(--green);
 }
 #langError:empty {
   display: none;
@@ -976,26 +734,6 @@ dialog:has(.preferences) {
   .preferences :is(input, select) {
     font-size: 16px;
   }
-  .preferences .pair select {
-    padding: 8px 4px;
-  }
-}
-.answered {
-  margin-top: 22px;
-  border-top: 1px solid var(--line);
-  padding: 16px 0;
-}
-.answered summary {
-  font-size: 14px;
-}
-.answered button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  margin-top: 6px;
 }
 .pathHistory summary {
   cursor: pointer;
@@ -1016,66 +754,25 @@ dialog:has(.preferences) {
   overflow: visible;
 }
 .pathHistory strong {
-  color: var(--green);
+  color: var(--violet);
   font-size: 12px;
   margin-right: 10px;
 }
 .pathHistory div:nth-of-type(2n + 1) {
   padding-top: 12px;
 }
-#fields .pathHistory {
-  max-height: 28vh;
-  overflow: auto;
-}
-.pathOptions {
-  margin-bottom: 12px;
-  font-size: 13px;
-}
-.pathOptions summary {
-  cursor: pointer;
-  color: var(--green);
-  padding: 5px 0;
-}
-.pathOptions button {
-  display: block;
-  width: 100%;
-  font-size: 13px;
-  text-align: left;
-  padding: 9px 10px;
-  border-radius: 10px;
-}
-.pathOptions button[aria-pressed="true"] {
-  background: var(--side);
-  color: var(--green);
-}
-#levelList {
-  margin: 6px 0;
-}
-.pinList {
-  margin: 10px 0;
-  max-height: 25vh;
-  overflow: auto;
-}
-.pinList b,
-.pinList small,
 .pinSummary {
   display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.pinList span,
 .pinSummary {
   font-size: 12px;
-  color: var(--green);
+  color: var(--violet);
 }
 .pinSummary {
   margin-top: 5px;
-}
-#pathStatus:not(:empty) {
-  display: block;
-  margin-bottom: 10px;
-  color: var(--green);
 }
 
 /* A single optional prompt shares the same reading column as the conversation. */
@@ -1098,12 +795,6 @@ dialog:has(.preferences) {
   overflow: hidden;
   white-space: pre-wrap;
 }
-.solo small {
-  color: var(--soft);
-  display: block;
-  margin-top: 10px;
-  font-size: 12px;
-}
 .solo .choices {
   display: flex;
   gap: 10px;
@@ -1117,16 +808,12 @@ dialog:has(.preferences) {
   color: var(--soft);
 }
 .threadHead [data-a="return"] {
-  color: var(--green);
+  color: var(--violet);
   font-weight: 650;
 }
 #feed.inbox h2 {
   font-size: clamp(16px, 2vw, 22px);
   letter-spacing: -0.03em;
-}
-#feed.inbox [data-a="prefs"] {
-  font-size: 12px;
-  white-space: nowrap;
 }
 .policies {
   display: flex;
@@ -1138,12 +825,10 @@ dialog:has(.preferences) {
 }
 .policies button {
   font-size: 12px;
-  color: var(--green);
+  color: var(--violet);
   padding: 8px 5px;
 }
 .legal p {
-  line-height: 1.7;
-  font-size: 14px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1157,13 +842,6 @@ dialog:has(.preferences) {
 #fields [data-a="erase"] {
   color: #ff999e;
 }
-#how {
-  color: var(--soft);
-  font-weight: 400;
-}
-#how:hover {
-  color: var(--green);
-}
 
 #composer textarea {
   field-sizing: content;
@@ -1175,13 +853,6 @@ dialog:has(.preferences) {
   #composer textarea {
     resize: none;
   }
-}
-#send:disabled {
-  background: var(--side);
-  color: var(--soft);
-  box-shadow: none;
-  opacity: 1;
-  cursor: default;
 }
 #fields [data-a="login"] {
   width: 100%;
@@ -1214,9 +885,6 @@ dialog:has(.preferences) {
 .consent + .policies button {
   min-height: 40px;
 }
-#sheet:has(#age) #apply {
-  min-height: 46px;
-}
 #waitHint {
   display: block;
   padding: 0 6px;
@@ -1234,17 +902,8 @@ dialog:has(.preferences) {
   }
 }
 @media (max-height: 620px) {
-  main:not(.thread) #hero canvas {
-    width: min(28dvh, 150px);
-  }
   main:not(.thread) #hero {
     margin-bottom: 12px;
-  }
-  main:not(.thread)
-    #workspace:has(#composer textarea:not(:placeholder-shown))
-    #hero
-    canvas {
-    display: none;
   }
   #composer textarea {
     max-height: 28dvh;
@@ -1273,7 +932,7 @@ dialog.panel {
   box-shadow:
     0 12px 40px #0c38241a,
     0 2px 8px #102a2010;
-  border: 1px solid color-mix(in srgb, var(--green) 17%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--violet) 17%, var(--paper));
   color: var(--ink);
 }
 dialog.floating {
@@ -1352,7 +1011,7 @@ dialog.embedded {
 [aria-expanded="true"]:is(#model, #boost),
 .actions button[aria-pressed="true"] {
   background: var(--tint);
-  color: var(--green);
+  color: var(--violet);
 }
 .more [data-a="block"] {
   color: #ff999e;
@@ -1367,7 +1026,7 @@ dialog.embedded {
   justify-content: center;
   border-radius: 12px;
   background: var(--side);
-  color: var(--green);
+  color: var(--violet);
   font-weight: 600;
 }
 .money p {
@@ -1434,33 +1093,14 @@ dialog.embedded {
   font-weight: 600;
 }
 .panel.money .quickAmounts button:focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--violet);
 }
 .panel .preferences input:focus,
 .panel .preferences select:focus {
-  outline: 2px solid var(--jade);
-}
-
-.targets label {
-  margin: 0;
-  min-width: 0;
-  color: var(--soft);
-  font-size: 12px;
-}
-@media (max-width: 380px) {
-  .segments {
-    flex-basis: 100%;
-  }
+  outline: 2px solid var(--accent);
 }
 
 @media (max-width: 760px) {
-  #model button {
-    padding: 6px 10px;
-    font-size: 12px;
-  }
-  #model {
-    flex: none;
-  }
   #boost {
     white-space: nowrap;
   }
@@ -1470,24 +1110,10 @@ dialog.embedded {
     font-size: 15px;
     margin-right: 8px;
   }
-  #theme {
-    display: none;
-  }
-}
-#composer {
-  container-type: inline-size;
 }
 @media (max-width: 374px) {
   .miniBrand {
     display: none;
-  }
-}
-#composer {
-  scroll-margin-bottom: 12px;
-}
-@media (max-width: 430px) {
-  #model button {
-    padding-inline: 8px;
   }
 }
 
@@ -1517,10 +1143,7 @@ body.guest #menu {
 }
 #hist button.current {
   background: var(--tint);
-  color: var(--green);
-}
-#model {
-  margin: 0;
+  color: var(--violet);
 }
 @media (max-width: 430px) {
   body.guest .miniBrand,
@@ -1530,9 +1153,6 @@ body.guest #menu {
   }
   body.guest #menu {
     padding: 5px;
-  }
-  body.guest #model button {
-    padding-inline: 7px;
   }
 }
 @media (max-width: 360px) {
@@ -1546,37 +1166,10 @@ body.guest #menu {
   body.guest #menu {
     padding-inline: 3px;
   }
-  body.guest #model button {
-    padding-inline: 5px;
-  }
-}
-#hero:before {
-  display: none;
-}
-#hero canvas {
-  width: 108px;
-  filter: none;
-}
-#hero h1 {
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  font-size: clamp(23px, 3vw, 34px);
-  margin: 13px 0 28px;
-}
-#composer,
-#composer:focus-within {
-  border-radius: 18px;
-  background: var(--paper);
-  box-shadow: 0 2px 5px #00000006;
-  border: 1px solid var(--line);
-}
-#composer:focus-within {
-  border-color: var(--soft);
 }
 #composer .toolbar #boost {
   background: transparent;
   color: var(--soft);
-  font-size: 13px;
   border-radius: 7px;
   padding: 6px 8px;
   min-height: 40px;
@@ -1584,13 +1177,7 @@ body.guest #menu {
 #composer .toolbar #boost[aria-pressed="true"],
 #composer .toolbar #boost:hover {
   background: var(--tint);
-  color: var(--green);
-}
-#send:not(:disabled),
-#send {
-  background: var(--action);
-  color: var(--ink);
-  box-shadow: none;
+  color: var(--violet);
 }
 #account,
 #new,
@@ -1607,9 +1194,6 @@ article.solo,
   border-radius: 12px;
 }
 @media (max-width: 480px) {
-  #hero canvas {
-    width: 84px;
-  }
   #composer .toolbar #boost {
     font-size: 12px;
     padding-inline: 4px;
@@ -1628,7 +1212,6 @@ header button,
 .actions button,
 .solo .choices button,
 #composer .toolbar #boost,
-#how,
 #apply,
 #new,
 footer button,
@@ -1636,8 +1219,6 @@ footer button,
   min-inline-size: 44px;
   min-block-size: 44px;
 }
-#model button,
-header #account,
 .actions button,
 #composer .toolbar #boost,
 .solo .choices button {
@@ -1648,9 +1229,6 @@ header svg,
 .actions button svg {
   width: 20px;
   height: 20px;
-}
-#composer {
-  box-shadow: none;
 }
 .incoming [data-a="open"] {
   border-radius: 8px;
@@ -1663,39 +1241,14 @@ article.response {
 .response .replyText + .row {
   border-top: 0;
 }
-#model {
-  padding: 0;
-  gap: 2px;
-}
 @media (max-width: 430px) {
-  header {
-    padding: 0 6px;
-  }
-  header #account {
-    padding-inline: 8px;
-    font-size: 13px;
-  }
-  #model button {
-    font-size: 13px;
-    padding-inline: 6px;
-  }
   #composer .toolbar #boost {
     font-size: 13px;
     padding-inline: 4px;
   }
 }
-@media (max-width: 374px) {
-  body:not(.guest) header .miniBrand {
-    display: none;
-  }
-}
 #feed .inlineOffer {
-  border: 0;
-  background: transparent;
   border-top: 1px solid var(--line);
-  border-radius: 0;
-  padding: 12px 0 4px;
-  margin: 16px 0 0;
 }
 .inlineOffer .entryTag {
   display: flex;
@@ -1703,7 +1256,6 @@ article.response {
   align-items: center;
   flex-wrap: wrap;
   color: var(--soft);
-  font-size: 13px;
   font-weight: 500;
 }
 #feed .inlineOffer .choices {
@@ -1713,7 +1265,6 @@ article.response {
 #feed .inlineOffer .choices button {
   background: none;
   color: var(--soft);
-  font-size: 13px;
   font-weight: 500;
   padding: 4px 7px;
 }
@@ -1739,9 +1290,6 @@ article.response {
   padding: 6px 8px 6px 12px;
   border-radius: 16px;
 }
-#quick:focus-within {
-  border-color: var(--soft);
-}
 #quick textarea {
   min-height: 44px;
   padding: 10px 2px;
@@ -1752,9 +1300,7 @@ article.response {
 }
 #quick button {
   flex: 0 0 44px;
-  height: 44px;
   padding: 0;
-  border-radius: 50%;
   background: var(--action);
   color: var(--ink);
 }
@@ -1769,29 +1315,15 @@ article.response {
 
 /* The ask field grows upward from its send control. */
 #composer[data-ask] {
-  --rim:color-mix(in srgb,var(--ink) 18%,var(--paper));
-  border:1px solid var(--rim);
-  border-radius:25px;
-  padding:12px 10px 9px;
-  box-shadow:0 3px 12px #152c2010, 0 1px 2px #152c2007;
   transition:border-color .17s,box-shadow .17s;
 }
-#composer[data-ask]:focus-within {
-  border-color:color-mix(in srgb,var(--ink) 58%,var(--paper));
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 8%,transparent),0 4px 14px #152c200d;
-}
 #composer[data-ask] textarea {
-  padding:9px 10px;min-height:46px;line-height:28px;font-size:17px;
-  color:var(--ink);caret-color:var(--green);max-height:min(32dvh,260px);
+  color:var(--ink);caret-color:var(--violet);max-height:min(32dvh,260px);
   resize:none;overflow-y:auto;
 }
 #composer[data-ask] textarea::placeholder{color:var(--soft);opacity:.88}
 #composer[data-ask] .toolbar{margin:2px 0 0;gap:3px;align-items:center}
-#composer[data-ask] #send{
-  width:46px;height:46px;border-radius:50%;transition:background .17s,color .17s,transform .14s;
-}
-#composer[data-ask] #send:disabled{color:var(--soft);background:color-mix(in srgb,var(--ink) 7%,var(--paper))}
-#composer[data-ask] #send:enabled{background:var(--action);color:var(--ink)}
+#composer[data-ask] #send{transition:background .17s,color .17s,transform .14s}
 #composer[data-ask] #send:enabled:active{transform:scale(.93)}
 #composer[data-ask] #send svg{height:23px;width:23px;stroke-width:1.9}
 #composer[data-ask] .toolbar #boost{border-radius:13px}
@@ -1801,38 +1333,21 @@ article.response {
   #composer[data-ask],#composer[data-ask] #send{transition:none}
 }
 
-/* Aurora Bloom. One palette for the entry screen, inbox and reader. */
+/* Safe areas and navigation */
 body{
   --edge-x:max(16px,env(safe-area-inset-left),env(safe-area-inset-right));
   padding-top:env(safe-area-inset-top);
   padding-bottom:env(safe-area-inset-bottom);
 }
-body main,body header,main #scroll,#workspace{background:transparent}
-body.guest main{
-  background:
-    radial-gradient(ellipse at 17% 39%,#45c6b411,transparent 45%),
-    radial-gradient(ellipse at 80% 47%,#8f71ee13,transparent 45%),
-    var(--bg)
-}
-body.guest header .miniBrand,body.guest #hero:before,output:empty{display:none}
+main #scroll,#workspace{background:transparent}
+body.guest header .miniBrand,output:empty{display:none}
 .brand,header .miniBrand{letter-spacing:.045em;font-weight:760;gap:7px;align-items:center}
 .brand svg.bloomX,header .miniBrand svg.bloomX{width:32px;height:32px}
-body header #model{
-  display:flex;align-items:center;padding:3px;gap:2px;background:var(--tint);
-  border-radius:28px;border:0;width:224px;flex:none;touch-action:manipulation
-}
-body header #model button{
-  flex:1 1 0;min-height:44px;font-size:15px;color:var(--soft);font-weight:600;
-  background:none;padding:8px 14px;border:0;border-radius:24px;white-space:nowrap;
-  touch-action:manipulation;transition:none
-}
-body header #model button[aria-pressed=true]{
-  color:var(--ink);background:var(--paper);font-weight:700;
-  box-shadow:0 1px 3px #24213d1c,0 0 0 1px #24213d06
-}
+body header #model{touch-action:manipulation}
+body header #model button{border:0;white-space:nowrap}
 body header #account,body header #balance{
-  background:none;border:0;color:var(--ink);box-shadow:none;font-size:14px;
-  border-radius:12px;padding-inline:12px;white-space:nowrap
+  box-shadow:none;
+  border-radius:12px;white-space:nowrap
 }
 body header #language{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
@@ -1841,109 +1356,54 @@ body header #language{
 }
 body header #language svg{width:17px;height:17px}
 @media(hover:hover){
-  body header #language:hover,body header #model button[aria-pressed=false]:hover{color:var(--green);background:var(--tint)}
+  body header #language:hover,body header #model button[aria-pressed=false]:hover{color:var(--violet);background:var(--tint)}
 }
-body header #balance{color:var(--green);font-weight:650;gap:5px;font-variant-numeric:tabular-nums}
-#balance:before{content:"✧";font-size:18px}
 aside{background:var(--side);border:0}
 aside #new,aside #hist button.current{background:var(--paper);color:var(--ink);border:0;box-shadow:none;border-radius:12px}
 aside #hist button{padding-block:12px;font-size:14px}
-body.guest header{
-  display:grid;grid-template-columns:1fr auto 1fr;grid-template-rows:auto;
-  min-height:64px;height:auto;padding:10px max(20px,var(--edge-x));gap:0
-}
-body.guest header #menu{grid-column:1;grid-row:1;justify-self:start}
-body.guest header #model{grid-column:2;grid-row:1;justify-self:center}
-body.guest header .right{grid-column:3;grid-row:1;justify-self:end}
 #note{color:var(--soft);font-size:12px;line-height:1.6;padding:12px var(--edge-x) 18px}
 body.home #scroll{scrollbar-gutter:stable both-edges;scrollbar-width:thin}
 #scroll{overscroll-behavior-y:contain;scroll-padding-block:12px;min-height:0}
 #workspace{min-width:0}
 @media(max-width:760px){
-  body:not(.guest) header{
-    display:grid;height:auto;grid-template-columns:auto minmax(0,1fr) auto;
-    grid-template-rows:46px 54px;gap:0;padding:4px calc(var(--edge-x) - 8px) 0
-  }
-  body header #menu{grid-column:1;grid-row:1}
-  body:not(.guest) header span.miniBrand{display:flex;grid-column:2;grid-row:1;font-size:15px;margin:0;gap:5px}
-  body header .miniBrand svg.bloomX{width:25px;height:25px}
-  body header .right{grid-column:3;grid-row:1;gap:0}
+  body header .right{gap:0}
   body header #balance,body header #account{font-size:13px;padding-inline:8px}
-  body.guest header{grid-template-rows:44px 54px;grid-template-columns:auto 1fr auto;padding:2px calc(var(--edge-x) - 6px)}
-  body.guest header #model,body:not(.guest) header #model{
-    grid-column:1/-1;grid-row:2;width:min(100%,290px);gap:2px;justify-self:center
-  }
-  body.guest header #model button,body header #model button{flex:1 1 0;font-size:15px}
 
   #workspace{padding-inline:var(--edge-x)}
 }
 @media(max-width:374px){
-  body header #model button{font-size:14px;padding-inline:8px}
   body header #account,body header #balance{padding-inline:5px}
-  body:not(.guest) header span.miniBrand{font-size:0}
-  #balance:before{display:none}
 }
 @media(min-width:761px){
   body:not(.collapsed) #feed button[data-a="back"]:has(svg){display:none}
   body.collapsed header .miniBrand{display:inline-flex;font-size:17px}
 }
 
-/* Anchor the writing line to the viewport, not the height of the example. */
-body.guest #workspace{
-  width:100%;max-width:728px;margin:clamp(16px,46dvh - 206px,32dvh) auto auto;
-  padding-block:12px 24px
-}
-body.guest main #hero:not([hidden]){
-  display:flex;align-items:center;justify-content:space-between;gap:16px;
-  margin:0 0 20px;padding-inline:4px
-}
-body.guest main #hero h1{
-  display:flex;align-items:center;gap:10px;font-size:clamp(25px,4vw,38px);font-weight:740;
-  margin:0;color:var(--ink);letter-spacing:.035em
-}
-#hero .bloomX{width:1.32em;height:1.32em}
-#hero .signals{width:46%;max-width:306px;height:auto;overflow:visible;flex-shrink:1;min-width:0}
-
 /* One predictable send target regardless of the current mode. */
-body main #composer:not([hidden]),body #quick:not([hidden]){
-  background:var(--paper);border:1px solid var(--line);border-radius:22px;
-  box-shadow:0 10px 32px #302a5908,0 2px 5px #25234b05;padding:12px
-}
 body main #composer[data-ask]:not([hidden]){display:block}
-body main #composer[data-ask] textarea{min-height:84px;font-size:18px;line-height:1.65;padding:10px;width:100%}
-body main #composer:not([hidden]):focus-within,body #quick:not([hidden]):focus-within{
-  border-color:#8879cc;box-shadow:0 0 0 3px #7767d014,0 6px 20px #25234b06
-}
+body main #composer[data-ask] textarea{width:100%}
 #composer .toolbar{display:flex;align-items:center;gap:6px}
 #composer #boost{
   background:none;color:var(--soft);border:0;min-height:44px;min-width:44px;
   font-size:14px;gap:7px;border-radius:12px;white-space:nowrap
 }
-#composer #boost[aria-pressed=true]{background:var(--tint);color:var(--green)}
+#composer #boost[aria-pressed=true]{background:var(--tint);color:var(--violet)}
 #composer #price{min-width:0;overflow-wrap:anywhere;font-size:13px}
 #price:empty{display:none}
 #composer #send,#quick button{width:46px;height:46px;border-radius:50%;border:0;box-shadow:none}
-#composer #send:enabled,#quick button:enabled{color:white;background:var(--action)}
 #composer #send:disabled,#quick button:disabled{background:var(--tint);color:#797988;opacity:1;cursor:default}
 #composer #send svg,#quick button svg{width:22px;height:22px;stroke-width:1.8}
 #lease:not([hidden]){display:block;color:var(--soft);font-size:13px;line-height:1.6;padding:3px 4px 7px}
 #quick:not([hidden]){position:sticky;bottom:8px;z-index:2}
 #quick textarea{font-size:16px;max-height:min(160px,30dvh);field-sizing:content;flex:1 1 0}
 @media(max-width:600px){
-  body.guest main #hero:not([hidden]){margin-bottom:16px;gap:10px}
-  body.guest main #hero h1{gap:7px;font-size:clamp(23px,6.9vw,29px)}
-  body main #composer[data-ask] textarea{font-size:17px;min-height:76px}
-  body main #composer:not([hidden]),body #quick:not([hidden]){padding:8px}
   #composer #boost{padding:6px 8px}
   #quick textarea{padding-inline:6px}
 }
 @media(max-height:540px){
   body.guest main #workspace #hero:not([hidden]){display:none}
-  body.guest #workspace{margin-top:0;padding-block:6px}
-  body.guest header{min-height:44px;padding-block:0}
   #note{padding-block:6px}
   body main #composer[data-ask] textarea,#composer textarea{min-height:48px;max-height:min(26dvh,132px)}
-  .thread #composer{margin-top:6px}
 }
 
 /* The reader keeps the same line breaks when a second answer arrives. */
@@ -1961,13 +1421,13 @@ main.thread #workspace{max-width:760px}
   overflow-wrap:anywhere;max-width:33em;margin:14px 0 18px
 }
 #feed .response .actions{gap:8px;flex-wrap:wrap;padding-top:0}
-#feed .response .actions button,#feed [data-a=attach]{
+#feed .response .actions button{
   background:none;box-shadow:none;color:var(--soft);border:0;
   min-height:44px;min-width:44px;font-size:14px;border-radius:12px
 }
-#feed .response .actions [data-a=tip]{padding:0 8px;color:var(--green);font-weight:600}
+#feed .response .actions [data-a=tip]{padding:0 8px;color:var(--violet);font-weight:600}
 #feed .response .actions [data-a=more]{margin-left:auto}
-#feed .response .actions small{font-size:14px;color:var(--green)}
+#feed .response .actions small{font-size:14px;color:var(--violet)}
 #feed .inlineOffer .previewText{max-height:none;overflow:visible;-webkit-line-clamp:unset;margin:6px 0;padding:0}
 #feed .inlineOffer{border:0;background:none;border-radius:0;padding:0 0 12px;margin:10px 0 0;animation:none}
 #feed .response + .inlineOffer{border-top:1px solid var(--line);padding-top:10px}
@@ -1991,6 +1451,7 @@ dialog:not(.panel) .title,dialog:not(.panel) #apply{flex:none}
 dialog .title h2{font-size:19px;line-height:1.4}
 dialog .title #x{color:var(--soft)}
 #sheet p,.legal p{font-size:16px;line-height:1.75}
+#fields .reviewText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 #sheet .legal{overflow-wrap:anywhere}
 #sheet .legal h3{font-size:16px;margin:1.25em 0 .3em}
 #sheet .legal p{margin:0}
@@ -2005,7 +1466,7 @@ dialog .title #x{color:var(--soft)}
 @media(hover:hover){
   #composer .pick:not(:has(:disabled)):hover,#quick .pick:not(:has(:disabled)):hover,
   body header :is(#account,#balance):hover,#feed .response .actions button:hover{
-    background:var(--tint);color:var(--green)
+    background:var(--tint);color:var(--violet)
   }
   #composer #send:enabled:hover,#quick button:enabled:hover,#sheet .solid:hover{background:var(--action)}
 }
@@ -2013,16 +1474,11 @@ dialog .title #x{color:var(--soft)}
   .incoming,.beacon{animation:none}
   button,#composer{transition:none}
 }
-/* A transient excerpt follows the thumb. Selection commits on release. */
-
 @media(max-width:760px){
-  body.guest #workspace{margin-top:clamp(12px,46dvh - 250px,30dvh)}
   body header #language{padding-inline:6px}
-  body:not(.guest) header span.miniBrand{font-size:0;gap:0}
   body:not(.guest) header .right{gap:0}
 }
 @media(max-width:374px){
-  body:not(.guest) header #language svg{display:none}
   body:not(.guest) header .right button{padding-inline:4px;font-size:12px}
 }
 @media(min-width:761px) and (max-width:990px){
@@ -2033,12 +1489,7 @@ dialog .title #x{color:var(--soft)}
   body:not(.guest) header .right button{font-size:13px;padding-inline:5px}
 }
 @media(max-height:480px) and (max-width:760px){
-  body.guest header{grid-template-rows:46px;grid-template-columns:auto 1fr auto;min-height:50px}
-  body.guest header #model{grid-row:1;grid-column:2;width:min(100%,196px);padding:1px}
-  body.guest header #model button{padding-inline:3px;font-size:13px}
-  body.guest header #language svg{display:none}
   body.guest header .right button{padding-inline:4px;font-size:12px}
-  body.guest #workspace{margin-top:0}
 }
 
 /* Post files share the writing surface. The private peer action stays in the reply footer. */
@@ -2049,7 +1500,7 @@ dialog .title #x{color:var(--soft)}
 .pick span{display:flex}
 .pick svg{width:21px;height:21px}
 .pick input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer}
-.pick:focus-within{outline:2px solid var(--green)}
+.pick:focus-within{outline:2px solid var(--violet)}
 .pick:has(:disabled){opacity:.42}
 #quick:has(.clips:not(:empty)){flex-wrap:wrap}
 .clips:empty{display:none}
@@ -2057,7 +1508,7 @@ dialog .title #x{color:var(--soft)}
 .clips:not(:empty),.received{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
 #quick .clips button,#composer .clips button,#feed .received button{
   display:inline-flex;width:auto;min-height:44px;align-items:center;gap:4px;
-  background:var(--tint);color:var(--green);border-radius:12px;font-size:13px;padding:4px 9px
+  background:var(--tint);color:var(--violet);border-radius:12px;font-size:13px;padding:4px 9px
 }
 .clips img{width:34px;height:34px;object-fit:cover;border-radius:7px}
 .clips small{flex-basis:100%;font-size:12px;line-height:1.5;color:var(--soft);text-align:left}
@@ -2067,43 +1518,38 @@ dialog .title #x{color:var(--soft)}
   #composer .toolbar{gap:1px}
   #composer .toolbar button#boost{padding-inline:5px}
 }
-/* A1: use the same active role for the mode control and the send arrow. */
+/* Active role, navigation and writing surfaces */
 
-body[data-mode] main,body[data-mode] header{background:var(--bg);border:0;box-shadow:none}
+body[data-mode] main,body[data-mode] header{border:0;box-shadow:none}
 body[data-mode] header{display:flex;align-items:center;min-height:56px;height:auto;gap:6px;padding:6px clamp(8px,2vw,32px)}
 body[data-mode] header .right{display:flex;align-items:center;gap:4px;margin-left:auto}
-body[data-mode] header :is(#balance,#language,#account,#menu){color:var(--ink);background:transparent;border:0;min-width:44px;min-height:44px;padding:8px;font-size:15px;font-weight:510}
+body[data-mode] header :is(#balance,#language,#account,#menu){background:transparent;border:0;min-width:44px;min-height:44px;padding:8px;font-size:15px;font-weight:510}
 body[data-mode] header #language{order:3}
 body[data-mode] header :is(#account,#menu) svg{width:24px;height:24px;stroke-width:1.65}
 body[data-mode] header #language svg,body[data-mode] header .miniBrand,body[data-mode] #balance:before,body[data-mode] #balance:after{display:none}
 body[data-mode] header :is(#balance,#account,#language,#menu):hover{background:var(--tint)}
-body[data-mode] #model{display:flex;align-items:center;flex:none;background:var(--side);border:none;padding:0;gap:0;margin:0 auto;width:min(100%,366px);border-radius:40px;box-shadow:none}
-body[data-mode] #model button{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;min-height:52px;padding:6px;border-radius:40px;box-shadow:none;background:none;color:#151515;font-weight:620;touch-action:manipulation}
-body[data-mode] #model button[aria-pressed=true]{background:var(--side);color:#fff;font-weight:700}
+body[data-mode] #model button{font-size:18px}
 body[data-mode] header #model{width:230px;margin:auto}
-body[data-mode] header #model button{font-size:15px;min-height:44px}
+body[data-mode] header #model button{font-size:15px;min-height:44px;gap:6px;padding-inline:3px}
 body[data-mode].home main #workspace{max-width:692px;margin:auto;display:flex;flex-direction:column;padding:16px 18px 25px;gap:0}
 body[data-mode].home main #hero:not([hidden]){display:block;text-align:center;padding:0;margin:0 0 clamp(24px,5dvh,60px)}
-body[data-mode].home main #hero h1{color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-family:Arial,sans-serif;font-size:clamp(24px,3vw,30px);letter-spacing:.31em;padding-left:.31em;font-weight:700;line-height:1.2;margin:0}
+body[data-mode].home main #hero h1{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-family:Arial,sans-serif;font-size:clamp(24px,3vw,30px);letter-spacing:.31em;padding-left:.31em;font-weight:700;line-height:1.2;margin:0}
 .a1mark{display:block;width:clamp(205px,37dvh,310px);aspect-ratio:360/235;margin-left:-.31em;background:var(--art) center /100% 100% no-repeat}
 body[data-mode].home main #model{margin-bottom:clamp(26px,5dvh,52px)}
 body[data-mode] #composer:not([hidden]),body[data-mode] #quick:not([hidden]){
- background:var(--bg);border:1px solid var(--line);border-radius:25px;box-shadow:var(--shadow);padding:12px;margin:0;width:100%
+  border:1px solid var(--line);border-radius:25px;box-shadow:var(--shadow);padding:12px;margin:0;width:100%
 }
-body[data-mode] #composer:focus-within,body[data-mode] #quick:focus-within{border-color:var(--accent);box-shadow:var(--shadow)}
-body[data-mode] textarea{caret-color:var(--caret);color:var(--ink)}
-body[data-mode] textarea::placeholder{color:var(--soft)}
+body[data-mode] textarea{caret-color:var(--accent);color:var(--ink)}
 body[data-mode] main #composer[data-ask] textarea{padding:8px 10px 12px;min-height:clamp(90px,14dvh,128px);font-size:19px;line-height:1.6}
-body[data-mode] #composer .toolbar{border-top:1px solid var(--line);gap:5px;padding:9px 0 0}
+body[data-mode] #composer .toolbar{border-top:1px solid var(--hairline);gap:5px;padding:9px 0 0}
 body[data-mode] #composer .toolbar :is(#boost,.pick),body[data-mode] #quick .pick{color:var(--ink);font-weight:540;gap:6px}
 #composer .toolbar #boost svg{width:20px;height:20px;stroke-width:1.6}
 body[data-mode] #composer .toolbar #boost[aria-pressed=true]{background:var(--wash)}
-body[data-mode] #composer .toolbar #send,body[data-mode] #quick button[type=submit]{display:flex;align-items:center;justify-content:center;background:var(--side);color:var(--accent);border:0;opacity:1;padding:0;box-shadow:none;width:46px;height:46px;flex:none;border-radius:50%}
-body[data-mode] #composer .toolbar #send:disabled,body[data-mode] #quick button[type=submit]:disabled{background:#202024;color:color-mix(in srgb,var(--accent) 74%,gray)}
+body[data-mode] #composer .toolbar #send,body[data-mode] #quick button[type=submit]{display:flex;align-items:center;justify-content:center;border:0;opacity:1;padding:0;width:46px;height:46px;flex:none;border-radius:50%;box-shadow:none}
 body[data-mode] #note{color:var(--quiet);background:var(--bg);font-size:12px}
 body[data-mode] #feed .received button,body[data-mode] .clips button{background:var(--tint);color:var(--ink);border-radius:14px}
 body[data-mode] #feed .replyText{color:var(--ink)}
-body[data-mode] #feed.inbox:has(.inlineOffer){padding:15px 18px 6px;border-radius:24px 24px 0 0;background:var(--paper);box-shadow:0 -4px 18px #14142009;border:1px solid var(--line);border-bottom:none;margin:0}
+body[data-mode] #feed.inbox:has(.inlineOffer){padding:15px 18px 6px;border-radius:24px 24px 0 0;box-shadow:0 -4px 18px #14142009;border:1px solid var(--line);border-bottom:none;margin:0}
 body[data-mode] #feed.inbox .inlineOffer{padding:0;border:0;background:none;box-shadow:none;margin:0}
 body[data-mode] #feed.inbox .entryTag h2{font-size:14px;color:var(--aqua);font-weight:600}
 body[data-mode] #feed.inbox .previewText{font-size:20px;line-height:1.55;font-weight:650;margin:5px 0 20px}
@@ -2111,7 +1557,7 @@ body.home #workspace #quick:not([hidden]){border-radius:0 0 24px 24px;border-top
 body.home #quick textarea{background:var(--tint);border-radius:22px;padding:10px 14px;min-height:44px}
 body[data-mode] #feed.inbox .standby{margin:0;padding:16px 12px 22px;border-radius:24px}
 body[data-mode] #feed.inbox .standby strong{display:block;font-size:16px;line-height:1.55;text-wrap:balance}
-body[data-mode] #feed.inbox .beacon{background:var(--wash);color:var(--caret);border-radius:50%;margin:10px auto 22px}
+body[data-mode] #feed.inbox .beacon{background:var(--wash);color:var(--accent);border-radius:50%;margin:10px auto 22px}
 body[data-mode] #sheet .solid{background:#0c0c0e;color:white}
 body[data-mode] aside{background:var(--side)}
 body[data-mode] aside .brand > svg{display:none}
@@ -2123,11 +1569,10 @@ body[data-mode] dialog:not(.imageViewer){
   box-shadow:inset 0 1px #ffffff09,0 22px 76px #0008;
 }
 body[data-mode] #sheet :is(p,.consent){text-wrap:pretty;overflow-wrap:anywhere}
-body[data-mode] #sheet .preferences select{overflow:hidden;text-overflow:ellipsis}
+body[data-mode] #sheet .preferences select{color-scheme:only dark;overflow:hidden;text-overflow:ellipsis}
 body[data-mode] #sheet .preferences .policies button{color:var(--soft)}
 body[data-mode] #sheet .funds{font-size:30px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 body[data-mode] dialog::backdrop{background:#030309a8}
-body[data-mode] button:focus-visible{outline:2px solid var(--caret);outline-offset:2px}
 @media(max-width:760px){
  body[data-mode].home main #workspace{padding:12px 14px 8px;min-height:100%;margin:0 auto}
  body[data-mode].home main #hero:not([hidden]){margin:auto 0 clamp(22px,8dvh,72px)}
@@ -2138,7 +1583,7 @@ body[data-mode] button:focus-visible{outline:2px solid var(--caret);outline-offs
  body[data-mode] #composer .toolbar{gap:1px}
  body[data-mode] #composer .toolbar #boost{font-size:14px;padding:4px 7px;gap:5px}
  body[data-mode]:not(.home) header{flex-wrap:wrap;padding-bottom:7px}
- body[data-mode] header #model{order:5;width:min(96%,325px)}
+ body[data-mode] header #model{order:5;width:min(96%,325px);gap:2px}
  body[data-mode] header .right{gap:0}
  body[data-mode] #composer #price{font-size:11px}
  body[data-mode] #note{font-size:12px;padding:8px 10px max(12px,env(safe-area-inset-bottom));text-wrap:balance}
@@ -2157,8 +1602,7 @@ body[data-mode] .a1mark{
  mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 97%,transparent),linear-gradient(to right,transparent,#000 15%,#000 85%,transparent);
  mask-composite:intersect;margin-bottom:8px
 }
-body[data-mode] #hero h1:before{content:"";position:absolute;inset:0 0 -5%;z-index:-1;background:radial-gradient(ellipse 80px 64px at calc(50% - 51px) 75%,#f6ebff,transparent),radial-gradient(ellipse 84px 60px at calc(50% + 55px) 75%,#e5fbff,transparent)}
-body[data-mode] #workspace #composer:not([hidden]):focus-within,body[data-mode] #workspace #quick:not([hidden]):focus-within{border-color:var(--accent);box-shadow:var(--shadow)}
+body[data-mode] #hero h1:before{content:"";position:absolute;inset:0 0 -5%;z-index:-1}
 body[data-mode] #workspace:has(.clips:not(:empty),.received:not(:empty)) #hero .a1mark{width:clamp(130px,22dvh,200px)}
 body[data-mode].home main #workspace:has(.clips:not(:empty),.received:not(:empty)) :is(#hero:not([hidden]),#model){margin-bottom:22px}
 body[data-mode].home main #workspace:has(.clips:not(:empty),.received:not(:empty)) #hero h1:before{display:none}
@@ -2167,7 +1611,6 @@ body[data-mode].home main #workspace:has(.received img,.received audio) #hero:no
 @media(max-width:760px){
  body[data-mode] main #workspace #composer .clips button{padding-inline:5px}
  body[data-mode] #model button{font-size:20px}
- body[data-mode] header #model button{font-size:15px}
 }
 @media(max-height:700px){
  body[data-mode].home main #hero .a1mark{width:180px}
@@ -2181,7 +1624,7 @@ body[data-mode].guest.home main #hero .a1mark{width:min(69vw,28dvh,250px)}
 body[data-mode].guest.home main #hero h1:before{opacity:.55}
 /* Keep the send target fixed through the first two lines. */
 body[data-mode].guest.home #workspace #composer[data-ask] textarea{
-  padding-block:5px 7px;min-height:64px;min-height:min(calc(2lh + 12px),26dvh)
+  padding-block:5px 7px;min-height:min(calc(2lh + 12px),26dvh)
 }
 @media (min-height:510px) and (max-height:580px) and (orientation:portrait){
   body[data-mode].guest.home main #workspace #hero:not([hidden]){display:block;margin-bottom:16px}
@@ -2196,7 +1639,6 @@ body[data-mode].guest.home #workspace #composer[data-ask] textarea{
  body[data-mode]:not(.home) header .right{grid-column:3;grid-row:1}
  body[data-mode]:not(.home) header #menu{justify-self:start}
 }
-:root{--art:url(/crystal.png)}
 #passkeyNote:not([hidden]){
   display:flex;align-items:center;justify-content:center;gap:6px;
   margin:12px 0 0;font-size:13px;line-height:1.5;text-align:center;color:var(--soft)
@@ -2288,7 +1730,7 @@ body main.thread #workspace:has(.answerStream,.questionProgress){max-width:750px
 body[data-mode] #feed .received{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0;align-items:center}
 #feed .clipRow{display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:thin;min-width:0}
 #feed .clipRow button:focus-visible{outline-offset:-3px}
-body[data-mode] #feed .received button[data-slot]{padding:0;justify-content:center;overflow:hidden;background:var(--tint);color:var(--ink);opacity:1}
+body[data-mode] #feed .received button[data-slot]{padding:0;justify-content:center;overflow:hidden;background:var(--tint);opacity:1}
 body[data-mode] #feed .received button[data-kind=i]{flex:0 1 112px;min-width:44px;width:112px;aspect-ratio:4/3;height:auto;border-radius:13px}
 #feed .received button img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
 body[data-mode] #feed .received button[data-kind=a]{ flex:none;height:44px;width:90px;gap:8px;border-radius:24px;font:500 14px system-ui;font-variant-numeric:tabular-nums}
@@ -2327,13 +1769,20 @@ body[data-mode] header #balance[hidden]{display:none}
   font-variant-numeric:tabular-nums;white-space:pre;
 }
 
-#threadTray {
-  position:fixed; inset:auto 14px auto auto; top:calc(env(safe-area-inset-top) + 60px);
-  z-index:48; display:grid; gap:6px; width:min(320px,calc(100vw - 28px));
-  max-height:27dvh; overflow:auto; border-radius:14px;
+/* Keep notices below the reader, clear of the mode switch and thread actions.
+   Only the large home screen has a free corner above its controls. */
+#threadTray:not(:empty) {
+  width:min(320px,calc(100vw - 28px));border-radius:14px;flex:none;margin:4px 14px 0 auto;
+}
+/* In short landscape the sticky reply box would cover the thread actions. */
+@media(max-height:400px){
+  main.thread:has(#threadTray:not(:empty)) #quick:not([hidden]){bottom:auto}
+}
+@media(min-width:761px) and (min-height:701px){
+  body.home #threadTray:not(:empty){position:fixed;top:calc(env(safe-area-inset-top) + 60px);right:14px;z-index:48;margin:0}
 }
 #threadTray>div{
-  --notice:var(--violet);display:flex;align-items:center;
+  --notice:var(--violet);display:flex;align-items:center;overflow:hidden;
   border-radius:16px;background:linear-gradient(112deg,color-mix(in srgb,var(--notice) 9%,#181823),#191922);
   color:var(--ink);border:1px solid color-mix(in srgb,var(--notice) 27%,#1a1926);
   box-shadow:inset 0 1px #ffffff0a
@@ -2346,6 +1795,9 @@ body[data-mode] header #balance[hidden]{display:none}
 #threadTray button {background:none; color:inherit; border:0; padding:10px 12px; text-align:left; min-width:0; cursor:pointer}
 #threadTray button:first-child {display:grid;flex:1;gap:3px;justify-content:stretch;grid-template-columns:minmax(0,1fr);padding-inline:16px 4px}
 #threadTray button:last-child {font-size:19px;min-width:44px;min-height:44px;color:var(--soft)}
+#threadTray .noticeNext{min-width:44px;min-height:44px;white-space:nowrap;color:var(--notice);font-size:14px}
+body[data-mode] #threadTray button:hover{background:var(--tint)}
+body[data-mode] #threadTray button:focus-visible{outline-offset:-3px}
 #threadTray :is(strong,span) {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:14px}
 #threadTray strong {font-size:13px;color:var(--notice)}
 
@@ -2353,9 +1805,8 @@ body[data-mode] header #balance[hidden]{display:none}
 body[data-mode] #workspace #composer .toolbar #send:disabled,
 body[data-mode] #workspace #quick button[type=submit]:disabled,
 body[data-mode] #sheet #apply:disabled {
-  transition:none;background:var(--tint);color:#9a9aa3;opacity:1;box-shadow:none;cursor:not-allowed;
+  transition:none;opacity:1;box-shadow:none;cursor:not-allowed;background:#30303d;color:#aaaabd;
 }
-body[data-mode] #sheet #apply:not(:disabled){background:var(--action);color:var(--ink)}
 body[data-mode] #sheet .consent {
  display:flex;align-items:flex-start;gap:12px;padding:16px 0 2px;line-height:1.7;
  margin:10px 0 0;border-top:1px solid var(--hairline);min-height:44px
@@ -2367,7 +1818,12 @@ body[data-mode] #sheet .consent {
 #sheet .credentialCaution svg{color:var(--accent);width:16px;height:16px;align-self:flex-start;margin-top:3px}
 #sheet:has(#age) .policies{margin-inline-start:31px;gap:8px}
 #sheet:has(#age) #fields [data-a=login]{justify-content:flex-start;padding-inline:0}
-#sheet:has(#age) #apply{min-height:48px;font-size:16px}
+#sheet:has(#age) #apply{min-height:48px;font-size:16px;order:1}
+/* Leave the retry button usable even while a new passkey error is visible. */
+#sheet:has(#age) output{
+  position:static;transform:none;align-self:center;flex:none;
+  max-height:22dvh;overflow:auto;padding:6px 12px;margin-bottom:8px;
+}
 #sheet:has(#age) :lang(ja){line-break:strict}
 #sheet:has(#age) :is(.credentialIntro,.credentialCaution span,.consent span):lang(ja){word-break:auto-phrase;text-wrap:balance}
 #sheet .credentialCaution span{text-wrap:balance}
@@ -2377,17 +1833,16 @@ body[data-mode] #sheet .consent {
 }
 body[data-mode] #sheet .consent #age {width:24px;height:24px;flex:0 0 24px;margin:0;accent-color:var(--accent)}
 body[data-mode] #sheet .preferences {display:grid;gap:0}
-body[data-mode] #sheet .preferences>label {margin:0;min-height:44px}
+body[data-mode] #sheet .preferences>label {margin:0}
 body[data-mode] #sheet .steps section {margin-bottom:16px}
-body[data-mode] #sheet .steps p {margin:6px 0 0;font-size:15px;line-height:1.7;text-wrap:pretty}
+body[data-mode] #sheet .steps p {margin:6px 0 0;font-size:15px;line-height:1.7}
 #sheetTitle:focus{outline:none}
-body[data-mode] #retrySync {font-size:14px;line-height:1.4;border:1px solid var(--line);border-radius:24px;background:var(--bg);color:var(--ink);padding:9px 15px;min-height:42px}
+body[data-mode] #retrySync {font-size:14px;line-height:1.4;border:1px solid var(--line);border-radius:24px;padding:9px 15px;min-height:42px}
 body[data-mode] #retrySync {margin:4px auto;align-self:center}
 
 /* Landing and composer */
-body[data-mode].guest header .miniBrand{display:block;width:38px;height:32px;margin:0;font-size:0;background:var(--art) center/contain no-repeat}
+body[data-mode].guest header .miniBrand{display:block;width:38px;height:32px;margin:0;font-size:0;background:var(--art) center/contain no-repeat;mask-image:radial-gradient(ellipse 50% 52%,black 64%,transparent)}
 body[data-mode].guest header .miniBrand svg{display:none}
-body[data-mode].guest header .miniBrand{mask-image:radial-gradient(ellipse 50% 52%,black 64%,transparent)}
 body[data-mode].guest header #menu{order:4}
 body[data-mode].guest header #account{
   position:relative;isolation:isolate;border-radius:30px;padding-inline:17px;font-size:14px
@@ -2396,8 +1851,10 @@ body[data-mode].guest header #account:before{
   content:"";position:absolute;inset:4px 0;border-radius:inherit;z-index:-1;
   border:1px solid #ffffff20;background:#ffffff06
 }
-body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{
- color:var(--violet);background:var(--wash);border-radius:999px;padding:4px 10px;font-size:13px;line-height:1.45
+body[data-mode] #workspace #composer .toolbar #price:not(:empty),
+body[data-mode] #feed .answerStream .actions button[data-a=tip]{
+  border-radius:999px;padding:4px 10px;font-size:13px;line-height:1.45;
+  background:#c4a5ff1b;color:#dcc7ff
 }
 /* Keep the counter, price and send action together in both modes. */
 body[data-mode] #workspace #composer .toolbar #price{flex:0 1 auto;text-align:center;text-wrap:balance}
@@ -2429,7 +1886,7 @@ body[data-mode] #sheet:has(.preferences),body[data-mode] dialog:has(.preferences
 body[data-mode] #sheet .preferences .policies{display:grid;margin:0;gap:0}
 body[data-mode] #sheet .preferences :is(button,label,summary){min-height:56px;margin:0;display:flex;align-items:center;padding:6px 0;border-radius:0;border-bottom:1px solid var(--line)}
 body[data-mode] #sheet .preferences button{justify-content:flex-start;width:100%;background:transparent;color:var(--ink);font-size:15px}
-body[data-mode] #sheet:has(#age) :is([data-a=login],.policies button){background:transparent;color:var(--violet);text-decoration:underline;text-underline-offset:3px;min-height:44px}
+body[data-mode] #sheet:has(#age) :is([data-a=login],.policies button){background:transparent;text-decoration:underline;min-height:44px}
 body[data-mode] #sheet .funds{font-weight:800;margin:6px 0}
 #fields:has(.funds) .row{min-height:36px;padding:4px 0;display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
 .answerStream article{--voice:#c0a4fb}
@@ -2446,14 +1903,9 @@ body[data-mode] #sheet .preferences>label select{min-width:0;width:100%}
 body[data-mode] #sheet:has(.preferences){padding-inline:20px}
 body[data-mode] #sheet [data-a=login]{border:0}
 body[data-mode] #sheet .steps p{color:#cbcbd7;text-wrap:pretty}
-
-body[data-mode]{background:var(--bg)
- }
 body[data-mode] :is(main,header,#note){background:var(--bg);color:var(--soft)}
-body[data-mode] :is(main,header),body[data-mode] header :is(#balance,#language,#account,#menu),
- body[data-mode].home main #hero h1,body[data-mode] #feed :is(.replyText,.bubble),
- body[data-mode] #model button{color:var(--ink)}
-body[data-mode] #model,body[data-mode] #quick textarea{background:var(--tint)}
+body[data-mode] :is(main,header),body[data-mode] header :is(#balance,#language,#account,#menu),body[data-mode].home main #hero h1,body[data-mode] #feed :is(.replyText,.bubble){color:var(--ink)}
+body[data-mode] #quick textarea{background:var(--tint)}
 body[data-mode] #sheet #apply:enabled,
  body[data-mode] #workspace #composer .toolbar #send:enabled,body[data-mode] #workspace #quick button[type=submit]:enabled{
  background:var(--primary);color:var(--on-primary);
@@ -2461,19 +1913,16 @@ body[data-mode] #sheet #apply:enabled,
 }
 body[data-mode] #workspace :is(#composer,#quick):not([hidden]),
  body[data-mode] #retrySync,body[data-mode] #feed.inbox:has(.inlineOffer){background:var(--paper);border-color:var(--line);color:var(--ink)}
-body[data-mode] #composer .toolbar{border-color:var(--hairline)}
 body[data-mode] #workspace #composer .toolbar #price:not(:empty)+#send{margin-inline-start:8px}
 body[data-mode] #workspace #composer .toolbar :is(.pick,#boost):not([aria-pressed=true]){color:#d1d0e0}
 body[data-mode] #workspace #composer .toolbar #price:disabled{
-  color:#d6c3ff;background:#c3a2ff12;box-shadow:inset 0 0 0 1px #d6baff1c
+  box-shadow:inset 0 0 0 1px #d6baff1c
 }
 body[data-mode] textarea::placeholder{color:var(--soft)}
 body[data-mode] #sheet:has(#age) :is([data-a=login],.policies button){color:#d2baff;text-decoration-color:#d2baff80;text-underline-offset:4px}
-body[data-mode] #workspace #composer .toolbar #price:not(:empty),body[data-mode] #feed .answerStream .actions button[data-a=tip]{background:#c4a5ff1b;color:#dcc7ff}
 body[data-mode] #feed .answerStream .actions button[data-a=tip]{
   border-block:6px solid transparent;background-clip:padding-box
 }
-body[data-mode] #workspace #composer .toolbar #send:disabled,body[data-mode] #workspace #quick button[type=submit]:disabled,body[data-mode] #sheet #apply:disabled{background:#30303d;color:#aaaabd}
 body[data-mode] #sheet :is(input,select){background:var(--tint);color:var(--ink);border-color:var(--line)}
 body[data-mode] :is(.a1mark,header .miniBrand){filter:invert(1) hue-rotate(180deg) brightness(1.6);mix-blend-mode:screen}
 body[data-mode] #hero h1:before{background:radial-gradient(ellipse closest-side,#6241a64a,transparent)}
@@ -2484,7 +1933,6 @@ body[data-mode] #model button:has(.unreadCount){gap:6px}
   border-radius:999px;background:#d3bfff;color:#221729;font:700 12px/1 system-ui;
   font-variant-numeric:tabular-nums
 }
-#hist .unreadDot{color:#8054df}
 #earnRow:not([hidden]){
   display:flex;align-items:center;justify-content:space-between;gap:8px;
   margin:8px 6px 2px;padding:10px 2px 0;border-top:1px solid var(--line);
@@ -2540,6 +1988,7 @@ body.home:has(#earnRow:not([hidden])) > output{
 
 /* One moving glass surface behind the two equal-width mode buttons. */
 body[data-mode] #model{
+  display:flex;align-items:center;flex:none;margin:0 auto;width:min(100%,366px);border-radius:40px;
   position:relative;isolation:isolate;box-sizing:border-box;
   padding:4px;gap:4px;border:1px solid #ffffff24;
   background:linear-gradient(108deg,#b396ff13,transparent 48%,#78e8eb10),#15151dd9;
@@ -2565,19 +2014,19 @@ body[data-mode=answer] #model::before{
   }
 }
 body[data-mode] #model button{
+  flex:1;display:flex;align-items:center;justify-content:center;padding:6px;border-radius:40px;box-shadow:none;font-weight:620;touch-action:manipulation;
   position:relative;--signal:#d8c4fc;
   min-width:0;gap:8px;min-height:46px;color:#bbbaca;letter-spacing:.025em;
   transition:color .16s,background-color .16s;
 }
 body[data-mode] #model [data-id=answer]{--signal:#a2e5e9}
 body[data-mode] #model button svg{flex:none;width:20px;height:20px;color:var(--signal)}
-body[data-mode] #model button[aria-pressed=true]{color:#fff;background:none;box-shadow:none}
+body[data-mode] #model button[aria-pressed=true]{font-weight:700;color:#fff;background:none;box-shadow:none}
 body[data-mode] #model [aria-pressed=true] svg{color:color-mix(in srgb,var(--signal) 65%,white)}
 @media(forced-colors:active){
   body[data-mode] #model button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
 }
 body[data-mode] #model button:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
-body[data-mode] header #model button{min-height:44px;gap:6px;padding-inline:3px}
 @media(max-width:359px){
   body[data-mode] header #model:has(.unreadCount) button svg{display:none}
 }
@@ -2637,12 +2086,47 @@ body[data-mode] #sheet .funds{color:var(--accent)}
 body[data-mode] #sheet :is([data-a=erase],[data-a=remove],[data-a=block]){color:#ff999e}
 body[data-mode] #sheet :is(input,select):focus-visible,
 body[data-mode] button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-body[data-mode] #sheet input[type=checkbox]{accent-color:var(--accent)}
 body[data-mode] #sheet .solid:enabled:hover,
 body[data-mode] #workspace :is(#send,#quick button[type=submit]):enabled:hover{filter:brightness(1.06)}
 body[data-mode] #creditNotice{color:var(--aqua);background:var(--side)}
-body[data-mode] #threadTray button:hover{background:var(--tint)}
-body[data-mode] #threadTray>div{overflow:hidden}
-body[data-mode] #sheet .preferences select{color-scheme:only dark}
 body[data-mode] :is(input,textarea):autofill{-webkit-text-fill-color:var(--ink);box-shadow:0 0 0 1000px var(--tint) inset}
 ::selection{background:#5d408c;color:#fff}
+
+/* Keep the first question and the help entry visible together. */
+#intro:not([hidden]){
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  margin:4px 0 -10px;color:var(--soft);font-size:14px;line-height:1.5;
+}
+#intro #how{position:relative;color:var(--violet);font-size:inherit;padding:7px 6px;min-height:38px;text-decoration:underline;text-underline-offset:4px}
+#intro #how:focus-visible{outline:2px solid var(--violet)}
+#feed .standby small{display:block;max-width:32em;margin:10px auto 0;font-size:14px;line-height:1.65;text-wrap:balance;color:var(--soft)}
+#fields .ledgerTitle{font-size:15px;margin:18px 0 4px}
+#fields .ledgerEmpty{padding-top:14px;border-top:1px solid var(--line)}
+#fields:has(.funds) .row small{min-width:0;margin-right:12px;overflow-wrap:anywhere}
+#fields .reviewFiles{display:block;margin-top:-6px;color:var(--soft)}
+@media(max-width:370px),(max-height:700px){
+  #intro:not([hidden]){font-size:12px;gap:2px;margin:0 0 -8px}
+  body[data-mode].guest.home main #workspace #hero .a1mark{width:min(52vw,24dvh,170px)}
+}
+@media(max-height:365px) and (orientation:landscape){
+  body[data-mode].guest.home main #workspace{padding-top:0}
+  body[data-mode].guest.home main #model{margin:0 auto 8px}
+  body[data-mode].guest.home #workspace #composer[data-ask] textarea{min-height:38px;height:38px}
+  body[data-mode].guest.home #workspace #composer .toolbar{margin-top:0;padding-top:4px}
+  body[data-mode].guest #passkeyNote:not([hidden]){margin-top:4px}
+  body[data-mode].guest #note{padding-block:4px max(4px,env(safe-area-inset-bottom))}
+}
+@media(max-height:465px) and (min-width:540px){
+  dialog:has(#age){width:min(720px,96vw)}
+  #sheet:has(#age) #fields{display:grid;grid-auto-rows:max-content;grid-template-columns:1fr 1fr;column-gap:18px;align-content:start}
+  #sheet:has(#age) #fields>*{grid-column:1;min-width:0;font-size:14px;line-height:1.45;margin-block:2px}
+  #sheet:has(#age) #fields .joinTerms{grid-column:2;grid-row:1 / span 5;align-self:start}
+  #sheet:has(#age) #fields .consent{padding-block:0;border:0;margin:0;line-height:1.45}
+  #sheet:has(#age) #fields .policies{margin:2px 0 0}
+}
+@media(max-height:365px) and (min-width:540px){
+  dialog:not(.panel) #sheet:has(#age){padding-block:6px}
+  #sheet:has(#age) #fields{margin-block:2px}
+  #sheet:has(#age) #fields>*{margin-block:0;line-height:1.35}
+  #sheet:has(#age) #fields p.reviewText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}

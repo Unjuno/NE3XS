@@ -1444,6 +1444,8 @@ async function handle(req, env, usage) {
             boostPrices:capacity.prices,
             premium: registered.at(-1).results[0].premium,
             fee: 0,
+            dailyFree: true,
+            freeAt: 0,
             pressure,
             serverTime: Date.now(),
             local: await mac(secret, "local:" + user),
@@ -2593,11 +2595,14 @@ async function handle(req, env, usage) {
     const [accountAlias,tabScope]=await Promise.all([
       mac(secret,"local:"+u),mac(secret,"tabs:"+sid),
     ]);
+    const dailyFree=me.asked<=now && wallet.balance<QUESTION_EMP*M;
     const state = {
       premium: me.premium,
       boostPrices: capacity.prices,
-      fee: (me.asked>now || wallet.balance>=QUESTION_EMP*M) ? QUESTION_EMP : 0,
-      ...(me.asked && me.asked<=now && wallet.balance<QUESTION_EMP*M ? {dailyFree:true} : {}),
+      // Explicit zero/false also clear old values on merged socket patches.
+      fee: dailyFree ? 0 : QUESTION_EMP,
+      dailyFree,
+      freeAt: me.asked>now ? me.asked : 0,
       pressure,
       serverTime: Date.now(),
       local: accountAlias,
@@ -2763,7 +2768,8 @@ async function handle(req, env, usage) {
     const fee=b.fee??0;
     if (fee!==0 && fee!==QUESTION_EMP) fail("PRICE_CHANGED",409);
     if (!fee) {
-      if (!standard || me.asked>now) fail("PRICE_CHANGED",409);
+      if (!standard) fail("PRICE_CHANGED",409);
+      if (me.asked>now) return json({error:"PRICE_CHANGED",freeAt:me.asked},409);
       // The slot serializes first use too. remember_question retains first
       // use in this same transaction, even after the slot expires.
       // D1 batch rechecks the actual balance and serializes competing claims.

@@ -66,6 +66,7 @@ function browser() {
     promptBy: (id) => ctx.data.prompts.find((p) => p.id === id),
     arrivals: new Map(),
     archive: [],
+    readReplies: new Set(),
     cache: async () => {},
     threadNotice: noop,
     recordLimit: noop,
@@ -176,6 +177,22 @@ test("a read already on the wire cannot lift a later tab limit; only one deadlin
   assert.equal(b.timers.size, 0);
 });
 
+test("only a new direct reply flags a hidden tab, without a read or content leak", () => {
+  const b = browser();
+  b.ctx.document.hidden = true;
+  b.ctx.document.title = "NE3XS";
+  b.hint();
+  b.ctx.readReplies.add("read");
+  b.push("answer", { id: "read", p: "p" });
+  b.push("answer", { id: "another", p: "unknown" });
+  assert.equal(b.ctx.document.title, "NE3XS");
+  for(let i=0;i<2;i++)b.push("answer", { id: "new", p:"p", body:"private" });
+  assert.equal(b.ctx.document.title, "● NE3XS");
+  assert.equal(b.frames.length, 0);
+  assert.equal(b.requests.length, 0);
+  assert.equal(b.ctx.data.replies.length, 0);
+});
+
 test("a hidden client's hint survives until the existing foreground sync", async () => {
   const b = browser();
   b.ctx.document.hidden = true;
@@ -214,4 +231,27 @@ test("while a draft is open, dirty wakes the existing reader without a batching 
   assert.equal(b.frames.length, 1);
   await b.ack(1);
   assert.equal(b.timers.size, 0);
+});
+
+test("hidden follower flags a peer reply only under the matching session and lease", () => {
+  const b = browser();
+  b.ctx.document.hidden = true;
+  b.ctx.document.title = "NE3XS";
+  b.ctx.data.tabScope = "current";
+  b.ctx.crypto = crypto;
+  b.ctx.navigator.locks = { request: () => Promise.resolve() };
+  b.ctx.window.BroadcastChannel = b.ctx.BroadcastChannel = class {};
+  b.ctx.localStorage = { getItem: () => JSON.stringify({id: "peer"}) };
+  b.ctx.setInterval = () => {};
+  b.run("joinGroup(scope)");
+  const emit=(id,tabScope)=>b.run("group").channel.onmessage({data:{
+    type:"changed",id,at:10,snapshot:{local:"account",tabScope,replies:[{id:"r",body:"private"}]}
+  }});
+  emit("old","current");
+  emit("peer","other");
+  assert.equal(b.ctx.document.title,"NE3XS");
+  emit("peer","current");
+  assert.equal(b.ctx.document.title,"● NE3XS");
+  assert.equal(b.frames.length,0);
+  assert.equal(b.requests.length,0);
 });

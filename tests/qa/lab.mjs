@@ -34,6 +34,14 @@ const env = { DB, BUCKET, batchUpgrade: true },
   log = console.log;
 console.log = console.info = console.error;
 const lines = createInterface({ input: process.stdin });
+// Closing the test browser does not cancel DB calls already in the adapter.
+// Drain these before disposing the fixture, including unacknowledged frames.
+const running = new Set();
+async function track(job) {
+  running.add(job);
+  try { return await job; }
+  finally { running.delete(job); }
+}
 // Give the unmodified Worker socket() a local WebSocketPair adapter.
 const Resp = globalThis.Response;
 globalThis.Response = class extends Resp {
@@ -116,14 +124,14 @@ const server = createServer(
       const i = ip(req),
         buf = [];
       for await (const b of req) buf.push(b);
-      const r = await api(
+      const r = await track(api(
         new Request("https://" + req.headers.host + req.url, {
           headers: req.headers,
           method: req.method,
           body: buf.length ? Buffer.concat(buf) : undefined,
         }),
         { ...env, meterInBatch: true },
-      );
+      ));
       const cookie = r.headers.get("set-cookie");
       if (cookie) sessions.set(cname({ cookie }), i);
       const out = Buffer.from(await r.arrayBuffer());
@@ -142,12 +150,12 @@ const server = createServer(
 );
 server.on("upgrade", async (req, s, h) => {
   const i = ip(req),
-    r = await socket(
+    r = await track(socket(
       new Request("https://" + req.headers.host + req.url, {
         headers: req.headers,
       }),
       env,
-    );
+    ));
   if (r.status !== 101) {
     console.error("socket", i, r.status);
     s.destroy();
@@ -157,7 +165,7 @@ server.on("upgrade", async (req, s, h) => {
     const c = r.webSocket;
     c.ws = ws;
     clients.set(i, ws);
-    ws.on("message", (b) => c.message({ data: b.toString() }));
+    ws.on("message", (b) => track(c.message({ data: b.toString() })));
     ws.on("close", () => {
       if (clients.get(i) === ws) clients.delete(i);
       c.close?.({});
@@ -196,7 +204,10 @@ for await (const line of lines) {
       ),
     );
 }
-for (const w of clients.values()) w.terminate();
-server.close();
+const stopped = new Promise(resolve => server.close(resolve));
+for (const w of wss.clients) w.terminate();
+server.closeAllConnections();
+await stopped;
+await Promise.all([...running]);
 await mf.dispose();
 process.exit();

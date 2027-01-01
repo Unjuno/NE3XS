@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright, expect
 root = Path(__file__).resolve().parents[2] / "nexus"
 axe = os.getenv("AXE_JS")
 cases = [(390, 844, "ja"), (320, 568, "en"), (1280, 800, "ja"),
-         (420, 649, "ja"), (844, 390, "en"), (375, 812, "en")]
+         (568, 320, "ja"), (420, 649, "ja"), (844, 390, "en"), (375, 812, "en")]
 
 
 def route(r):
@@ -63,6 +63,16 @@ def exercise(browser, width, height, lang, blocked=False):
     expect(page.locator("#boost")).to_be_hidden()
     expect(page.locator("#price")).to_have_text("初回無料" if lang == "ja" else "First free")
     expect(send).to_be_in_viewport()
+    if height >= 568:
+        expect(page.locator("#how")).to_be_in_viewport()
+        page.click("#how")
+        expect(page.locator("#fields .steps section")).to_have_count(4)
+        page.click('#fields [data-a=privacy]')
+        expect(page.locator("#fields .legal")).to_be_visible()
+        page.click("#x")
+        expect(page.locator("#fields .steps")).to_be_visible()
+        page.click("#apply")
+        page.wait_for_function("!history.state?.ne3xsSheet")
     page.click("#menu")
     check("settings")
     if blocked:
@@ -100,18 +110,53 @@ def exercise(browser, width, height, lang, blocked=False):
     text = "雨の日に行きたい場所は？" if lang == "ja" else "Where would you go on a rainy day?"
     draft.fill(text)
     check("draft")
+    page.context.set_offline(True)
+    offline = "オフライン" if lang == "ja" else "Offline"
+    expect(page.locator("#note")).to_contain_text(offline)
+    send.click()
+    expect(page.locator("output")).to_contain_text(offline)
+    expect(page.locator("dialog")).not_to_be_visible()
+    expect(draft).to_have_value(text)
+    page.context.set_offline(False)
+    expect(page.locator("#note")).not_to_contain_text(offline)
+    assert not page.is_visible("output")
+    expect(draft).to_have_value(text)
     send.click()
     check("join")
+    expect(page.locator("#fields .reviewText")).to_have_text(text)
     expect(page.locator("#apply")).to_be_disabled()
     page.check("#age")
     check("consent")
+    assert page.eval_on_selector(".joinTerms", """el=>{
+        const consent=el.querySelector(".consent").getBoundingClientRect();
+        const links=el.querySelector(".policies").getBoundingClientRect();
+        return consent.bottom<=links.top+1;
+    }"""), (width,height,lang)
     page.click("[data-a=terms]")
     check("terms")
     page.click("#x")
     expect(page.locator("#age")).to_be_checked()
+    # The offline notice used to cover the retry button in a short dialog.
+    page.context.set_offline(True)
+    expect(page.locator("#note")).to_contain_text(offline)
+    page.click("#apply")
+    expect(page.locator("dialog output")).to_contain_text(offline)
+    page.context.set_offline(False)
+    expect(page.locator("#note")).not_to_contain_text(offline)
+    assert not page.is_visible("output")
+    def retry_accessible():
+        return page.eval_on_selector("#apply", """button=>{
+            const r=button.getBoundingClientRect();
+            return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===button;
+        }""")
+    assert retry_accessible(), (width,height,lang)
     page.click("#apply")
     expect(page.locator("output")).to_contain_text(
         "確認が完了しませんでした" if lang == "ja" else "verification did not finish")
+    # A later connection event must not erase the unrelated passkey error.
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    assert page.is_visible("dialog output")
+    assert retry_accessible(), (width,height,lang)
     page.keyboard.press("Escape")
     expect(page.locator("dialog")).not_to_be_visible()
     expect(draft).to_have_value(text)

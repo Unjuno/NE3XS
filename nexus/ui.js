@@ -18,12 +18,21 @@ const recordLimit = (() => {
 })();
 async function observedRequest(path, init) {
   let response;
-  if(path.startsWith("sync/")){
+  const read=path.startsWith("sync/");
+  if(read){
     const timeout=AbortSignal.timeout(8000);
     init={...init,signal:init.signal?AbortSignal.any([init.signal,timeout]):timeout};
   }
   try { response=await fetch("/api/"+path,init); }
-  catch(error) { if(init?.signal?.aborted)throw error; recordLimit(navigator.onLine?"network-unknown":"offline-request"); throw error; }
+  catch(error) {
+    if(error.name==="TimeoutError")recordLimit(read?"sync-timeout":"http-timeout");
+    else if(!init?.signal?.aborted){
+      recordLimit(!navigator.onLine?"offline-request":read?"sync-before-headers":"http-before-headers");
+      if(read && navigator.onLine && error.name==="TypeError")
+        throw Object.assign(new Error("Sync interrupted",{cause:error}),{interrupted:true});
+    }
+    throw error;
+  }
   if (!response.ok && response.headers.get("X-Ne3xs-Origin")!=="worker")
     recordLimit(response.headers.has("cf-ray")?"edge-path-unconfirmed":"unattributed-http",response.status);
   return response;
@@ -136,7 +145,7 @@ function tipReason() {
   if (!data) return "";
   if (data.balance < 1e6)
     return t(
-      "チップには1 EMP必要です。", "A tip costs 1 EMP.",
+      "残高不足です。チップには1 EMP必要です。", "Insufficient balance. A tip costs 1 EMP.",
     );
   return "";
 }
@@ -175,12 +184,13 @@ function restoreText(owner){
         if(!draft.value && mode==="ask" && !active)draft.value=row.body;
         else if(mode==="answer")parkedAsk={owner,text:row.body,config:{...cfg}};
       }else if(owner && data?.prompts.some(p=>p.id===id && !p.mine && !p.closed && p.expires>serverSeconds()) &&
-         !data.replies.some(r=>r.mine && r.p===id))shortDrafts.set(id,{body:row.body,key:null});
+         !data.replies.some(r=>r.mine && r.p===id))shortDrafts.set(id,{body:row.body});
     }
   }catch{recordLimit("draft-restore")}
 }
 function forgetText(){
-  try{sessionStorage.removeItem(memoKey())}catch{}
+  pendingDrafts.clear();
+  try{sessionStorage.removeItem(memoKey());sessionStorage.removeItem(memoKey()+":pending")}catch{}
   shortDrafts.clear();parkedAsk=null;draft.value="";
 }
 // Selected files stay local until the user sends. Reply drafts are keyed by prompt.
@@ -259,7 +269,6 @@ function showDraftFiles(form,key){
       URL.revokeObjectURL(c.url);
       const clips=b.clips.filter(x=>x!==c);
       if(clips.length)bundles.set(key,{clips});else bundles.delete(key);
-      if(form===quick){const d=shortDrafts.get(key);if(d)d.key=null;}
       refreshClips();
     };
     tray.append(button);
@@ -284,23 +293,30 @@ for(const form of [$("#composer"),quick]){
     preparing=true;refreshClips();
     try{
       const added=[];
-      for(const f of files)added.push(await prepareClip(f));
+      for(const f of files){
+        const clip=await prepareClip(f);
+        // Use the bytes we actually send, in selection order. Hash one part
+        // at a time during preparation, never on a sync or a render.
+        if(key==="question")clip.digest=await draftHash(await clip.blob.arrayBuffer());
+        added.push(clip);
+      }
       if(key!==keyFor()||owner!==scope||form.hidden)return;
       for(const c of added)c.url=URL.createObjectURL(c.blob);
       bundles.set(key,{clips:clips.concat(added)});
-      if(form===quick)shortDrafts.set(key,{body:shortText.value,key:null});
+      if(form===quick)shortDrafts.set(key,{body:shortText.value});
     }catch(err){notice(err.message)}
     finally{preparing=false;refreshClips()}
   };
 }
 async function uploadBundle(b){
   if(!b)return {};
-  if(!b.token){
+  if(!b.token || (b.clips[0]?.digest && Date.now()-b.stagedAt>=900000)){
+    const stagedAt=Date.now();
     const parts=b.clips.map(c=>c.blob);
     const res=await observedRequest("upload",{method:"POST",headers:{"X-NE3XS-Client":"1","Content-Type":"application/octet-stream",
       "X-NE3XS-Parts":parts.map(p=>p.size).join(",")},body:new Blob(parts)});
     if(!res.ok)throw Error(res.status===429?t("添付の上限です。時間をおいてください","Upload limit reached. Try later."):t("添付を送れません。下書きは残っています","Upload failed. Your draft is still here."));
-    Object.assign(b,await res.json());
+    Object.assign(b,await res.json(),{stagedAt});
   }
   return {bundle:b.token};
 }
@@ -425,7 +441,11 @@ function cancelDwell(){
   dwell.clear();
 }
 function visibleAnswer(el,box=el.getBoundingClientRect(),frame=reader.getBoundingClientRect()){
-  if(document.hidden||mode!=="ask"||document.querySelector("dialog[open]")||!el.isConnected)return false;
+  if(mode!=="ask")return false;
+  return inReader(el,box,frame);
+}
+function inReader(el,box=el.getBoundingClientRect(),frame=reader.getBoundingClientRect()){
+  if(document.hidden||document.querySelector("dialog[open]")||!el.isConnected||el.closest("[inert]"))return false;
   const top=Math.max(frame.top,box.top,0);
   const bottom=Math.min(frame.bottom,box.bottom,innerHeight);
   return bottom-top>=Math.min(box.height*.5,frame.height*.5) && bottom>top &&
@@ -477,7 +497,21 @@ function trackReader(){
   if(readFrame)return;
   readFrame=requestAnimationFrame(()=>{
     readFrame=0;
-    if(!deckRows.length||mode!=="ask"||document.hidden||dialog.open)return;
+    if(document.hidden||dialog.open)return;
+    // A preview toast is never a read. Only clear a visible, unobstructed card.
+    if(incoming.size){
+      const card=$("#feed [data-card]"), id=card?.dataset.card;
+      const seen=(key,el)=>{
+        if(el && incoming.has(key) && inReader(el)){
+          incoming.delete(key);
+          seenQuestions.add(key);
+          signalQuestions();
+        }
+      };
+      if(mode==="answer" && active)seen(active,$("#feed .bubble"));
+      if(card)seen(id,card.querySelector(".previewText"));
+    }
+    if(!deckRows.length||mode!=="ask")return;
     const rect=reader.getBoundingClientRect();
     const top=Math.max(rect.top,0);
     const list=$("#feed .answerStream");
@@ -512,20 +546,59 @@ function trackReader(){
 }
 reader.addEventListener("scroll",trackReader,{passive:true});
 const layoutObserver=new ResizeObserver(()=>{
-  if($("#feed .answerStream")){ trackReader(); }
+  if(incoming.size||$("#feed .answerStream")){ trackReader(); }
 });
 layoutObserver.observe($("#feed"));
 layoutObserver.observe(reader);
-document.addEventListener("visibilitychange",trackReader);
+// Only current assignments are retained, in this tab. No worker calls or
+// additional storage. Never put a question, reply or author in the title.
+let questionOwner, unreadReplies=0;
+const seenQuestions=new Set(), incoming=new Set();
+function titleSignal(){
+  const n=unreadReplies+incoming.size;
+  const title=(document.hidden && n?"("+n+") ":"")+"NE3XS";
+  if(document.title!==title)document.title=title;
+}
+document.addEventListener("visibilitychange",titleSignal);
+function modeBadge(button,count,label){
+  const badge=button.querySelector(".unreadCount");
+  if(!count){
+    badge?.remove();
+    button.removeAttribute("aria-label");
+    return;
+  }
+  if(badge && button.ariaLabel===label)return;
+  const el=badge||document.createElement("span");
+  el.className="unreadCount";
+  el.textContent=count>99?" 99+":" "+count;
+  el.setAttribute("aria-hidden","true");
+  if(!badge)button.append(el);
+  button.ariaLabel=label;
+}
+function signalQuestions(){
+  const n=incoming.size;
+  modeBadge($('#model [data-id="answer"]'),n,
+    t("答える、未読の質問"+n+"件","Answer, "+n+(n===1?" unread question":" unread questions")));
+  titleSignal();
+}
 let readReplies = new Set(), historyCache;
+window.addEventListener("storage",e=>{
+  if(!scope || !data || e.key!=="read:"+scope || !e.newValue)return;
+  try{
+    const seen=JSON.parse(e.newValue);
+    if(!Array.isArray(seen))return;
+    for(const id of seen)readReplies.add(id);
+  }catch{return}
+  renderHistory(mode==="answer");
+});
 function renderHistory(a){
-  const mine = a ? [] : data?.prompts.filter(p=>p.mine) || [];
+  const mine = data?.prompts.filter(p=>p.mine) || [];
   const ownIds = new Set(mine.map(x=>x.id));
   const hist = a
     ? []
     : [...mine, ...archive.filter((x) => !ownIds.has(x.id))];
-  const history = historyButtons(hist,a) || (a ? "" :
-    "<p>"+t("まだ履歴はありません","Nothing here yet")+"</p>");
+  const history = historyButtons(hist,a,ownIds) || (a ? "" :
+    "<p>"+t("このブラウザで表示できる質問はありません。EMPの取引履歴はウォレットで確認できます。","No questions to show in this browser. See your wallet for EMP transactions.")+"</p>");
   if(lastHistory!==history || lastSelected!==active){
     if(lastHistory!==history) $("#hist").innerHTML=history;
     for(const item of all("#hist button")){
@@ -539,11 +612,11 @@ function renderHistory(a){
   }
   visibleReplies.clear();
 }
-function historyButtons(hist, a) {
+function historyButtons(hist, a, ownIds) {
   const unread = new Set();
   let dirty = false, count = 0;
   for (const r of data?.replies || []) {
-    if (r.mine || readReplies.has(r.id)) continue;
+    if (r.mine || !ownIds.has(r.p) || readReplies.has(r.id)) continue;
     if (!a && r.p === active && visibleReplies.has(r.id) && !document.hidden) {
       readReplies.add(r.id);
       dirty = true;
@@ -562,23 +635,13 @@ function historyButtons(hist, a) {
   menu.classList.toggle("hasUnread",!!count);
   if(count){
     menu.ariaLabel=t("履歴と設定、未読"+count+"件","History and settings, "+count+" unread");
-    if(changedLabel)label.insertAdjacentHTML("beforeend",btn("readAll",t("すべて既読にする","Mark all as read")));
+    if(changedLabel)label.insertAdjacentHTML("beforeend",btn("readAll",t("回答をすべて既読にする","Mark all replies as read")));
     if(a && changedLabel)label.insertAdjacentHTML("beforeend",btn("mode",t("未読の回答 "+count+"件",count+" unread replies"),"ask"));
   } else menu.ariaLabel=menu.title;
-  const askTab = $('#model [data-id="ask"]');
-  if (count) {
-    const badge = askTab.querySelector(".unreadCount") || document.createElement("span");
-    badge.className = "unreadCount";
-    // Flex gap is visual only. Separate the count in the text used by voice controls.
-    badge.textContent = count > 99 ? " 99+" : " "+count;
-    badge.setAttribute("aria-hidden","true");
-    if(!badge.isConnected)askTab.append(badge);
-    askTab.ariaLabel = t("聞く"+badge.textContent+(count>99?"、未読の回答"+count+"件":"件の未読回答"),
-      "Ask"+badge.textContent+(count>99?", "+count:"")+(count===1?" unread reply":" unread replies"));
-  } else {
-    askTab.querySelector(".unreadCount")?.remove();
-    askTab.removeAttribute("aria-label");
-  }
+  unreadReplies=count;
+  modeBadge($('#model [data-id="ask"]'),count,
+    t("聞く、未読の回答"+count+"件","Ask, "+count+(count===1?" unread reply":" unread replies")));
+  signalQuestions();
   if (dirty)
     try {
       localStorage.setItem(
@@ -669,9 +732,21 @@ function creditNotice(label,delta) {
 const threadTray = document.createElement("section");
 threadTray.id="threadTray";
 threadTray.setAttribute("aria-live","polite");
-document.body.append(threadTray);
+$("#note").before(threadTray);
 const cards=new Map();
 let trayOwner;
+// One live preview. Other threads keep their own expiry and stay out of the DOM.
+function showCard(card=threadTray.firstElementChild || [...cards.values()].pop()){
+  if(!card)return;
+  const more=card.children[1], count=cards.size-1;
+  if(!count && document.activeElement===more)card.firstChild.focus({preventScroll:true});
+  more.hidden=!count;
+  if(count){
+    more.textContent="+"+count;
+    more.ariaLabel=t("ほかに"+count+"件。次の通知を見る","Next notification, "+count+" more");
+  }
+  if(card!==threadTray.firstElementChild)threadTray.replaceChildren(card);
+}
 function clearCards(){
   for(const card of cards.values())clearTimeout(card.timer);
   cards.clear();
@@ -687,20 +762,26 @@ document.addEventListener("keydown",event=>{
   if(event.key==="Escape")clearCards();
   else if(!["Shift","Control","Alt","Meta","Tab"].includes(event.key))dismissOnWork(event);
 },true);
+// Only incoming offers are filtered. A covered prompt can still get replies.
+function unavailableOffer(p){
+  if(p.mine)return false;
+  const now=serverSeconds();
+  return p.closed || p.expires<=now || !eligibleOffer(p,now);
+}
 function threadNotice(p,r){
-  if(p && p.id===active)return;
-  if(!p || !data || (!r && (p.closed || p.expires<=serverSeconds())))return;
+  if(p && (p.id===active || (r && readReplies.has(r.id))))return;
+  if(!p || !data || unavailableOffer(p))return;
   if(trayOwner!==scope){clearCards();trayOwner=scope}
   let card=cards.get(p.id);
   if(!card){
     card=document.createElement("div");
-    const open=document.createElement("button"), close=document.createElement("button");
-    open.type=close.type="button";
+    const open=document.createElement("button"), more=document.createElement("button"), close=document.createElement("button");
+    open.type=more.type=close.type="button";
+    more.className="noticeNext";
     close.textContent="×";
     close.ariaLabel=t("閉じる","Dismiss");
-    card.append(open,close);
-    cards.set(p.id,card);
-    card.dismiss=()=>{clearTimeout(card.timer);card.remove();cards.delete(p.id)};
+    card.append(open,more,close);
+    card.dismiss=()=>{clearTimeout(card.timer);card.remove();cards.delete(p.id);showCard()};
     card.schedule=()=>{
       clearTimeout(card.timer);
       if(!card.contains(document.activeElement))card.timer=setTimeout(card.dismiss,7800);
@@ -709,17 +790,28 @@ function threadNotice(p,r){
     card.addEventListener("focusout",()=>{
       queueMicrotask(()=>{ if(card.isConnected)card.schedule() });
     });
+    more.onclick=()=>{
+      const list=[...cards.values()];
+      if(list.length<2)return;
+      const next=list[(list.indexOf(card)+list.length-1)%list.length];
+      const focused=card.contains(document.activeElement);
+      showCard(next);
+      if(focused){
+        card.schedule();
+        next.children[1].focus({preventScroll:true});
+      }
+    };
     close.onclick=card.dismiss;
     open.onclick=async()=>{
       if(scope!==trayOwner || busy || sendingQuick || preparing || modeFlight || composingQuick)return;
       const item=data?.prompts.find(x=>x.id===p.id);
-      if(!item || (!item.mine && (item.closed || item.expires<=serverSeconds() || data.replies.some(x=>x.mine&&x.p===p.id))))return card.dismiss();
+      if(!item || unavailableOffer(item) || (!item.mine && data.replies.some(x=>x.mine&&x.p===p.id)))return card.dismiss();
       card.dismiss();
       if(item.mine){
         // Park, don't discard. A reply notification opens its thread in one tap.
         const owner=scope;
         if(mode==="answer"){
-          if(active && (draft.value || bundles.has(active)))shortDrafts.set(active,{body:draft.value,key:null});
+          if(active && (draft.value || bundles.has(active)))shortDrafts.set(active,{body:draft.value});
           if(sideRoot)backToQuestion(true);
           else await changeMode("ask");
         }
@@ -732,7 +824,7 @@ function threadNotice(p,r){
         rows?.lastElementChild?.scrollIntoView({block:"nearest"});
       }else{
         if(mode==="answer" && active && active!==p.id && draft.value && !bundles.has(composeKey()))
-          shortDrafts.set(active,{body:draft.value,key:null});
+          shortDrafts.set(active,{body:draft.value});
         if(mode==="answer" && active!==p.id){
           if(bundles.has(composeKey()))return notice(t("添付を送信してから切り替えてください","Send your attachment before switching"));
           draft.value="";
@@ -751,12 +843,10 @@ function threadNotice(p,r){
   }
   card.dataset.kind=r?"reply":"question";
   card.firstChild.replaceChildren(title,preview);
-  if(threadTray.firstElementChild!==card){
-    const focused = card.contains(document.activeElement) ? document.activeElement : null;
-    threadTray.prepend(card);
-    focused?.focus({preventScroll:true});
-  }
-  if(!threadTray.contains(document.activeElement))threadTray.scrollTop=0;
+  cards.delete(p.id);
+  cards.set(p.id,card);
+  // Never replace a focused action with another thread's target.
+  showCard(threadTray.contains(document.activeElement)?threadTray.firstElementChild:card);
   card.schedule();
 }
 
@@ -770,6 +860,7 @@ function notice(s, forQuestion = "") {
   (dialog.open ? $("#sheet") : document.body).append(o);
   o.hidden = false;
   o.textContent = s;
+  o.isOfflineNotice = s === offlineMessage();
   clearTimeout(timer);
   timer = setTimeout(() => (o.hidden = true), 4200);
 }
@@ -893,7 +984,7 @@ let streamSocket,
 const pendingReads = new Map();
 // Only a confirmed offline -> online transition can bypass the ordinary
 // disconnect cooldown. Never bypass a server pause or repeated failed opens.
-let networkEpoch = 0, connectionFailures=0;
+let networkEpoch = 0, connectionFailures=0, interruptedRead=false;
 $("#retrySync").onclick=()=>{
   if(!navigator.onLine)return notice(t("オフラインです","You are offline"));
   if(Date.now()<retryReadAt)return notice(t("少し待ってからお試しください","Please wait before retrying"));
@@ -952,7 +1043,7 @@ async function resumeConnection() {
     lostNetwork = false;
     if (!busy && !syncing && (data || offline)) {
       await sync(true);
-      if (!offline && Date.now() < normalCadenceAt) catchupAt = Date.now();
+      if (!offline && data) catchupAt = Date.now();
     }
   } finally {
     recovering = false;
@@ -960,10 +1051,24 @@ async function resumeConnection() {
     drainNotice();
   }
 }
+// A restore can race an old read or a write. Coalesce lifecycle signals,
+// then let the current owner release a single refresh without a new timer.
+let foregroundDue = !!document.hidden;
+function budgetClosed(){
+  return data?.pressure === 3 && new Date().toISOString().slice(0,7) === blockedMonth;
+}
+function resumeForeground(){
+  if(!foregroundDue || document.hidden || !navigator.onLine || busy || syncing || recovering)return;
+  foregroundDue=false;
+  if(budgetClosed())return;
+  if(Date.now()<retryReadAt){networkEpoch++;return}
+  void resumeConnection();
+}
 // The next successful read begun AFTER a hint covers it. A hint that races
 // an older read stays pending until that read (or the active write) finishes.
 // Owner callbacks, not timer retries, release the single pending read.
 function drainNotice() {
+  if(foregroundDue)resumeForeground();
   const s=streamSocket;
   if(!s?.dirty || s.readyState!==1 || busy || syncing || recovering || readingLive ||
      pendingReads.size>=2 || document.hidden || !navigator.onLine || offline ||
@@ -1055,6 +1160,11 @@ function liveRead(path, body, token, launch = false) {
             s.lastNumber=status.n;
             delete status.ticket;
             delete status.n;
+            // A direct reply may race the hidden-tab disconnect. A generic
+            // dirty hint alone cannot establish that a reply has arrived.
+            if(document.hidden && data?.prompts.some(p=>p.mine && p.id===status.p)
+              && !readReplies.has(status.id) && !data.replies.some(r=>r.id===status.id))
+              document.title="● NE3XS";
           }
           if(key==="answer" && !syncing && !busy && !recovering && !document.hidden){
             const r=status;
@@ -1251,7 +1361,17 @@ async function api(path, payload, requestKey, launch = false) {
         /^sync\/events\?/.test(path) &&
         (await liveRead(path, undefined, undefined, launch))) ||
       (await fallback(path, init)),
-    v = await res.json();
+    v;
+  try { v=await res.json(); }
+  catch(error){
+    const read=path.startsWith("sync/") && !res.viaSocket;
+    const reason=error.name==="TimeoutError"?"body-timeout":error.name==="AbortError"?"body-abort":
+      error.name==="SyntaxError"?"invalid-json":"body-lost";
+    recordLimit(res.viaSocket?"ws-body":(read?"sync-":"http-")+reason,res.status);
+    if(read && res.status===200 && (reason==="invalid-json" || reason==="body-lost"))
+      throw Object.assign(new Error("Sync interrupted",{cause:error}),{interrupted:true});
+    throw error;
+  }
   if(res.ok && !res.viaSocket && path.startsWith("sync/") && !v.unchanged){
     if(v.patch){
       for(const kind of ["prompts","replies"]){
@@ -1281,7 +1401,8 @@ async function api(path, payload, requestKey, launch = false) {
       recordLimit("read-backoff",v.retryMs);
     }
     const messages = errors();
-    const message = Object.hasOwn(messages,v.error) ? messages[v.error] :
+    const message = v.error==="PRICE_CHANGED" && v.freeAt ? freeNotice(v.freeAt) :
+      Object.hasOwn(messages,v.error) ? messages[v.error] :
       res.status === 429 ? messages.RATE_LIMIT : messages.UNAVAILABLE;
     const err = new Error(message);
     err.code = v.error;
@@ -1428,13 +1549,60 @@ dialog.addEventListener("close", () => {
   if (!dialog.open) restorePanel();
 });
 // One same-document entry per open dialog, including nested policy screens.
-const sheetKey="ne3xsSheet";
-if(history.state?.[sheetKey])history.replaceState(null,"");
+const sheetKey="ne3xsSheet", drawerKey="ne3xsDrawer", answerKey="ne3xsAnswer";
+const drawerOpen=()=>document.body.classList.contains("open");
+let returningEntry=false;
+function leaveEntry(){
+  returningEntry=true;
+  history.back();
+}
+// Back unwinds sheet → mobile drawer → Answer. Never store user content.
+function matchModeEntry(){
+  if(returningEntry || dialog.open || history.state?.[sheetKey])return;
+  if(history.state?.[drawerKey]){
+    if(!drawerOpen())leaveEntry();
+    return;
+  }
+  const answer=data && mode==="answer";
+  if(answer && !history.state?.[answerKey])
+    history.pushState({...history.state,[answerKey]:true},"");
+  else if(!answer && history.state?.[answerKey])return leaveEntry();
+  if(drawerOpen())history.pushState({...history.state,[drawerKey]:true},"");
+}
+if(history.state?.[sheetKey] || history.state?.[drawerKey])leaveEntry();
 window.addEventListener("popstate",()=>{
-  if(dialog.open && !history.state?.[sheetKey])dialog.close();
+  const returning=returningEntry;
+  returningEntry=false;
+  if(dialog.open && !history.state?.[sheetKey]){
+    dialog.close();
+    // A multi-step Back can dismiss the underlying drawer or mode too.
+    if(history.state?.[drawerKey]){
+      if(!drawerOpen())matchModeEntry();
+      return;
+    }
+  }
+  if(returning){
+    matchModeEntry();
+    return;
+  }
+  // Only Settings in the mobile drawer can be restored on Forward.
+  // Skip stale entries instead of leaving an invisible sheet above the mode.
+  if(history.state?.[sheetKey] && !dialog.open &&
+     (!data || !history.state[drawerKey] || innerWidth>760))return leaveEntry();
+  if(!data)return;
+  if(drawerOpen() && !history.state?.[drawerKey])closeDrawer();
+  else if(history.state?.[drawerKey] && !drawerOpen() && innerWidth<=760)openDrawer();
+  if(history.state?.[sheetKey]){
+    if(drawerOpen() && !dialog.open)settings();
+    return;
+  }
+  const target=history.state?.[answerKey]?"answer":"ask";
+  // Use the same draft protection, side-thread return and serialized mode
+  // writes as the buttons. Restore the entry if the user cancels.
+  if(mode!==target)action("mode",target).catch(err=>notice(err.message)).finally(matchModeEntry);
 });
 dialog.addEventListener("close",()=>{
-  if(!dialog.open && history.state?.[sheetKey])history.back();
+  if(!dialog.open && history.state?.[sheetKey] && !returningEntry)leaveEntry();
 });
 function sheet(title, body, submit, fn, presentation = null) {
   if(!history.state?.[sheetKey])history.pushState({...history.state,[sheetKey]:true},"");
@@ -1501,6 +1669,7 @@ $("#sheet").onsubmit = async (ev) => {
       return;
     dialog.close();
   } catch (err) {
+    if(err.accepted)dialog.close();
     notice(err.message);
   } finally {
     submitting = false;
@@ -1515,6 +1684,7 @@ async function forgetKeys(ids) {
     PublicKeyCredential.signalUnknownCredential({rpId, credentialId})));
 }
 async function auth(kind) {
+  if(!navigator.onLine)throw Error(offlineMessage());
   if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON)
     throw Error(
       t(
@@ -1591,7 +1761,11 @@ async function auth(kind) {
 // Remember the exact action, never infer consent to post from a non-empty draft.
 let intent = null;
 dialog.addEventListener("close", () => {
-  if (!dialog.open) { intent = null; policyOrigin = null; trackReader(); }
+  if (!dialog.open) {
+    $("#fields .reviewText")?.remove();
+    $("#fields .reviewFiles")?.remove();
+    intent = null; policyOrigin = null; trackReader();
+  }
 });
 async function completeAuth(kind) {
   const pending = intent;
@@ -1637,14 +1811,20 @@ async function completeAuth(kind) {
   }
   return false;
 }
+function questionReview(text,bundle,paid=false){
+  return '<p class="reviewText" dir="auto"'+(paid?" data-quote":"")+'>'+e(postBody(text,bundle))+'</p>'+
+    (bundle && text.trim() ? '<small class="reviewFiles">'+e(postBody("",bundle))+'</small>' : "");
+}
 function signin(next = null) {
   intent = next;
   sheet(
-    next?.mode==="ask" ? t("質問を送信", "Send your question") : t("NE3XSに参加", "Join NE3XS"),
+    next?.mode==="ask" ? t("質問を送信", "Send your question")
+      : next?.mode==="answer" ? t("質問に答える", "Answer questions") : t("NE3XSに参加", "Join NE3XS"),
+    (next?.mode==="ask" ? questionReview(next.body,next.bundle) : "") +
     '<p class="credentialIntro">' +
       t(
-        "パスキーの登録は無料です。<wbr>相手に名前は表示されません。",
-        "Create a free passkey to post. Others won’t see your name.",
+        "登録は無料です。<wbr>相手に名前は表示されません。",
+        "Registration is free. Others won’t see your name.",
       ) +
       '</p><p class="credentialCaution">' + icon("key") + "<span>" +
       t(
@@ -1658,13 +1838,13 @@ function signin(next = null) {
           ? t("登録済みの方はログインして送信", "Sign in and send")
           : t("パスキーでログイン", "Sign in with a passkey"),
       ) +
-      '<label class="consent"><input required id="age" type="checkbox"><span>' +
+      '<div class="joinTerms"><label class="consent"><input required id="age" type="checkbox"><span>' +
       t(
         "18歳以上で、利用規約に同意し、プライバシーポリシーを確認しました",
         "I am 18 or older, agree to the Terms and have read the Privacy Policy.",
       ) +
       "</span></label>" +
-      terms(),
+      terms() + "</div>",
     next?.mode === "ask"
       ? estimate(cfg)
         ? t("登録して確認", "Sign up and review")
@@ -1767,7 +1947,7 @@ const policyText = {
 function policy(name) {
   if (!dialog.open || !$("#fields .legal")) {
     const kind = $("#age") ? "signin" : $("#fields .preferences") ? "settings"
-      : $("#fields .guideText") ? "guide" : null;
+      : $("#fields .steps") ? "guide" : null;
     policyOrigin = dialog.open && kind
       ? {kind, checked:!!$("#age")?.checked, source:name, top:$("#fields").scrollTop}
       : null;
@@ -1946,8 +2126,15 @@ function joinGroup(account){
       void sync(true);
     }else if(m.type==="limit"){
       if(Number.isFinite(m.until))retryReadAt=Math.max(retryReadAt,Math.min(m.until,Date.now()+61000));
-    }else if(m.type==="changed" && !g.leader && !document.hidden){
+    }else if(m.type==="changed" && !g.leader){
       if(g.read()?.id!==m.id || m.snapshot?.local!==scope || m.snapshot.tabScope!==g.session)return;
+      // Hidden followers may learn of a new reply via the authenticated
+      // leader. Don't install its snapshot, issue a read or expose its text.
+      if(document.hidden){
+        if(m.at>=(g.at||0) && m.snapshot.replies?.some(r=>!r.mine && !readReplies.has(r.id)))
+          document.title="● NE3XS";
+        return;
+      }
       g.dirty=true;
       if(!syncing&&!busy && m.at>=(g.at||0))void sync(false,m.snapshot);
     }
@@ -1969,9 +2156,14 @@ function joinGroup(account){
         g.leader=elected;
         recordLimit(elected?"leader":"follower");
         if(!elected)stopLive();
-        else if(data && !offline && !recovering){
+        else if(data && !offline && !budgetClosed() && Date.now()>=retryReadAt){
+          // A returning tab may already be reading over HTTPS. Reopen the
+          // subscription without replaying that read on a late election.
           liveRead(null);
-          if(g.ready) {networkEpoch++; if(!syncing&&!busy)void sync(true);}
+          if(g.ready && !recovering && Date.now()-catchupAt>=1900){
+            networkEpoch++;
+            if(!syncing && !busy)void sync(true);
+          }
         }
         g.ready=true;
       }
@@ -1982,12 +2174,23 @@ function joinGroup(account){
   g.elect();
 }
 window.addEventListener("storage",e=>{if(group && e.key===group.key && !e.newValue)group.elect()});
-window.addEventListener("pagehide",leaveGroup);
-window.addEventListener("pageshow",e=>{if(e.persisted && data)joinGroup(scope)});
+window.addEventListener("pagehide",()=>{foregroundDue=true;leaveGroup()});
+window.addEventListener("pageshow",e=>{
+  if(e.persisted){
+    if(data)joinGroup(scope);
+    resumeForeground();
+  }
+});
 document.addEventListener("visibilitychange",()=>group?.elect());
-document.addEventListener("freeze",()=>{if(group){group.suspended=true;stopLive();group.elect()}});
-document.addEventListener("resume",()=>{if(group){group.suspended=false;group.elect()}});
+document.addEventListener("freeze",()=>{foregroundDue=true;if(group){group.suspended=true;stopLive();group.elect()}});
+document.addEventListener("resume",()=>{if(group){group.suspended=false;group.elect()}resumeForeground()});
 let firstOffer = "";
+function canWaitForReply() {
+  const p=data.prompts.find(x=>x.id===active);
+  // A just-sent post can be absent until the first sync. A local copy alone
+  // means we are reading history and must not ask for another assignment.
+  return p ? !p.closed && p.expires>serverSeconds() : !archive.some(x=>x.id===active);
+}
 async function sync(force = false, starter, launch = false) {
   if (!force && ((!data && !offline) || document.hidden || busy || syncing)) return;
   if(!starter && Date.now()<retryReadAt)return;
@@ -1996,6 +2199,9 @@ async function sync(force = false, starter, launch = false) {
     const lease=group.read();
     if(lease && lease.until>Date.now() && group.peer?.id===lease.id && group.peer.active===active && group.peer.mode===mode)return;
   }
+  // A write may already be starting its own post-commit refresh.
+  const wakeRead=!starter && !document.hidden && foregroundDue;
+  if(wakeRead)foregroundDue=false;
   if(group)group.dirty=false;
   const socket=!starter && streamSocket, notified=socket?.dirty;
   const generation = ++syncGeneration;
@@ -2008,9 +2214,7 @@ async function sync(force = false, starter, launch = false) {
       !document.hidden &&
       offersOn() &&
       (!data.replies.some((r) => r.p === active && !r.mine) || promptBy(active)?.created > serverSeconds()-300) &&
-      !data.prompts.some(
-        (p) => p.id === active && (p.closed || p.expires <= serverSeconds()),
-      );
+      canWaitForReply();
     const offered = offer && active;
     let v =
       starter ||
@@ -2032,11 +2236,14 @@ async function sync(force = false, starter, launch = false) {
         undefined, undefined, launch,
       ));
     if (generation !== syncGeneration) return;
+    if(wakeRead)catchupAt=Date.now();
     if(notified && socket.dirty===notified)socket.dirty=null;
     if(retryReadAt && retryReadAt<=Date.now() && !starter){retryReadAt=0;recordLimit("read-restored");}
     if (offered && offered === firstOffer) firstOffer = "";
     if (offline) force = true;
+    if(connectionFailures && !starter)recordLimit("sync-restored",connectionFailures);
     connectionFailures=0;
+    interruptedRead=false;
     $("#retrySync").hidden=true;
     offline = false;
     // Clock updates must not trigger a redraw while the user is reading.
@@ -2070,7 +2277,10 @@ async function sync(force = false, starter, launch = false) {
       } catch {}
       // Only clear this account's retired device-local profile thumbnail.
       try { localStorage.removeItem("portrait:" + scope); } catch {}
-      if (!starter) await cache(false, generation).catch(() => {});
+      if (!starter) await cache(false, generation).catch(() => {
+        if(scope===v.local && generation===syncGeneration)
+          notice(t("このブラウザの質問履歴を読み込めません","Could not load question history in this browser"));
+      });
       if (generation !== syncGeneration) return;
     }
     cursor = v.events.at(-1)?.id || cursor;
@@ -2101,6 +2311,7 @@ async function sync(force = false, starter, launch = false) {
       v.pressure === 3 ? new Date().toISOString().slice(0, 7) : null;
     if (v.pressure === 3 && data?.pressure !== 3) notice(errors().BUDGET_PAUSE);
     const auditChanged = !data || data.local!==v.local || data.balance!==v.balance || data.reserved!==v.reserved;
+    const quoteChanged = sameAccount && (auditChanged || data.fee!==v.fee || data.freeAt!==v.freeAt);
     const nextTimes=new Map();
     for(const r of v.replies){
       if(sameAccount && arrivals.has(r.id))nextTimes.set(r.id,arrivals.get(r.id));
@@ -2143,8 +2354,16 @@ async function sync(force = false, starter, launch = false) {
       pausedReply = null;
     if (pausedReply && v.replies.some((r) => r.mine && r.p === pausedReply.id))
       pausedReply = null;
-    mode = sideRoot ? "answer" : modeFlight?.owner === scope ? modeFlight.target
+    const nextMode = sideRoot ? "answer" : modeFlight?.owner === scope ? modeFlight.target
       : v.mode === "idle" ? "ask" : v.mode;
+    if (sameAccount && nextMode !== mode) {
+      // Another tab changed modes. Never turn an open question into a reply
+      // target, or move a draft to a different conversation.
+      if (mode === "answer" && active && (draft.value || bundles.has(active)))
+        shortDrafts.set(active,{body:draft.value});
+      if (dialog.open && !submitting && $("#fields [data-quote]")) dialog.close();
+      switchComposer(nextMode);
+    } else mode = nextMode;
     if (!streamSocket) liveRead(null);
     if (!changed && !force) return;
     if (active && !promptBy(active)) reset();
@@ -2170,6 +2389,19 @@ async function sync(force = false, starter, launch = false) {
       );
     if (generation !== syncGeneration) return;
     render();
+    // A sheet outlives the underlying feed. Never keep a stale payment
+    // action, automatically submit the draft, or disturb unrelated sheets.
+    if (quoteChanged && dialog.open && !submitting) {
+      if ($("#fields .funds")) {
+        const top=$("#fields").scrollTop;
+        wallet();
+        $("#fields").scrollTop=top;
+      } else if ($("#fields [data-quote]")) {
+        dialog.close();
+        notice(t("料金または残高が変わりました。送信前にご確認ください。",
+          "Cost or balance changed. Review before sending."));
+      }
+    }
   } catch (err) {
     if (generation !== syncGeneration) return;
     if (err.code === "LOGIN") {
@@ -2192,6 +2424,7 @@ async function sync(force = false, starter, launch = false) {
       offline = true;
       updateRouteStatus();
       connectionFailures++;
+      interruptedRead=err.interrupted===true;
       $("#retrySync").hidden=false;
       $("#retrySync").textContent=t("今すぐ再接続","Retry now");
       $("#note").textContent = t(
@@ -2210,6 +2443,14 @@ async function sync(force = false, starter, launch = false) {
 }
 const promptBy = (id) =>
   data?.prompts.find((x) => x.id === id) || archive.find((x) => x.id === id);
+function freeNotice(at=data?.balance<3e6 ? data.freeAt : 0){
+  if(!at)return "";
+  const when=new Date(at*1000).toLocaleString(en?"en-US":"ja-JP",{
+    month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",timeZoneName:"short"
+  });
+  return t("無料枠は使用済みです。残高3 EMP未満なら次回は"+when+"から",
+    "Free turn used. Available from "+when+" with less than 3 EMP.");
+}
 function baseFee(v){
   return data && (v.priority || v.days!==1) ? 3 : data?.fee??0;
 }
@@ -2218,6 +2459,9 @@ function estimate(v) {
   return (
     baseFee(v) + (data?.boostPrices??[0,1,1])[v.priority] + 2*(v.days-1)
   );
+}
+function boostShortage(){
+  return !cfg.priority && shortage(estimate({...cfg,priority:1}));
 }
 function price() {
   const base=estimate(cfg);
@@ -2238,18 +2482,22 @@ function price() {
   boost.disabled = busy;
   boost.setAttribute("aria-pressed", String(!!cfg.priority));
   const boostLabel=t("ブースト","Boost");
-  boost.ariaLabel=boostLabel;
+  // Keep the explanation reachable on touch devices, and allow turning off
+  // an already selected boost even if the balance falls on another device.
+  const blocked=boostShortage();
+  boost.setAttribute("aria-disabled",String(busy || !!blocked));
+  boost.ariaLabel=boostLabel+(blocked?" · "+blocked:"");
   const boostState=boostLabel+(cfg.priority?" ✓":"");
   if(boost.textContent!==boostState)boost.innerHTML=icon("boltA")+boostState;
-  boost.title=t("優先配信の成立時のみ","Only when moved ahead")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
+  boost.title=blocked || t("優先配信の成立時のみ","Only when moved ahead")+" +"+(data?.boostPrices??[0,1,1])[1]+" EMP";
   const missing = mode==="ask" && shortage(amount);
   const row = $("#earnRow");
   row.hidden = !missing;
   if(missing){
     $("#shortfall").textContent = missing;
-    $("#earnRule").textContent = t("先に読まれた3人に各1 EMP","The first 3 replies read earn 1 EMP each");
+    $("#earnRule").textContent = freeNotice() || t("先に読まれた3人に各1 EMP","The first 3 replies read earn 1 EMP each");
     const earn = row.querySelector("button");
-    earn.textContent = t("答えて稼ぐ","Answer to earn");
+    earn.textContent = t("答えてためる","Earn EMP");
     earn.disabled = busy || preparing || !!modeFlight;
   }
   return amount;
@@ -2334,8 +2582,8 @@ function offerSwitch() {
 }
 function historyHint() {
   return innerWidth <= 760
-    ? t("回答はあとで左上のメニューから読めます。","Read replies later from the top-left menu.")
-    : t("画面を閉じても「最近の質問」から読めます。","You can leave and read replies later under Recent.");
+    ? t("あとで読むには、左上のメニューから「最近の質問」を開いてください。","Open Recent in the top-left menu to read replies later.")
+    : t("回答はあとで「最近の質問」から読めます。","You can read replies later under Recent.");
 }
 // Keep the status node and adjacent controls mounted across typing updates.
 // An assignment confirms routing, not that anyone has read the question.
@@ -2344,7 +2592,7 @@ function updateRouteStatus(p) {
   if (!status) return;
   const reconnect = t("再接続を待っています", "Waiting to reconnect");
   if (status.parentElement.classList.contains("standby")) {
-    const label = offline ? reconnect : t("質問が届くとここに表示されます", "New questions will appear here");
+    const label = offline ? reconnect : t("質問を待っています", "Waiting for a question");
     if (status.textContent !== label) status.textContent = label;
     return;
   }
@@ -2482,7 +2730,6 @@ shortText.oninput = () => {
   if (shortText.value || bundles.has(shortId))
     shortDrafts.set(shortId, {
       body: shortText.value,
-      key: null,
     });
   else shortDrafts.delete(shortId);
   resizeShort();
@@ -2522,11 +2769,7 @@ quick.onsubmit = async (ev) => {
     const body=postBody(entry.body,bundle);
     const stored=await uploadBundle(bundle);
     if(owner!==scope||!data)return;
-    const result = await api(
-      "reply",
-      { p: id, body, ask: 0, ...stored },
-      (entry.key ??= crypto.randomUUID()),
-    );
+    const result = await submitDraft("reply", { p: id, body, ask: 0, ...stored });
     if (owner !== scope || !data || !result.id) return;
     arrivals.set(result.id,performance.now());
     discardBundle(id);
@@ -2619,7 +2862,7 @@ function updateAnswers(list,{rows,live,award}){
     const old=displayedAnswers.get(el);
     const tip=!live ? "" : r.tipped||tips.has(r.id) ? "sent" : canTip ? "tip" : "";
     const same=old && old.en===en && old.body===r.body && old.media===r.media;
-    if(!same || old.tip!==tip || old.award!==award){
+    if(!same || old.tip!==tip || old.award!==award || old.live!==live){
       if(!el){
         el=document.createElement("article");
         el.className="response";
@@ -2632,8 +2875,9 @@ function updateAnswers(list,{rows,live,award}){
       el.lastElementChild.innerHTML=
         (tip==="sent"?'<small>'+t("贈りました","Tip sent")+'</small>':
          tip==="tip"?btn("tip",t("1 EMPを贈る","Tip 1 EMP"),r.id):"")+
-        (award?btn("release",t("懸賞を渡す","Award"),r.id):"")+moreBtn(r.id);
-      displayedAnswers.set(el,{en,body:r.body,media:r.media,tip,award});
+        (award?btn("release",t("懸賞を渡す","Award"),r.id):"")+
+        (live?moreBtn(r.id):"");
+      displayedAnswers.set(el,{en,body:r.body,media:r.media,tip,award,live});
     }
     if(el!==cursor)list.insertBefore(el,cursor);
     cursor=el.nextElementSibling;
@@ -2658,8 +2902,6 @@ function renderControls(a){
   language.lang = en ? "ja" : "en";
   language.title = en ? "日本語に切り替える" : "Switch to English";
   language.ariaLabel = (en ? "JA · " : "EN · ") + language.title;
-  const title="NE3XS";
-  if (document.title !== title) document.title = title;
   $("#new").innerHTML = icon("plus") + t("新しい質問", "New question");
   $("#menu").title=data?t("履歴と設定","History and settings"):t("設定","Settings");
   $("#settings").innerHTML = icon("settings") + t("設定", "Settings");
@@ -2675,10 +2917,15 @@ function renderControls(a){
     ? t("履歴と設定", "History and settings")
     : t("設定", "Settings");
   $("#menu").innerHTML = icon(data ? "menuLines" : "settings");
+  $("#intro").hidden=!!data;
+  if(!data){
+    $("#intro span").textContent=t("名前を出さずに、人に聞く。","Ask people anonymously.");
+    $("#how").textContent=t("使い方","How it works");
+  }
   const note = $("#passkeyNote");
   note.hidden = !!data || a;
   if (!note.hidden) {
-    note.lastElementChild.textContent=t("初めて送るときはパスキー登録が必要です","Your first question requires a passkey.");
+    note.lastElementChild.textContent=t("初回送信時にパスキーを作成します","Create a free passkey when you first send.");
     $("#send").setAttribute("aria-describedby","passkeyNote");
   } else $("#send").removeAttribute("aria-describedby");
   $("#send").ariaLabel = a ? t("回答を送信","Send answer") : t("質問を送信","Send question");
@@ -2699,7 +2946,7 @@ function renderControls(a){
   draft.rows = a ? 2 : 1;
   draft.placeholder = a
     ? t("回答を書く", "Write your answer…")
-      : t("質問を書く", "Write a question");
+      : t("聞きたいことを書く", "Ask a question");
   draft.setAttribute("aria-label", draft.placeholder);
   controlsKey=key;
 }
@@ -2713,8 +2960,8 @@ function render() {
   if(!data || scope!==trayOwner)clearCards();
   else for(const [id,card] of cards){
     const item=data.prompts.find(x=>x.id===id);
-    if(id===active || !item || (!item.mine && (item.closed || item.expires<=serverSeconds() ||
-       data.replies.some(x=>x.mine&&x.p===id) || (mode==="ask" && (!active || !offersOn())))))card.dismiss();
+    if(id===active || !item || unavailableOffer(item) || (!item.mine &&
+       (data.replies.some(x=>x.mine&&x.p===id) || (mode==="ask" && (!active || !offersOn())))))card.dismiss();
   }
   fileScope();
   let a = mode === "answer",
@@ -2741,10 +2988,8 @@ function render() {
   const writing = shortScope === scope && shortId &&
     (shortText.value || bundles.has(shortId) || preparing || sendingQuick || composingQuick);
   const pinned = x => !!writing && x.id === shortId;
-  const eligible = x => !x.covered || x.opinion===2 || x.extraUntil>clock || x.reward ||
-    x.continuation || pinned(x);
   const queue = inbox
-    .filter(x=>!answered.has(x.id) && eligible(x))
+    .filter(x=>!answered.has(x.id) && (eligibleOffer(x,clock) || pinned(x)))
     .sort(
       (a, b) =>
         Number(pinned(b)) - Number(pinned(a)) ||
@@ -2754,6 +2999,16 @@ function render() {
         rank(a) - rank(b) ||
         a.created - b.created,
     );
+  if(questionOwner!==scope){
+    questionOwner=scope;
+    seenQuestions.clear();
+  }
+  if(seenQuestions.size){
+    const present=new Set(inbox.map(p=>p.id));
+    for(const id of seenQuestions)if(!present.has(id))seenQuestions.delete(id);
+  }
+  incoming.clear();
+  for(const q of queue)if(!seenQuestions.has(q.id))incoming.add(q.id);
   // Keep the visible card on equal priority, but not ahead of an unanswered one.
   function selectOffer(id) {
     const current = queue.find(x=>x.id===id);
@@ -2783,7 +3038,7 @@ function render() {
     );
   previousBalance = data?.balance;
   document.body.classList.toggle("guest", !data);
-  if (!data && document.body.classList.contains("open")) closeDrawer();
+  if (!data && drawerOpen()) closeDrawer();
   drawerState();
   const menu=$("#menu"), right=$("header .right");
   if(!data)menu.classList.remove("hasUnread");
@@ -2794,6 +3049,7 @@ function render() {
   $("main").classList.toggle("thread", thread);
   const home = !p;
   if(data && shortScope!==scope){shortDrafts.clear();shortScope=scope;shortId="";shortText.value="";restoreText(scope);}
+  if(data || document.body.dataset.mode==="answer")matchModeEntry();
   document.body.dataset.mode=mode;
   document.body.classList.toggle("home",home);
   $("#hero").hidden = !home;
@@ -2809,10 +3065,7 @@ function render() {
     (!a && p) ||
     (a && (!p || answered.has(p.id) || p.closed || p.expires < serverSeconds()));
   fitAsk();
-  $("#note").textContent = t(
-    "名前は非公開です。個人情報は書かないでください。",
-    "Your name is hidden. Keep personal information private.",
-  );
+  updateNote();
   // Keep an in-progress reply attached only to its original, still-open question.
   // The quick form lives outside #feed so a delivery cannot break composition.
   const writingElsewhere = !a && p && !pausedReply && shortId &&
@@ -2831,7 +3084,9 @@ function render() {
         t("届いた質問", "Incoming questions") +
         '</h2></div><div class="standby"><div class="beacon">' +
         icon("answer") +
-        '</div><strong role="status"></strong></div>';
+        '</div><strong role="status"></strong><small>' +
+        t("質問が届いたら、ここで回答できます。答えにくい質問はスキップできます。",
+          "Reply here when a question arrives. You can skip any question.") + '</small></div>';
   }
   if (p) {
     let live = data.prompts.some((x) => x.id === p.id),
@@ -2987,6 +3242,7 @@ function render() {
     updateAnswers(list,stream);
     trackReader();
   }
+  if(incoming.size)trackReader();
   quickForm();
   if (keepCaret && !quick.hidden && document.activeElement === shortText) {
     requestAnimationFrame(() => {
@@ -3017,7 +3273,6 @@ function reset(keepMedia=false) {
   if(!keepMedia && !$("#composer").hidden)discardBundle(composeKey());
   editing = "";
   clearDelivery();
-  retryDraft = null;
   active = "";
   draft.value = "";
   document.body.classList.remove("open");
@@ -3136,21 +3391,22 @@ $("#account").onclick = () => {
 };
 $("#new").onclick = () =>
   action("mode", "ask").catch((err) => notice(err.message));
-$("#balance").onclick = () =>
-  data
+$("#balance").onclick = wallet;
+function wallet(){
+  return data
     ? sheet(
         t("ウォレット", "Wallet"),
         '<h2 class="funds">' +
           emp(data.balance) +
-          "</h2><p>" + (data.fee?shortage(3)||t("次の質問は3 EMP","Next question: 3 EMP"):data.dailyFree?t("通常質問を1回無料で送れます。次の無料枠は利用から24時間後、残高3 EMP未満の場合に使えます。","One free standard question available. After use, wait 24 hours and have less than 3 EMP to qualify again."):t("初回の質問は無料","First question free")) + "</p><p>" +
-          t("確保中 ", "Reserved ") +
-          emp(data.reserved) +
-          "</p>" +
+          "</h2><p>" + (data.fee ? freeNotice() || shortage(3) || t("次の質問は3 EMP","Next question: 3 EMP") : t("通常質問を1回無料で送れます。次の無料枠は利用から24時間後、残高3 EMP未満の場合に使えます。","One free standard question available. After use, wait 24 hours and have less than 3 EMP to qualify again.")) + "</p>" +
+          (data.reserved>0 ? "<p>"+t("確保中 ", "Reserved ")+emp(data.reserved)+"</p>" : "") +
+          (data.history.length ? '<h3 class="ledgerTitle">'+t("取引履歴","Transactions")+'</h3>'
+            : '<p class="ledgerEmpty">'+t("まだ取引はありません。回答で得たEMPや質問に使ったEMPはここに表示されます。","No transactions yet. EMP you earn or spend will appear here.")+'</p>') +
           data.history
             .map(
               (h) =>
                 '<div class="row"><small>' +
-                new Date(h.at * 1000).toLocaleDateString() +
+                new Date(h.at * 1000).toLocaleString(en?"en-US":"ja-JP",{year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}) +
                 " · " +
                 e(ledgerName(h.kind)) +
                 "</small>" +
@@ -3163,36 +3419,44 @@ $("#balance").onclick = () =>
         () => changeMode("answer"),
       )
     : signin();
+}
 function guide() {
   sheet(
     t("NE3XSの使い方", "How it works"),
     '<div class="steps">'+[
-      [t("聞く","Ask"),t("名前は表示されません。EMPは質問やチップに使うポイントです。通常質問は1件3 EMP。残高が3 EMP未満なら初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。","Others won’t see your name. Use EMP for questions and tips. A question costs 3 EMP. If you have less than 3 EMP, one standard question is free every 24 hours. Boosts and extensions cost extra.")],
-      [t("答えが届く","Receive replies"),t("届いた回答は順番に読めます。回答が来ないこともあります。報酬は読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。","Replies are not guaranteed. The first three people whose replies you read earn 1 EMP each. A larger budget can reward more people.")],
-      [t("チップ","Tip"),t("チップは回答ごとに1回、1 EMPを贈れます。","You can tip 1 EMP once per reply.")]
+      [t("聞く","Ask"),t("質問や相談を書くと、答えられる人を自動で探します。画像や音声も添付できます。名前は表示されません。回答が届かない場合もあります。","Write a question or ask for advice. We match it with people who may be able to help. You can attach images or audio. Your name stays hidden. Replies aren’t guaranteed.")],
+      [t("答える","Answer"),t("「答える」に切り替えると、届いた質問に回答できます。答えにくい質問はスキップできます。","Switch to Answer to reply to incoming questions. Skip any question you’d rather not answer.")],
+      [t("EMPを使う","Using EMP"),t("EMPはサービス内のポイントです。通常質問は1件3 EMP。残高が3 EMP未満なら、初回を含め24時間に1回無料です。ブースト・期間延長は無料枠の対象外です。","EMP are in-app points. A standard question costs 3 EMP. With less than 3 EMP, you can ask one free standard question every 24 hours, including your first. Boosts and extensions aren’t free.")],
+      [t("回答へのお礼","Rewards and tips"),t("質問者に読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。チップは回答ごとに1回、1 EMPを贈れます。","The first three people whose replies the asker reads earn 1 EMP each. An extra budget can reward more people. You can also tip 1 EMP once per reply.")]
     ].map(([title,body],i)=>'<section><h3><span>'+(i+1)+'</span>'+title+'</h3><p>'+body+'</p></section>').join("")+"</div>"+
       terms(),
     t("閉じる", "Close"),
     () => {},
   );
 }
+matchMedia("(max-width: 760px)").addEventListener("change",()=>{
+  const hint=$("#waitHint, #feed .moreWaiting");
+  if(hint)hint.textContent=historyHint();
+});
+$("#how").onclick = guide;
 $("#settings").onclick = settings;
-$("#menu").onclick = () => {
-  if (!data) return settings();
+$("#menu").onclick = () => data ? openDrawer() : settings();
+function openDrawer(){
   document.body.classList.remove("collapsed");
   if (innerWidth <= 760) {
     document.body.classList.add("open");
     $("main").inert = true;
+    matchModeEntry();
   }
   drawerState();
   $("#hide").focus();
-};
+}
 function drawerState(){
   const menu=$("#menu");
   if(data){
     menu.setAttribute("aria-controls","sidebar");
     menu.setAttribute("aria-expanded",String(innerWidth<=760 ?
-      document.body.classList.contains("open") : !document.body.classList.contains("collapsed")));
+      drawerOpen() : !document.body.classList.contains("collapsed")));
   }else{
     menu.removeAttribute("aria-controls");
     menu.removeAttribute("aria-expanded");
@@ -3205,14 +3469,16 @@ $("#hide").onclick = () => {
 function closeDrawer() {
   document.body.classList.remove("open");
   $("main").inert = false;
+  if(history.state?.[drawerKey])matchModeEntry();
   drawerState();
+  trackReader();
   $("#menu").focus();
 }
 document.addEventListener("keydown", (ev) => {
   if (
     ev.key === "Escape" &&
     !dialog.open &&
-    document.body.classList.contains("open")
+    drawerOpen()
   )
     closeDrawer();
 });
@@ -3220,7 +3486,7 @@ document.addEventListener(
   "click",
   (ev) => {
     if (
-      document.body.classList.contains("open") &&
+      drawerOpen() &&
       !dialog.open &&
       !ev.target.closest("aside,dialog,#menu")
     )
@@ -3229,7 +3495,7 @@ document.addEventListener(
   true,
 );
 matchMedia("(max-width: 760px)").onchange = () => {
-  if (document.body.classList.contains("open")) closeDrawer();
+  if (drawerOpen()) closeDrawer();
   else drawerState();
 };
 const langs = [
@@ -3248,15 +3514,16 @@ $("#price").onclick=()=>{
   const base=estimate(cfg), limit=Math.max(base,Math.min(1000000,Math.floor(data.balance/1e6)));
   const enabled=data.transferUnlocked && limit>base, account=scope;
   sheet(t("最大支払額","Spending limit"),
-    "<p>"+t("回答は何件でも届きます。読んだ順に3人まで各1 EMP。4人目からは追加予算で各1 EMPを支払います。","Replies are unlimited. The first three people whose replies you read earn 1 EMP each. Each additional reward costs you 1 EMP.")+"</p>"+
+    '<p data-quote>'+t("回答は何件でも届きます。読んだ順に3人まで各1 EMP。4人目からは追加予算で各1 EMPを支払います。","Replies are unlimited. The first three people whose replies you read earn 1 EMP each. Each additional reward costs you 1 EMP.")+"</p>"+
     "<p>"+t("基本料金・オプション込み ","Including fees and options ")+base+" EMP</p>"+
     (enabled?'<label class="spendLimit">'+t("合計上限（EMP）","Maximum total (EMP)")+
      '<input required type="number" name="limit" inputmode="numeric" step="1" min="'+base+'" max="'+limit+'" value="'+(spendLimit?.max??base)+'"></label><p id="awardCount" aria-live="polite"></p>':
      "<p>"+(data.transferUnlocked?t("追加予算を設定するには残高が必要です。","More balance is needed for extra rewards."):t("追加予算は原則、登録24時間後から設定できます。","Extra rewards normally unlock after 24 hours."))+"</p>")+
     "<p>"+t("追加分は投稿時に確保し、終了時または期限後の精算で未使用分を返します。チップは別料金です。","Extra funds are reserved on posting. Unused funds return on close or during cleanup after expiry. Tips are separate.")+"</p>",
     enabled?t("設定する","Apply"):t("閉じる","Close"),({limit:value})=>{
-      if(account!==scope || base!==estimate(cfg) || mode!=="ask")return;
+      if(account!==scope || mode!=="ask" || !data || base!==estimate(cfg))return;
       const max=Number(value);
+      if(enabled && (!data.transferUnlocked || max*1e6>data.balance))return;
       spendLimit=enabled&&Number.isSafeInteger(max)&&max>base&&max<=limit?{scope,base,max}:null;
       price();updateSend();
     });
@@ -3275,7 +3542,9 @@ function clearDelivery() {
   Object.assign(cfg, { priority: 0, days: 1, bounty: 0, tag: "" });
 }
 $("#boost").onclick = () => {
-  if (busy || mode!=="ask") return;
+  if (busy || mode!=="ask" || !data) return;
+  const blocked=boostShortage();
+  if(blocked)return notice(t("ブーストには","To boost: ")+blocked);
   cfg.priority=cfg.priority?0:1;
   if(cfg.priority)cfg.goal="speed";
   else delete cfg.goal;
@@ -3325,7 +3594,7 @@ function amount(action, id) {
       "</p>",
     confirmText(),
     async (v) => {
-      await api(action, { r: id, amount: +v.value });
+      await submitDraft(action, { r: id, amount: +v.value });
       await sync(true);
     },
   );
@@ -3340,23 +3609,25 @@ function amount(action, id) {
 // Paint immediately. Serialize presence writes so rapid taps end on the last choice.
 function parkQuestion() {
   if (draft.value || bundles.has("question") || spendLimit || cfg.priority)
-    parkedAsk = {owner:scope, text:draft.value, config:{...cfg}, retry:retryDraft, limit:spendLimit};
+    parkedAsk = {owner:scope, text:draft.value, config:{...cfg}, limit:spendLimit};
 }
 function resumeQuestion() {
   if (parkedAsk?.owner !== scope) return;
   draft.value = parkedAsk.text;
   Object.assign(cfg, parkedAsk.config);
-  retryDraft = parkedAsk.retry ?? null;
   // price() still invalidates the limit if the base fee changed.
   spendLimit = parkedAsk.limit ?? null;
   parkedAsk = null;
 }
-function showMode(target) {
+function switchComposer(target) {
   if (mode === "ask" && !active && target === "answer") parkQuestion();
   sideRoot = "";
   reset((mode==="ask" && target==="answer") || (mode==="answer" && !!active && shortDrafts.has(active)));
   mode = target;
   if (target === "ask") resumeQuestion();
+}
+function showMode(target) {
+  switchComposer(target);
   render();
   reader.scrollTop = 0;
 }
@@ -3404,6 +3675,18 @@ async function changeMode(target) {
       }
     }
   }
+}
+function confirmDiscard(){
+  const key=composeKey();
+  if ((draft.value.trim() || (!$("#composer").hidden && bundles.has(key))) &&
+      !confirm(t("下書きを破棄しますか？", "Discard draft?")))return false;
+  if(draft.value && (key || draft.value.trim())){
+    // Signing back into Answer can leave the guest question in the shared
+    // editor with no reply target. Its saved text and files belong to Ask.
+    if(!key){parkedAsk=null;discardBundle("question")}
+    memo(key||"question","");
+  }
+  return true;
 }
 async function action(a, id) {
   if (modeFlight && ["prefs","skip","open","back","logout","erase"].includes(a)) {
@@ -3486,13 +3769,7 @@ async function action(a, id) {
     if ((await completeAuth("login")) !== false) dialog.close();
     return;
   }
-  if (
-    a === "mode" && !(mode === "ask" && id === "answer") &&
-    (draft.value.trim() || (!$("#composer").hidden && bundles.has(composeKey()))) &&
-    !confirm(t("下書きを破棄しますか？", "Discard draft?"))
-  )
-    return;
-  if(a==="mode" && !(mode==="ask" && id==="answer") && draft.value) memo(composeKey(),"");
+  if (a === "mode" && !(mode === "ask" && id === "answer") && !confirmDiscard())return;
   if (!data && a === "mode" && id === "ask") {
     reset();
     render();
@@ -3510,15 +3787,10 @@ async function action(a, id) {
   if (a === "mode") return changeMode(id);
   if (a === "open" || a === "back") {
     if (a === "open" && id && id === active && !sideRoot) {
-      if (document.body.classList.contains("open")) closeDrawer();
+      if (drawerOpen()) closeDrawer();
       return;
     }
-    if (
-      (draft.value.trim() || (!$("#composer").hidden && bundles.has(composeKey()))) &&
-      !confirm(t("下書きを破棄しますか？", "Discard draft?"))
-    )
-      return;
-    if(draft.value)memo(composeKey(),"");
+    if(!confirmDiscard())return;
     reset();
     active = id;
     if (!id && mode==="ask") resumeQuestion();
@@ -3609,8 +3881,14 @@ async function action(a, id) {
   if (a === "clear") {
     if (!confirm(t("この端末の履歴を消去しますか？", "Clear device history?")))
       return;
+    // Leave a local-only thread now so the next sync cannot reset a new draft.
+    if(mode==="ask" && active && archive.some(x=>x.id===active) &&
+       !data?.prompts.some(x=>x.id===active)){
+      reset(true);
+      resumeQuestion();
+    }
     archive = [];
-    readReplies.clear();
+    readReplies.clear();seenQuestions.clear();
     tips.clear();paying.clear();deckRows=[];
     try { localStorage.removeItem("read:" + scope); } catch {}
     await cache(true);
@@ -3706,7 +3984,7 @@ async function action(a, id) {
       t("回答のメニュー", "Reply options"),
       '<div class="extras">' +
         (!r.tipped && !tips.has(id) && data.replies.some((x) => x.id === id) && tipReason()
-          ? btn("tip", t("チップについて", "About tips"), id)
+          ? btn("tip", t("チップには1 EMP必要です", "Tips require 1 EMP"), id)
           : "") +
 
         (data.prompts.some((p) => p.id === active) ? safety(id) : "") +
@@ -3852,34 +4130,83 @@ draft.onkeydown = (ev) => {
     $("#composer").requestSubmit();
   }
 };
-// A dropped receipt does not make a retry a second purchase or message.
-let retryDraft = null;
-async function submitDraft(path, payload) {
-  const signature = JSON.stringify([scope, path, payload]);
-  if (retryDraft?.signature !== signature)
-    retryDraft = { signature, key: crypto.randomUUID() };
-  const attempt = retryDraft;
-  let receipt;
-  try {
-    receipt = await api(path, payload, attempt.key);
-  } catch (err) {
-    if (!err.code)
-      throw Error(
-        t(
-          "送信を確認できません。もう一度送信してください。",
-          "Delivery unconfirmed. Try sending again.",
-        ),
-      );
-    throw err;
+// The two reply editors and restored drafts share the pending operation.
+// Only an opaque fingerprint, request key and optional owner-bound upload
+// reference survive in this tab. No media bytes. Reload never sends anything.
+const pendingDrafts=new Map();
+async function draftHash(bytes){
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))));
+}
+async function submitDraft(path,payload,attachment){
+  const owner=scope, storage=memoKey(owner)+":pending";
+  // After a lost paid receipt, the new balance may qualify for a free turn.
+  // Keep the key, but always send the approved price for server verification.
+  const identity=path==="prompt" ? {...payload,fee:undefined} : payload;
+  if(attachment)identity.bundle=attachment.clips.map(c=>c.digest);
+  const bytes=new TextEncoder().encode(JSON.stringify([owner,path,identity]));
+  const sig=await draftHash(bytes);
+  if(!owner || scope!==owner || !data)throw Error(errors().LOGIN);
+  const now=Date.now();
+  if(!pendingDrafts.size){
+    try{
+      const rows=JSON.parse(sessionStorage.getItem(storage)||"[]");
+      for(const [k,v] of rows.slice(-12))
+        if(typeof v.key==="string" && v.at<=now && now-v.at<86400000)pendingDrafts.set(k,v);
+    }catch{recordLimit("pending-restore")}
   }
-  if (attempt === retryDraft) retryDraft = null;
-  return receipt;
+  for(const [k,v] of pendingDrafts)
+    if(now-v.at>=86400000 || v.at>now)pendingDrafts.delete(k);
+  const attempt=pendingDrafts.get(sig) || {key:crypto.randomUUID(),at:now};
+  if(attachment){
+    // Reuse only this exact pending submission. After staging expires, keep
+    // its request key even if we need a new upload: a committed request must
+    // still replay or conflict, never turn into a second purchase.
+    const current=()=>owner===scope && data && mode==="ask" && bundles.get("question")===attachment;
+    if(!current())throw Error(errors().LOGIN);
+    if(typeof attempt.upload==="string" && attempt.stagedAt<=now && now-attempt.stagedAt<900000){
+      payload.bundle=attempt.upload;
+      attachment.kinds=attachment.clips.map(c=>c.kind).join("");
+    }else{
+      const stored=await uploadBundle(attachment);
+      if(!current())throw Error(t("送信先が変わりました","Destination changed"));
+      payload.bundle=attempt.upload=stored.bundle;
+      attempt.stagedAt=attachment.stagedAt;
+    }
+  }
+  pendingDrafts.set(sig,attempt);
+  if(pendingDrafts.size>12)pendingDrafts.delete(pendingDrafts.keys().next().value);
+  function savePending(){
+    try{
+      if(pendingDrafts.size)sessionStorage.setItem(storage,JSON.stringify([...pendingDrafts]));
+      else sessionStorage.removeItem(storage);
+    }catch{recordLimit("pending-storage")}
+  }
+  savePending();
+  try{
+    const result=await api(path,payload,attempt.key);
+    if(scope!==owner || !data)throw Error(errors().LOGIN);
+    pendingDrafts.delete(sig);
+    savePending();
+    return result;
+  }catch(err){
+    if(err.code==="KEY_CONFLICT" && path==="prompt" && scope===owner){
+      // The original key already committed. Never retry at the changed price.
+      pendingDrafts.delete(sig);
+      savePending();
+      void sync(true);
+      throw Object.assign(Error(t("前の送信は受付済みです。最近の質問を確認してください。","Already submitted. Check Recent questions.")),{accepted:true});
+    }
+    if(err.code || scope!==owner || !data)throw err;
+    if(path==="prompt")throw Error(t("送信を確認できません。最近の質問にない場合だけ、同じ本文・添付で再試行してください。","Delivery unconfirmed. Check Recent before retrying with the same text and attachments."));
+    throw Error(t("送信を確認できません。同じ内容で再送してください。","Delivery unconfirmed. Retry without changing the message."));
+  }
 }
 $("#composer").onsubmit = async (ev) => {
   ev.preventDefault();
   if (surface && !dismissPanel()) return;
   const key=composeKey(),bundle=bundles.get(key);
   if (preparing||(!draft.value.trim() && !bundle)) return;
+  if (!navigator.onLine) return notice(offlineMessage());
   if (mode === "ask") {
     cfg.lang = replyLanguage(draft.value);
     cfg.tag = classify(draft.value);
@@ -3900,7 +4227,7 @@ $("#composer").onsubmit = async (ev) => {
     $("#price").textContent = t("送信中…", "Sending…");
     try {
       const owner=scope;
-      const stored=await uploadBundle(bundle);
+      const stored=mode==="answer" ? await uploadBundle(bundle) : null;
       if(owner!==scope||!data||key!==composeKey())throw Error(t("送信先が変わりました","Destination changed"));
       if (mode === "answer") {
         const result = await submitDraft("reply", { p: active, body, ask: 0, ...stored });
@@ -3935,14 +4262,14 @@ $("#composer").onsubmit = async (ev) => {
         } catch {}
       } else {
         let result = await submitDraft("prompt", {
-          ...cfg, ...stored,
+          ...cfg,
           fee: approvedFee,
           ...(cost>approvedBase?{maxSpend:cost}:{}),
           ...(cfg.goal==="speed"?{boostFee:approvedBoost}:{}),
           body,
           context: [],
-        });
-        if(data){data.fee=3;delete data.dailyFree;}
+        },bundle);
+        if(data){data.fee=3;data.dailyFree=false;}
         active = result.id;
         firstOffer = active;
         if (
@@ -3997,15 +4324,18 @@ $("#composer").onsubmit = async (ev) => {
     }
   };
   let cost = price();
-  if (mode === "ask" && shortage(cost))
+  if (mode === "ask" && shortage(cost)) {
+    const free=freeNotice();
     return sheet(shortage(cost),
-      "<p>"+t("読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。","The first three respondents read earn 1 EMP each. Extra rewards depend on the budget.")+"</p><p>"+
+      (free ? "<p>"+e(free)+"</p>" : "")+
+      "<p data-quote>"+t("読まれた順に3人まで各1 EMP。追加予算があれば4人目以降も対象です。","The first three respondents read earn 1 EMP each. Extra rewards depend on the budget.")+"</p><p>"+
       t("下書きはそのまま残ります。","Your draft will be saved.")+"</p>",
       t("答える","Answer"), () => changeMode("answer"));
+  }
   if (mode === "ask" && cost)
     return sheet(
       t("送信内容の確認", "Review question"),
-      "<p>" +
+      questionReview(draft.value,bundle,true) + '<p>' +
         (cfg.priority?t("混雑時に順番が繰り上がったときだけ＋1 EMP。回答は保証されません。","Only pay 1 EMP extra if your question moves ahead. Replies are not guaranteed."):t("通常配信", "Standard delivery")) +
         " · " +
         e(languageName(cfg.lang)) +
@@ -4013,7 +4343,7 @@ $("#composer").onsubmit = async (ev) => {
         cfg.days +
         t("日</p><p>", "d</p><p>") +
         (cost>approvedBase?t("追加報酬の確保 "+(cost-approvedBase)+" EMP。未使用分は終了後に返還。","Reserving "+(cost-approvedBase)+" EMP for extra rewards. Unused funds are returned.")+"</p><p>":"")+
-        (cfg.priority?t("送信後の残高は最低 ", "Minimum remaining balance: "):t("送信後の残高 ", "Remaining balance: "))+compactEmp(data.balance-cost*1e6)+"</p>",
+        (cfg.priority?t("新規受付時の残高は最低 ", "Minimum balance if new: "):t("新規受付時の残高 ", "Balance if new: "))+compactEmp(data.balance-cost*1e6)+"</p>",
       t("送信", "Send") + " · " + (cfg.priority||spendLimit?t("最大","Up to "):"")+cost+" EMP",
       send,
     );
@@ -4034,11 +4364,16 @@ render();
     notice(t("アカウントを削除しました", "Account deleted"));
 });
 let quietSince = 0;
+let emptyPolls = 0, checkedFreeAt = 0;
+function eligibleOffer(p,now) {
+  return !p.covered || p.opinion===2 || p.extraUntil>now || p.reward || p.continuation;
+}
 for (const name of ["visibilitychange", "pointerdown", "keydown"])
   document.addEventListener(
     name,
     () => {
       quietSince = 0;
+      emptyPolls = 0;
     },
     { passive: true },
   );
@@ -4054,9 +4389,14 @@ async function loop() {
     setTimeout(loop, 1000);
     return;
   }
+  // Refresh the displayed quote once at the server's rolling deadline.
+  // Reuse this loop and the tab lease. Only the server can grant a free turn.
+  const quoteDue=()=>data?.freeAt && data.balance<3e6 && data.freeAt!==checkedFreeAt &&
+    !data.pressure && !offline && Date.now()>=retryReadAt && serverSeconds()>=data.freeAt;
+  const checkQuote=quoteDue();
   // No timer pushes out an outstanding question or a timed offer. In
   // particular keep D1's responder lease fresh even with a live subscription.
-  if(data && !offline && !active && !sideRoot && !shortId &&
+  if(!checkQuote && data && !offline && !active && !sideRoot && !shortId &&
      !data.prompts.length && !data.replies.length && streamSocket?.readyState===1){
     const age=Date.now()-streamSocket.checked;
     if(mode==="answer" && data.pressure<3 && streamSocket.localHint &&
@@ -4078,7 +4418,7 @@ async function loop() {
   }
   // Local hints can miss other isolates. Keep polling before the first
   // answer, during typing, and on a bounded timer for all other states.
-  if(streamSocket?.localHint && streamSocket.readyState===1 && data && !offline &&
+  if(!checkQuote && streamSocket?.localHint && streamSocket.readyState===1 && data && !offline &&
      !data.pressure && !sideRoot && !data.prompts.some(p=>p.opinion)){
     const age=Date.now()-streamSocket.checked;
     const waiting=data.prompts.some(p=>p.mine&&!p.closed&&!p.covered&&p.expires>serverSeconds());
@@ -4096,7 +4436,7 @@ async function loop() {
   }
   // Assignment events interrupt this local wait via dirty. Retain the
   // five-second routing pulse for leases, refill and missed notifications.
-  if(mode==="answer" && streamSocket?.inbox && streamSocket.readyState===1 &&
+  if(!checkQuote && mode==="answer" && streamSocket?.inbox && streamSocket.readyState===1 &&
      !offline && !data?.pressure && !(shortId && shortText.value.trim() && performance.now()-quickAt<30000) &&
      !(active && !data?.replies.some(r=>r.p===active && r.mine) && performance.now()-lastWork<30000) &&
      !data?.prompts.some(p=>p.opinion || p.extraUntil) &&
@@ -4105,7 +4445,7 @@ async function loop() {
     return;
   }
   // D1 fallback stays below the 45s lease. Cluster sockets use separate liveness.
-  if(typeof streamSocket!=="undefined" && streamSocket?.push && streamSocket.readyState===1 &&
+  if(!checkQuote && typeof streamSocket!=="undefined" && streamSocket?.push && streamSocket.readyState===1 &&
      !offline && !data?.pressure && !shortId &&
      !(mode==="answer" && active && !data?.replies.some(r=>r.p===active && r.mine) && performance.now()-lastWork<30000) &&
      !data?.prompts.some(p=>p.opinion || p.extraUntil) &&
@@ -4115,7 +4455,7 @@ async function loop() {
   }
   // Push wakes sync immediately. Recheck timed offers at their deadline,
   // even if no other notification arrives. Preserve short typing leases.
-  if(streamSocket?.readyState===1 && Date.now()-streamSocket.queueNotice<45000 &&
+  if(!checkQuote && streamSocket?.readyState===1 && Date.now()-streamSocket.queueNotice<45000 &&
      !offline && !data?.pressure && !recovering && !data?.prompts.some(p=>p.opinion)){
     const age=Date.now()-streamSocket.checked;
     const unresolved=id=>id && !data.replies.some(r=>r.p===id && r.mine);
@@ -4142,6 +4482,7 @@ async function loop() {
     setTimeout(loop, 250);
     return;
   }
+  if(checkQuote)checkedFreeAt=data.freeAt;
   const started = performance.now();
   if (
     data?.pressure !== 3 ||
@@ -4156,12 +4497,13 @@ async function loop() {
     data?.replies.some(
       (r) => r.p === active && r.mine && recentReply(r,5),
     );
+  const checkAt = data?.prompts.length ? serverSeconds() : 0;
   const pendingQuestion = data?.prompts.some(
     (p) =>
       p.mine &&
       !p.closed &&
       !p.covered &&
-      p.expires > serverSeconds() &&
+      p.expires > checkAt &&
       !data.replies.some((r) => r.p === p.id && !r.mine),
   );
   const waiting =
@@ -4169,7 +4511,8 @@ async function loop() {
     !!sideRoot ||
     recentAnswer ||
     (mode === "answer" && !active) ||
-    (mode === "ask" && active && !data?.replies.some((r) => r.p === active));
+    (mode === "ask" && active && data && !offline &&
+      !data.replies.some((r) => r.p === active) && canWaitForReply());
   // Preserve the previous HTTP polling budget during the former cooldown.
   const fastTicks = Date.now() >= normalCadenceAt;
   const opening = fastTicks && bridgeOpening(
@@ -4210,6 +4553,19 @@ async function loop() {
   const followCadence = data?.replies.some(
     r => !r.mine && r.p === active && recentReply(r,8),
   ) ? 900 : 1350;
+  // HTTP-only standby has no push signal. Keep the first three intervals
+  // fast, then spread idle polls up to the normal 5s routing pulse (7/15s
+  // under budget pressure). Never slow an open offer or a pending answer.
+  if (mode !== "answer" || !data || offline || streamSocket?.readyState === 1 ||
+      active || shortId || sideRoot || pendingQuestion || data.pressure === 3 ||
+      data.prompts.some(p=>!p.closed && p.expires>checkAt &&
+        (p.opinion || (!p.mine && eligibleOffer(p,checkAt) &&
+          !data.replies.some(r=>r.mine && r.p===p.id))))) emptyPolls = 0;
+  else emptyPolls++;
+  const standby = emptyPolls > 3
+    ? (emptyPolls <= 5 ? 3500 : data.pressure === 2 ? 15000 : data.pressure ? 7000 : 5000)
+      - Math.floor(Math.random()*500)
+    : 0;
   const interval = caughtUp ? followDelay :
     waiting && !document.hidden && data
       ? Math.max(
@@ -4218,7 +4574,7 @@ async function loop() {
             ? 1000
             : fastTicks && mode === "ask" && streamSocket?.readyState === 1
               ? 1600
-              : 2200) -
+              : standby || 2200) -
             (performance.now() - started),
         )
       : fastTicks && justAnswered &&
@@ -4237,8 +4593,12 @@ async function loop() {
   const quiet = data && mode === "ask" && !active && !waiting;
   if (!quiet) quietSince = 0;
   else if (!quietSince) quietSince = Date.now();
+  // Reuse this timer only. For a lost GET while waiting for a first reply
+  // keep the ordinary cadence for retries 2 and 3. A pause always wins.
+  const keepPace = offline && pendingQuestion && !data.pressure && interruptedRead &&
+    connectionFailures>1 && connectionFailures<=3;
   const delay = retryReadAt>Date.now() ? Math.max(50,retryReadAt-Date.now()) : offline
-    ? navigator.onLine ? Math.min(12000,1500*2**Math.min(3,Math.max(0,connectionFailures-1))) : 30000
+    ? !navigator.onLine ? 30000 : keepPace ? 2200 : Math.min(12000,1500*2**Math.min(3,Math.max(0,connectionFailures-1)))
     : quiet
       ? Date.now() - quietSince >= 60000
         ? 120000
@@ -4260,8 +4620,10 @@ async function loop() {
         streamSocket?.readyState === 1 &&
         Date.now() - since >= 800) ||
       (quiet && !quietSince && Date.now() - since >= 30000) ||
+      (standby && (!emptyPolls || shortId) && Date.now() - since >= 2200) ||
       active !== original ||
       mode !== originalMode ||
+      quoteDue() ||
       Date.now() - since >= delay
     )
       return loop();
@@ -4274,18 +4636,40 @@ async function loop() {
 }
 setTimeout(loop, 1500);
 window.addEventListener("offline", () => {
+  $("#note").textContent=offlineMessage();
   if (!data) { if(streamSocket)stopLive(); return; }
   networkEpoch++;
   lostNetwork = true;
+  emptyPolls = 0;
   offline = true;
   updateRouteStatus();
   retryLive = Math.max(retryLive, Date.now() + 60000);
   stopLive();
-  $("#note").textContent = t("オフラインです。下書きはこの画面に残ります。", "Offline. Your draft stays here.");
 });
-window.addEventListener("online", resumeConnection);
+function offlineMessage(){
+  return t("オフラインです。下書きはこの画面に残ります。","Offline. Your draft stays here.");
+}
+function updateNote(){
+  const note=$("#note");
+  const message = navigator.onLine ? t(
+    "本文・画像・音声に個人情報を含めないでください。",
+    "Keep personal details out of text, images and audio.",
+  ) : offlineMessage();
+  if(note.textContent!==message)note.textContent=message;
+}
+window.addEventListener("online", () => {
+  const o = $("output");
+  if (o.isOfflineNotice) {
+    clearTimeout(timer);
+    o.hidden = true;
+    o.textContent = "";
+  }
+  if (!data) updateNote();
+  return resumeConnection();
+});
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && (data || offline)) resumeConnection();
+  if (document.hidden) foregroundDue=true;
+  else resumeForeground();
 });
 // Consent is local to this device. No plaintext peer history is returned.
 function replicaStore(account,value){

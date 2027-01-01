@@ -11,17 +11,17 @@
     <title>NE3XS</title>
     <meta
       name="description"
-      content="NE3XSは名前を表示せずに質問と回答を交わせるサービスです。届いた回答は一つずつ読めます。登録無料・18歳以上。"
+      content="NE3XSは、名前を出さずに人に聞けるQ&amp;Aサービスです。質問や相談を、文章・画像・音声で。登録無料・18歳以上。"
     />
     <link rel="canonical" href="https://ne3xs.com/" />
     <link rel="icon" href="/favicon.ico" type="image/x-icon" />
     <meta property="og:site_name" content="NE3XS" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://ne3xs.com/" />
-    <meta property="og:title" content="NE3XS" />
+    <meta property="og:title" content="NE3XS｜名前を出さずに、人に聞く" />
     <meta
       property="og:description"
-      content="NE3XSは名前を表示せずに質問と回答を交わせるサービスです。届いた回答は一つずつ読めます。登録無料・18歳以上。"
+      content="NE3XSは、名前を出さずに人に聞けるQ&amp;Aサービスです。質問や相談を、文章・画像・音声で。登録無料・18歳以上。"
     />
     <meta property="og:image" content="https://ne3xs.com/share.jpg?v=crystal-dark1" />
     <meta property="og:image:width" content="1200" />
@@ -61,6 +61,7 @@
         <div id="workspace">
           <div id="hero">
             <h1><span class="a1mark" aria-hidden="true"></span>NE3XS</h1>
+            <div id="intro" hidden><span></span><button type="button" id="how" aria-haspopup="dialog"></button></div>
           </div>
           <section id="feed"></section>
           <form id="composer">
@@ -91,7 +92,7 @@
           </form>
         </div>
       </div>
-      <button id="retrySync" type="button" hidden></button><small id="note"></small>
+      <button id="retrySync" type="button" hidden></button><small id="note" role="status"></small>
     </main>
     <dialog aria-labelledby="sheetTitle">
       <form id="sheet">

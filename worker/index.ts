@@ -21,24 +21,26 @@ import { socket, localHints } from "../nexus/socket.mjs";
 import contextSource from "../nexus/context.mjs?raw";
 import { api } from "../nexus/api.mjs";
 import html from "../nexus/index.html?raw";
-import clientSource, { app, version as scriptVersion } from "../nexus/ui.js?raw&ne3xs";
+import clientSource, { app, version as scriptVersion, compressed as scriptBr } from "../nexus/ui.js?raw&ne3xs";
+import webp from "../nexus/crystal.webp?inline";
 import crystal from "../nexus/crystal.png?inline";
-import css, { version as styleVersion } from "../nexus/style.css?raw&ne3xs";
+import css, { version as styleVersion, art, compressed as styleBr } from "../nexus/style.css?raw&ne3xs";
 import { favicon, share } from "../nexus/links.mjs";
 
 // These responses are identical for every request. The image is separate
 // from the browser bundle and is decoded only when a crawler asks for it.
-// Only the three build-time images can enter this cache. Never cache a
+// Only static images and two precompressed build outputs enter this cache. Never cache a
 // Response, request, stream, or user attachment across requests.
-const decodedImages = new Map<string, Uint8Array<ArrayBuffer>>();
-function imageBytes(path: string, data: string) {
-  let bytes = decodedImages.get(path);
+const staticBytes = new Map<string, Uint8Array<ArrayBuffer>>();
+function decodeStatic(path: string, data: string) {
+  let bytes = staticBytes.get(path);
   if (!bytes) {
     bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    decodedImages.set(path, bytes);
+    staticBytes.set(path, bytes);
   }
   return bytes;
 }
+const artData = webp.split(",")[1];
 const crystalData = crystal.split(",")[1];
 function publicFile(path: string, head: boolean) {
   function file(type: string, data: string, binary = false) {
@@ -46,12 +48,12 @@ function publicFile(path: string, head: boolean) {
       head
         ? null
         : binary
-          ? imageBytes(path, data)
+          ? decodeStatic(path, data)
           : data,
       {
         headers: {
           "Content-Type": type,
-          "Cache-Control": "public, max-age=86400",
+          "Cache-Control": path === art ? "public, max-age=31536000, immutable" : "public, max-age=86400",
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer",
           "Strict-Transport-Security": "max-age=31536000",
@@ -61,6 +63,7 @@ function publicFile(path: string, head: boolean) {
       },
     );
   }
+  if (path === art) return file("image/webp", artData, true);
   if (path === "/crystal.png") return file("image/png", crystalData, true);
   if (path === "/favicon.ico") return file("image/x-icon", favicon, true);
   if (path === "/share.jpg") return file("image/jpeg", share, true);
@@ -81,7 +84,7 @@ const bundlePath = "/client-" + scriptVersion + ".js";
 const stylePath = "/style.css?v=" + styleVersion;
 const appPath = "/client-" + app.version + ".js";
 const appSource = app.prefix + clientSource;
-const guest = html.replace("/style.css", stylePath).replace("/ui.js", bundlePath)
+const guest = html.replace("/crystal.png", art).replace("/style.css", stylePath).replace("/ui.js", bundlePath)
   .replace('<body class="guest">', '<body class="guest" data-guest>');
 
 // No account or session bytes are embedded. A cold signed-in navigation
@@ -165,6 +168,22 @@ function executionTag(ctx?: ExecutionContext) {
   return runs.get(ctx);
 }
 
+// Serve only the two public, content-versioned resources from prebuilt bytes.
+// A proxy can normalize Accept-Encoding. Prefer the original offer if available.
+function publicText(request: Request, path: string, text: string, mime: string, br: string) {
+  const headers=new Headers({"Content-Type":mime+";charset=utf-8"});
+  const head=request.method==="HEAD";
+  if (br && (head || request.method==="GET")) {
+    headers.set("Vary","Accept-Encoding");
+    const offer=request.cf?.clientAcceptEncoding ?? request.headers.get("Accept-Encoding") ?? "";
+    if (typeof offer==="string" && offer.split(",").some(x=>/^br(?:\s*;\s*q=1(?:\.0{0,3})?)?$/i.test(x.trim()))) {
+      headers.set("Content-Encoding","br");
+      return new Response(head ? null : decodeStatic(path,br),{headers,encodeBody:"manual"});
+    }
+  }
+  return new Response(head ? null : text,{headers});
+}
+
 const worker = {
   async fetch(
     request: Request,
@@ -242,9 +261,8 @@ const worker = {
     );
     const response =
       path === bundlePath || path === appPath
-        ? new Response(head ? null : path === appPath ? appSource : clientSource, {
-            headers: { "Content-Type": "text/javascript;charset=utf-8" },
-          })
+        ? publicText(request,path,path === appPath ? appSource : clientSource,
+            "text/javascript",path === bundlePath ? scriptBr : "")
         : path.startsWith("/api/")
           ? await api(request, runtime)
           : path === "/"
@@ -270,9 +288,7 @@ const worker = {
                     },
                   })
                 : path === "/style.css"
-                  ? new Response(head ? null : css, {
-                      headers: { "Content-Type": "text/css;charset=utf-8" },
-                    })
+                  ? publicText(request,path,css,"text/css",url.searchParams.get("v")===styleVersion ? styleBr : "")
                   : new Response("Not found", { status: 404 });
     // Internal socket frames must never cross the HTTP boundary.
     if (!("headers" in response)) return new Response(null, {

@@ -3,6 +3,8 @@
 Run from a project checkout with npm dependencies installed. Requires Node 24,
 OpenSSL and Python Playwright with Chromium. Set CHROME for a custom executable.
   python tests/qa/flow.py /tmp/release release  # after npm run build
+  python tests/qa/flow.py /tmp/http-loss http-loss
+  python tests/qa/flow.py /tmp/navigation navigation
   python tests/qa/flow.py /tmp/spend spend
   python tests/qa/flow.py /tmp/chat chat
   python tests/qa/flow.py /tmp/media media
@@ -21,11 +23,12 @@ project = root.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument(
-    "scenario", nargs="?", default="chat", choices=("release", "chat", "spend", "media", "first", "legacy")
+    "scenario", nargs="?", default="chat", choices=("release", "http-loss", "navigation", "chat", "spend", "media", "first", "legacy")
 )
 parser.add_argument("--record", action="store_true", help="Record each context to a separate WebM")
 parser.add_argument("--desktop", action="store_true", help="Use a desktop for the first-time asker")
 args = parser.parse_args()
+compiled = args.scenario in ("release", "http-loss")
 out = args.output.resolve()
 out.mkdir(exist_ok=True, parents=True)
 
@@ -83,7 +86,9 @@ def run():
                 is_mobile=w < 500,
                 color_scheme="light" if i == 0 else "dark",
             )
-            if args.scenario != "release":
+            if args.scenario == "http-loss":
+                c.add_init_script("window.WebSocket=undefined; sessionStorage.ne3xsLimits='1'")
+            if not compiled:
                 c.set_extra_http_headers({"x-qa": str(i)})
             c.route(
                 "**/*",
@@ -129,9 +134,19 @@ def run():
             p.click("#quick button[type=submit]")
 
         def runflow():
+            if args.scenario == "http-loss":
+                from http_loss import exercise_loss
+                exercise_loss(page, register, control)
+                assert not errs, errs
+                return
             if args.scenario == "release":
                 from release_flow import verify
                 verify(page, register, control, out, errs)
+                return
+            if args.scenario == "navigation":
+                from navigation import verify_navigation
+                verify_navigation(page, register, control)
+                assert not errs, errs
                 return
             if args.scenario == "first":
                 from first_visit import exercise
@@ -169,6 +184,24 @@ def run():
                 round_trip()
                 assert not a.input_value("#composer textarea")
                 assert a.is_enabled("#send") and a.is_visible("#composer .clips button")
+                for message in ["", '<b>確認</b> & "送信前"\n' + 'あ'*5900]:
+                    a.fill("#composer textarea",message)
+                    a.click("#send")
+                    preview = a.locator("dialog[open] .reviewText")
+                    assert preview.text_content() == (message or "画像 1件")
+                    assert not preview.locator("*").count()
+                    if message:
+                        assert a.inner_text("#fields .reviewFiles") == "画像 1件"
+                    else:
+                        assert not a.locator("#fields .reviewFiles").count()
+                    assert preview.evaluate("""el=>el.scrollHeight<=el.clientHeight+1 &&
+                      el.parentNode.scrollWidth<=el.parentNode.clientWidth+1""")
+                    assert a.is_visible("#apply") and "3 EMP" in a.inner_text("#apply")
+                    a.click("#x")
+                    a.wait_for_selector(".reviewText", state="detached")
+                    wait(a,150)
+                    assert a.input_value("#composer textarea")==message
+                    assert control("audit")["prompts"]==0
                 a.fill("#composer textarea", "支払い条件を切り替え後にも維持する")
                 a.click("#boost")
                 a.click("#price")
@@ -199,6 +232,73 @@ def run():
                 )
                 assert after == before and a.input_value("[name=limit]") == "9"
                 assert not errs and control("audit")["prompts"] == 0
+
+                # A confirmed debit in another tab invalidates the open
+                # editor, leaving the last accepted limit and draft intact.
+                a.fill("[name=limit]", "14")
+                peer = a.context.new_page()
+                peer.goto(url)
+                peer.wait_for_selector("#price:enabled")
+                peer.fill("#composer textarea", "別タブで3 EMP使う")
+                peer.click("#send")
+                peer.click("#apply")
+                peer.wait_for_selector("#feed .bubble")
+                peer.close()
+                a.bring_to_front()
+                a.context.set_offline(True)
+                a.wait_for_function("!navigator.onLine")
+                a.context.set_offline(False)
+                a.wait_for_function("document.querySelector('#balance').textContent.includes('12')")
+                a.wait_for_selector("dialog[open]", state="hidden")
+                assert state() == before and a.is_visible("#composer .clips button")
+                a.click("#price")
+                assert a.get_attribute("[name=limit]", "max") == "12"
+                assert a.input_value("[name=limit]") == "9"
+                a.fill("[name=limit]", "14")
+                assert a.is_disabled("#apply")
+                a.fill("[name=limit]", "12")
+                a.click("#apply")
+                assert "12" in a.inner_text("#price")
+                assert control("audit")["prompts"] == 1
+                print("PASS changed spending cap, draft and attachment preserved")
+
+                # Re-login lands on Answer with a guest question, but no
+                # active reply. Cancelling protects it, confirming removes it.
+                a.click("#model [data-id=answer]")
+                a.wait_for_selector("body[data-mode=answer] #model:not([aria-busy])")
+                a.click("#account")
+                a.click('[data-a=logout]')
+                a.wait_for_selector("body.guest")
+                a.fill("#composer textarea", "下書きの破棄を確認")
+                a.set_input_files("#composer input[type=file]", project / "nexus/crystal.png")
+                a.wait_for_selector("#composer .clips button")
+                a.click("#account")
+                a.click("[data-a=login]")
+                a.wait_for_selector("body:not(.guest)[data-mode=answer]")
+                a.wait_for_selector("dialog[open]", state="hidden")
+                prompts = []
+                def discard(d):
+                    prompts.append(d.message)
+                    if len(prompts) == 1:
+                        d.dismiss()
+                    else:
+                        d.accept()
+                a.on("dialog", discard)
+                a.click("#model [data-id=ask]")
+                assert a.get_attribute("body", "data-mode") == "answer"
+                assert a.input_value("#composer textarea") == "下書きの破棄を確認"
+                a.click("#model [data-id=ask]")
+                a.wait_for_selector("body[data-mode=ask] #model:not([aria-busy])")
+                assert prompts == ["下書きを破棄しますか？"] * 2
+                for reload in (False, True):
+                    if reload:
+                        a.reload()
+                        a.wait_for_selector("body:not(.guest)[data-mode=ask]")
+                    assert not a.input_value("#composer textarea")
+                    assert not a.locator("#composer .clips button").count()
+                    assert a.is_disabled("#send")
+                assert control("audit")["prompts"] == 1
+                print("PASS guest question discard, cancel and reload")
                 return
             x = page(1, 1280, 800)
             y = page(2, 375, 812)
@@ -352,7 +452,7 @@ def run():
             runflow()
             assert not errs, errs
         except Exception:
-            state = None if args.scenario == "release" else control("status")
+            state = None if compiled else control("status")
             print("ERRORS", errs, state, control("audit"))
             for i, p in enumerate(pages):
                 if p.is_closed():
@@ -393,7 +493,7 @@ with tempfile.TemporaryDirectory() as folder:
         capture_output=True,
     )
     with subprocess.Popen(
-        ["node", str(root / ("release-lab.mjs" if args.scenario == "release" else "lab.mjs")), folder],
+        ["node", str(root / ("release-lab.mjs" if compiled else "lab.mjs")), folder],
         cwd=project,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,

@@ -353,7 +353,14 @@ async function coordinate() {
       interval = setInterval(() => {
         if (!monitor)
           monitor = sample()
-            .catch(reject)
+            // Do not discard the independent client's verdict when an
+            // in-process progress request fails. Still fail the full audit.
+            .catch(error=>{
+              (report.monitorErrors??=[]).push({
+                atMs:round(clock()-start),
+                type:error.name,code:error.cause?.code
+              });
+            })
             .finally(() => {
               monitor = null;
             });
@@ -400,6 +407,7 @@ async function coordinate() {
         assert.equal(emp.net ?? 0, 0);
         assert(emp.low >= 0);
       }
+      assert(!report.monitorErrors, "progress monitor failed");
     }
   } catch (e) {
     report.status = "failed";
@@ -501,7 +509,7 @@ async function driver({ origin, actors }) {
         }
         reject(Error("6500ms deadline " + (payload ? route : "read")));
       }, 6500);
-      c.pending = { id, timer, resolve, reject };
+      c.pending = { id, timer, resolve, reject, operation: payload ? route : "sync" };
       c.ws.send(data);
     });
   }
@@ -687,7 +695,7 @@ async function driver({ origin, actors }) {
         clearTimeout(pending.timer);
         c.pending = null;
         if (status !== 200)
-          return pending.reject(Error("frame status " + status));
+          return pending.reject(Error(["frame",pending.operation,status,body?.error,body?.limitReason].filter(Boolean).join(" ")));
         m.acked++;
         record(frame, now - c.issued);
         if (stage === "active") record(activeFrame, now - c.issued);

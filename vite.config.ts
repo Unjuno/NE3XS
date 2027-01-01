@@ -1,5 +1,6 @@
 import vinext from "vinext";
 import { defineConfig, type Plugin } from "vite";
+import { brotliCompressSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -30,20 +31,23 @@ function browserAssets(minify: boolean): Plugin {
       const file = id.slice(0, -"?raw&ne3xs".length);
       this.addWatchFile(file);
       const css = file.endsWith(".css");
-      const code = await compile(file, css);
+      const image = join(dirname(file), "crystal.webp");
+      this.addWatchFile(image);
+      const webp = await readFile(image);
+      const art = "/crystal-" + hash(webp.toString("base64")).digest("hex").slice(0,20) + ".webp";
+      const compiled = await compile(file, css);
+      const code = css ? compiled.replaceAll("/crystal.png", art) : compiled;
+      const br = minify ? brotliCompressSync(code).toString("base64") : "";
       const version = hash(code).digest("hex");
-      const source = `export default ${JSON.stringify(code)}; export const version = "${version}";`;
+      const source = `export default ${JSON.stringify(code)}; export const version = "${version}"; export const compressed = "${br}"; export const art = "${art}";`;
       if (css) return source;
 
       // Signed-in users can load the script, style and crystal in one cached
       // module. Only build inputs can contribute to the style hashes.
       const style = join(dirname(file), "style.css");
-      const image = join(dirname(file), "crystal.png");
       this.addWatchFile(style);
-      this.addWatchFile(image);
-      const sheet = await compile(style, true);
-      const png = (await readFile(image)).toString("base64");
-      const packed = sheet.replaceAll("/crystal.png", "data:image/png;base64," + png);
+      const sheet = (await compile(style, true)).replaceAll("/crystal.png", art);
+      const packed = sheet.replaceAll(art, "data:image/webp;base64," + webp.toString("base64"));
       if (packed === sheet) throw Error("Missing crystal in signed-in stylesheet");
       const prefix = `{const s=document.createElement("style");s.textContent=${JSON.stringify(packed)};document.head.append(s);document.documentElement.hidden=false;}\n`;
       // The cold HTML uses the same bytes as the external module. Fail

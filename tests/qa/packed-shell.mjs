@@ -109,7 +109,14 @@ test("signed-in shell pins both styles and caches one session-independent module
   assert(app.endsWith(js));
   const stylePath = guest.match(/href="(\/style\.css\?v=[0-9a-f]{64})"/)[1];
   const css = await (await get(stylePath)).text();
-  const png = Buffer.from(await (await get("/crystal.png")).arrayBuffer());
+  const art = guest.match(/href="(\/crystal-[0-9a-f]{20}\.webp)"/)[1];
+  assert(css.includes(art));
+  const image = await get(art);
+  assert.equal(image.headers.get("Content-Type"),"image/webp");
+  assert.match(image.headers.get("Cache-Control"),/immutable/);
+  const webp = Buffer.from(await image.arrayBuffer());
+  assert.equal(webp.toString("ascii",8,12),"WEBP");
+  assert(webp.length < (await (await get("/crystal.png")).arrayBuffer()).byteLength);
   const icon = Buffer.from(await (await get("/favicon.ico")).arrayBuffer());
   assert(
     html.includes(
@@ -117,8 +124,8 @@ test("signed-in shell pins both styles and caches one session-independent module
     ),
   );
   const styled = css.replaceAll(
-    "/crystal.png",
-    "data:image/png;base64," + png.toString("base64"),
+    art,
+    "data:image/webp;base64," + webp.toString("base64"),
   );
   assert.equal(
     csp.match(/style-src [^;]+/)[0],

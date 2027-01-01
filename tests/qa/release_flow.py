@@ -20,7 +20,10 @@ def verify(page, register, control, out, errs):
 
     for i, p in enumerate((a, b)):
         p.on("websocket", lambda ws, i=i: listen(ws, i))
-        register(p, i == 0)
+        with p.expect_response("**/api/finish") as finish:
+            register(p, i == 0)
+        starter = finish.value.json()["starter"]
+        assert starter["fee"] == starter["freeAt"] == 0 and starter["dailyFree"] is True
         expect(p.locator("body")).to_have_attribute("data-mode", "ask" if i == 0 else "answer")
     audit = control("audit")
     assert audit["accounts"] == audit["owners"] == audit["signedIn"] == 2, audit
@@ -60,6 +63,13 @@ def verify(page, register, control, out, errs):
     expect(b.locator("body")).to_have_attribute("data-mode", "answer")
     # Use the actual client lifecycle. No QA header, simulated server cut or
     # direct client sync call. The new socket must also receive a frame.
+    expect(a.locator("#price")).to_have_text("無料枠")
+    expect(a.locator("#boost")).to_be_disabled()
+    # An aria-disabled control can explain why without changing the quote.
+    a.locator("#boost").evaluate("button=>button.click()")
+    expect(a.locator("#boost")).to_have_attribute("aria-pressed", "false")
+    expect(a.locator("#price")).to_have_text("無料枠")
+    expect(a.locator("output")).to_contain_text("4 EMP")
     old = latest[1]
     assert old and not old.is_closed()
     b.context.set_offline(True)
@@ -96,6 +106,16 @@ def verify(page, register, control, out, errs):
         audit = control("audit")
         if audit["rewards"]:
             break
+    expect(a.locator(".answerStream [data-a=tip]")).to_have_count(0)
+    a.click(".answerStream .more")
+    expect(a.locator("[data-a=tip]")).to_contain_text("1 EMP")
+    a.click("[data-a=tip]")
+    expect(a.locator("#fields")).to_contain_text("残高不足")
+    a.click("#x")
+    settled(a)
+    a.click("#new")
+    expect(a.locator("#earnRule")).to_contain_text("無料枠は使用済み")
+    expect(a.locator("#earnRule")).to_contain_text("次回は")
     print("Audit", audit, "received", received)
     assert audit["accounts"] == audit["owners"] == audit["signedIn"] == 2
     during = [end - begin for begin, end in zip(before, received)]

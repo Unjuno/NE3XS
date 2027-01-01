@@ -74,3 +74,31 @@ for (const path of [script, style]) {
 assert.doesNotMatch((await fetchPage("/style.css?v=old")).headers.get("Cache-Control"), /immutable/);
 assert.equal((await fetchPage("/api/sync/events")).headers.get("Cache-Control"),"no-store");
 console.log("PASS versioned assets identical; API remains no-store");
+
+const {brotliDecompressSync,gzipSync}=await import("node:zlib");
+const image=html.match(/href="(\/crystal-[0-9a-f]{20}\.webp)"/)[1];
+const crystal=await fetchPage(image);
+assert.equal(crystal.headers.get("Content-Type"),"image/webp");
+assert.match(crystal.headers.get("Cache-Control"),/immutable/);
+assert.equal(crystal.headers.get("Set-Cookie"),null);
+assert((await (await fetchPage(style)).text()).includes(image));
+for (const path of [script,style]){
+  const canonical=Buffer.from(await (await fetchPage(path)).arrayBuffer());
+  for(const [accept,br] of [["gzip, br",true],["br",true],["gzip",false],["br;q=0, gzip",false],["identity",false]]){
+    const get=method=>worker.fetch(new Request(origin+path,{method,headers:{"Accept-Encoding":accept}}),{DB});
+    const r=await get("GET"), head=await get("HEAD");
+    for(const response of [r,head]){
+      assert.equal(response.headers.get("Vary"),"Accept-Encoding");
+      assert.equal(response.headers.get("Content-Encoding"),br?"br":null);
+      assert.equal(response.headers.get("Set-Cookie"),null);
+      assert.match(response.headers.get("Cache-Control"),/immutable/);
+    }
+    const bytes=Buffer.from(await r.arrayBuffer());
+    assert.deepEqual(br?brotliDecompressSync(bytes):bytes,canonical);
+    assert.equal((await head.arrayBuffer()).byteLength,0);
+    if(accept==="br"){
+      assert(bytes.length<gzipSync(canonical).length);
+      console.log({path,raw:canonical.length,gzip:gzipSync(canonical).length,br:bytes.length});
+    }
+  }
+}

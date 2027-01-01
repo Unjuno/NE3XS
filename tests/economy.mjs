@@ -218,17 +218,28 @@ q("insert into sessions values(?,?,unixepoch()+600)").run(
   fresh.u,
 );
 
-assert.equal((await sync(fresh)).fee, 0);
+const starter = await sync(fresh);
+assert.equal(starter.fee, 0);
+assert.equal(starter.dailyFree, true);
+assert.equal(starter.freeAt, 0);
 assert.equal((await sync(a)).fee, 3);
 const free = await call(fresh, "prompt", p);
 assert.equal(free.status, 200);
-assert.equal((await call(fresh, "prompt", p)).error, "PRICE_CHANGED");
-assert.equal((await sync(fresh)).fee, 3);
+const repeated = await call(fresh, "prompt", p);
+assert.equal(repeated.error, "PRICE_CHANGED");
+assert.equal(repeated.status, 409);
+const locked=await sync(fresh);
+assert.equal(locked.fee, 3);
+assert.equal(locked.dailyFree, false);
+assert.equal(locked.freeAt, q("select expires from limits where k=?").get(fresh.u + ":free-question").expires);
+assert.equal(repeated.freeAt,locked.freeAt);
+assert.ok(locked.freeAt>=free.created+86400);
 // Advance only this synthetic account beyond the rolling 24-hour slot.
 q("update prompts set created=created-86401, expires=expires-86401 where id=?").run(free.id);
 q("update limits set expires=unixepoch()-1 where k=?").run(fresh.u + ":free-question");
 const reopened=await sync(fresh);
 assert.equal(reopened.dailyFree, true);
+assert.equal(reopened.freeAt, 0);
 assert.equal(reopened.fee, 0);
 const contenders = await Promise.all(
   Array.from({ length: 4 }, () => call(fresh, "prompt", p)),

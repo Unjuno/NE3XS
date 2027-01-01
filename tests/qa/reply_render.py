@@ -37,8 +37,8 @@ window.freshTest=rows=>{if(typeof freshAnswers!=="undefined")for(const r of rows
 """
 
 
-def load(browser, source, legacy_toolbar=False):
-    page = browser.new_page(viewport=dict(width=390, height=844), locale="ja-JP")
+def load(browser, source, legacy_toolbar=False, zone=None):
+    page = browser.new_page(viewport=dict(width=390, height=844), locale="ja-JP", timezone_id=zone)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -59,7 +59,8 @@ def load(browser, source, legacy_toolbar=False):
         if path in {"/style.css", "/context.mjs", "/crystal.png"}:
             return request.fulfill(path=str(root / path[1:]))
         return request.fulfill(json={})
-    page.add_init_script('Object.defineProperty(navigator, "onLine", {value:false})')
+    # Keep network timers stopped, even when testing an isolated form submit.
+    page.add_init_script('Object.defineProperty(navigator, "onLine", {get:()=>!!window.onlineForSubmit})')
     page.route("**/*", route)
     page.goto("https://localhost/")
     assert not errors, errors
@@ -134,6 +135,215 @@ def check(browser):
     print("PASS reply stream")
 
 
+def check_arrivals(browser):
+    """A hidden or occluded feed cannot acknowledge a question or answer."""
+    page, errors = load(browser, (root / "ui.js").read_text() + """
+    window.arrive=(a,ids,hidden=true,haveReply=false)=>{
+      const stamp=serverSeconds();
+      Object.defineProperty(document,"hidden",{value:hidden,configurable:true});
+      const q=id=>({id,body:"非公開 "+id,context:"[]",created:stamp,expires:stamp+3600,kind:"adaptive"});
+      scope="fixture";mode=a?"answer":"ask";active=a?"":"self";
+      data={local:scope,mode,fee:3,balance:0,history:[],
+        replies:haveReply?[{id:"reply",p:"self",body:"非公開の回答"}]:[],
+        prompts:[{...q("self"),mine:1},...ids.map(q)]};
+      render();
+    };
+    window.emptyTest=async()=>{
+      data.prompts=[];data.replies=[];data.history=[{kind:"tip",delta:1e6}];active="";
+      render();
+      if(!$("#hist").textContent.includes("ウォレット"))throw Error("wallet listed as questions");
+      archive=[{id:"local",body:"ブラウザ内",context:"[]",replies:[]}];
+      await cache(true);
+      archive=[];
+      await cache(false);
+      render();
+    };
+    window.stackNotices=()=>{
+      clearCards();
+      arrive(true,["one","two","three"]);
+      for (const item of data.prompts) if (!item.mine) threadNotice(item);
+    };
+    window.threadHitTest=()=>{
+      clearCards();
+      arrive(false,["other"],false);
+      const targets=[$("#model [data-id=answer]"),$(".threadHead [data-a=more]")];
+      const hits=targets.map(el=>{
+        const r=el.getBoundingClientRect();
+        return ()=>el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      });
+      if(!hits.every(hit=>hit()))throw Error("controls unavailable before notice");
+      const other=data.prompts[1];
+      other.mine=1;
+      threadNotice(other,{id:"different-reply",body:"別の回答"});
+      const tray=threadTray.getBoundingClientRect();
+      return hits.every(hit=>hit()) && tray.height>0 && tray.bottom<=innerHeight &&
+        tray.top>=$("#scroll").getBoundingClientRect().bottom;
+    };
+    window.trayTest=()=>{
+      const assert=(ok,label)=>{if(!ok)throw Error(label)};
+      arrive(true,["first","second","covered"],true);
+      const [own,first,second,covered]=data.prompts;
+      const preview=()=>$("#threadTray span")?.textContent;
+      covered.covered=1;
+      covered.extraUntil=serverSeconds()-1;
+      render();
+      threadNotice(covered);
+      assert(!preview() && incoming.size===2,"fulfilled offer filtered");
+      threadNotice(first);threadNotice(second);threadNotice(second);
+      const more=$("#threadTray .noticeNext");
+      assert(threadTray.childElementCount===1 && preview()===second.body &&
+             !more.hidden && more.textContent==="+1","group by prompt");
+      more.focus();more.click();
+      assert(preview()===first.body && document.activeElement===$("#threadTray .noticeNext") &&
+             incoming.size===2,"cycle without reading");
+      second.covered=1;
+      render();
+      assert(preview()===first.body && $("#threadTray .noticeNext").hidden,"prune on refresh");
+      first.covered=1;
+      $("#threadTray button").click();
+      assert(!active && !preview(),"recheck before opening");
+      own.covered=1;
+      setPreference("replyPreview","off");
+      threadNotice(own,{id:"private",body:"非公開の回答"});
+      assert(preview() && !threadTray.textContent.includes("非公開"),"private reply to covered prompt");
+    };
+    """)
+    answer = '#model [data-id=answer] .unreadCount'
+    ask = '#model [data-id=ask] .unreadCount'
+    def count(selector, n):
+        page.wait_for_function(
+            "([s,n])=>Number(document.querySelector(s)?.textContent||0)===n",
+            arg=[selector,n], timeout=3000)
+        assert page.locator(selector).count() == (1 if n else 0)
+    page.evaluate("arrive(true,['one','two'],true,true)")
+    page.evaluate("arrive(true,['one','two'],true,true)")
+    count(ask, 1)
+    count(answer, 2)
+    assert page.title()=="(3) NE3XS"
+    page.click("#menu")
+    page.evaluate("arrive(true,['one','two'],false,true)")
+    page.wait_for_timeout(100)
+    count(answer, 2)
+    assert page.title()=="NE3XS"
+    page.click("#hide")
+    count(answer, 1)
+    page.evaluate("arrive(true,['one'],false,true)")
+    count(answer, 0)
+    count(ask, 1)
+    page.evaluate("arrive(false,[],true,true)")
+    assert page.title()=="(1) NE3XS"
+    page.evaluate("arrive(false,[],false,true)")
+    count(ask, 0)
+    page.evaluate("arrive(false,[],true,true)")
+    assert page.title()=="NE3XS"
+    page.evaluate("arrive(false,[],false,false)")
+    page.evaluate("emptyTest()")
+    assert page.locator("#hist button").inner_text()=="ブラウザ内"
+    page.evaluate("arrive(false,[],false,false)")
+    assert page.locator("#hist button").count()==2
+    page.evaluate("""()=>{
+      arrive(true,[],true,false);
+      drawTest([{id:'fresh',p:'question',body:'reply'}]);
+    }""")
+    count(ask, 1)
+    for user in ["other", "fixture"]:
+        page.evaluate("""user=>window.dispatchEvent(new StorageEvent("storage",{
+          key:"read:"+user, newValue:JSON.stringify(["fresh"])}))""", user)
+        count(ask, 1 if user=="other" else 0)
+    assert page.title()=="NE3XS"
+    page.evaluate("trayTest()")
+    for w,h in [(320,568),(375,667),(360,720),(375,812),(1280,800)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        page.evaluate("stackNotices()")
+        assert page.evaluate("""()=>{
+          const $=s=>document.querySelector(s), threadTray=$("#threadTray"), t=threadTray.getBoundingClientRect();
+          return threadTray.childElementCount===1 && $(".noticeNext").textContent==="+2" &&
+            t.top>=0 && t.bottom<=innerHeight && ["#model",".a1mark","#quick"].every(sel=>{
+              const r=$(sel).getBoundingClientRect();
+              return !r.width || t.bottom<=r.top || t.top>=r.bottom || t.left>=r.right || t.right<=r.left;
+            });
+        }"""),(w,h)
+    for w,h in [(320,568),(375,667),(390,844),(430,932),(568,320),(844,390),(1280,800)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        assert page.evaluate("threadHitTest()"), (w,h)
+    assert not errors, errors
+    page.close()
+    print("PASS arrival counts, title, drawer visibility, local history, grouped notifications")
+
+
+def check_quotes(browser):
+    """A visible wallet follows the server quote. A stale action cannot submit."""
+    source = (root / "ui.js").read_text() + """
+    window.showQuote = async (free,balance=1e6) => {
+      const end=Date.parse("2026-12-30T09:24:03Z");
+      await sync(true,{
+        local:"fixture", mode:"ask", pressure:0, balance, reserved:0,
+        fee:free?0:3, freeAt:free?0:end/1000, dailyFree:free, serverTime:end+(free?1000:-10000),
+        events:[], replies:[], prompts:[], history:[], keys:[]
+      });
+      if(offline)throw Error("quote refresh failed");
+    };
+    window.review=()=>{
+      window.onlineForSubmit=true;
+      try{$("#composer").requestSubmit()}finally{window.onlineForSubmit=false}
+    };
+    """
+    for zone, time in [("UTC","9:24:03"),("Asia/Tokyo","18:24:03")]:
+        page, errors = load(browser, source, zone=zone)
+        page.set_default_timeout(4000)
+        page.evaluate("showQuote(false)")
+        page.click("#balance")
+        message = page.locator("#fields p").first
+        assert time in message.inner_text()
+        assert ("UTC" if zone=="UTC" else "JST") in message.inner_text()
+        page.evaluate("showQuote(true)")
+        assert "1回無料" in message.inner_text()
+        assert not page.is_visible("#apply")
+        page.click("#x")
+        page.wait_for_function("!history.state?.ne3xsSheet")
+        text = "本文は変えずに残す"
+        for balance in [1000000,4000000]:
+            page.evaluate("amount=>showQuote(false,amount)", balance)
+            page.fill("#composer textarea",text)
+            page.evaluate("review()")
+            assert page.is_visible("dialog [data-quote]")
+            page.evaluate("showQuote(true)")
+            page.wait_for_function("!history.state?.ne3xsSheet")
+            assert not page.is_visible("dialog") and page.inner_text("#price")=="無料枠"
+            assert page.input_value("#composer textarea")==text
+        assert not errors, errors
+        page.close()
+    print("PASS server quote refresh, wallet, review and shortage in UTC and Tokyo")
+
+
+def check_archive(browser):
+    """An archived reply has no live actions. Clearing it must release the active ID."""
+    page, errors = load(browser, (root / "ui.js").read_text() + """
+    window.archiveTest=async()=>{
+      const rows=feedTest(1), list=$("#feed .answerStream");
+      // Same nodes and zero balance: only live status changes the menu.
+      for(const live of [true,false,true]){
+        updateAnswers(list,{rows,live,award:false});
+        if(!!list.querySelector(".more")!==live)throw Error("reply actions, live="+live);
+      }
+      archive=[{...data.prompts[0],replies:rows}];
+      data.prompts=[];data.replies=[];render();
+      if(!$("#feed .replyText") || $("#feed .response .more"))throw Error("archived reply menu");
+      await action("clear");
+      if(active || archive.length || $("#composer").hidden)throw Error("stale archive selection");
+      draft.value="新しい下書き";
+      draft.dispatchEvent(new Event("input"));
+      await sync(true,{...data,events:[]});
+      if(offline || draft.value!=="新しい下書き")throw Error("draft lost on sync");
+    };
+    """)
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.evaluate("archiveTest()")
+    assert not errors, errors
+    page.close()
+    print("PASS archive actions, live restoration, draft after clear")
+
+
 def check_toolbar(browser):
     page, errors = load(browser, (root / "ui.js").read_text())
     field = page.locator("#composer textarea")
@@ -188,6 +398,9 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROME"))
     print(browser.version)
     check(browser)
+    check_arrivals(browser)
+    check_archive(browser)
+    check_quotes(browser)
     check_toolbar(browser)
     if len(sys.argv) > 1:
         measure(browser, Path(sys.argv[1]))

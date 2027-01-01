@@ -101,9 +101,12 @@ def main() -> int:
         }]
         for filename in files:
             path = os.path.join(directory, filename)
-            if filename.endswith(".png"):
+            if filename.endswith((".png", ".webp")):
                 with open(path, "rb") as image:
-                    if image.read(8) == b"\x89PNG\r\n\x1a\n":
+                    header = image.read(12)
+                    if filename.endswith(".webp") and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+                        continue
+                    if filename.endswith(".png") and header[:8] == b"\x89PNG\r\n\x1a\n":
                         continue
             all_files.append(os.path.relpath(path, ROOT))
     all_files.sort()
