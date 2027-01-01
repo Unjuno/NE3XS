@@ -38,6 +38,11 @@ test("both key operations require existing authentication and bind the session",
     assert.equal(options.userVerification,"required");
     assert.equal(options.allowCredentials[0].id,key);
     assert.ok(!options.user);
+    // Same valid session and a fresh challenge, without a signed assertion.
+    const direct=await (await send(DB,"options",request,a)).json();
+    assert.equal((await send(DB,"finish",{challenge:direct.challenge,credential:{id:key}},a)).status,403);
+    assert.equal(q("select count(*) n from keys").get().n,1);
+    assert.equal(q("select count(*) n from sessions").get().n,2);
     const finish={challenge,credential:{id:key}};
     assert.equal((await send(DB,"finish",finish,b)).status,403);
     assert.equal((await send(DB,"finish",finish,a)).status,403);

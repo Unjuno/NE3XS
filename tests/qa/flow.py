@@ -23,12 +23,12 @@ project = root.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument(
-    "scenario", nargs="?", default="chat", choices=("keyflow","release", "http-loss", "navigation", "chat", "spend", "media", "first", "legacy")
+    "scenario", nargs="?", default="chat", choices=("tabs","keyflow","release", "http-loss", "navigation", "chat", "spend", "media", "first", "legacy")
 )
 parser.add_argument("--record", action="store_true", help="Record each context to a separate WebM")
 parser.add_argument("--desktop", action="store_true", help="Use a desktop for the first-time asker")
 args = parser.parse_args()
-compiled = args.scenario in ("keyflow","release", "http-loss")
+compiled = args.scenario in ("tabs","keyflow","release", "http-loss")
 out = args.output.resolve()
 out.mkdir(exist_ok=True, parents=True)
 
@@ -86,7 +86,7 @@ def run():
                 is_mobile=w < 500,
                 color_scheme="light" if i == 0 else "dark",
             )
-            if args.scenario == "http-loss":
+            if args.scenario in ("http-loss","tabs"):
                 c.add_init_script("window.WebSocket=undefined; sessionStorage.ne3xsLimits='1'")
             if not compiled:
                 c.set_extra_http_headers({"x-qa": str(i)})
@@ -135,6 +135,41 @@ def run():
             p.click("#quick button[type=submit]")
 
         def runflow():
+            if args.scenario=="tabs":
+                a=page(0,390,844)
+                b=page(1,1200,800)
+                a.set_input_files("#composer input[type=file]",[project / "nexus/crystal.png"]*6)
+                a.wait_for_selector("#composer .clips button:nth-child(5)")
+                assert a.locator("#composer .clips button").count()==5
+                for _ in range(5):
+                    a.locator("#composer .clips button").first.click()
+                register(a,True)
+                register(b,False)
+                a.fill("#composer textarea","同一セッションでの待機")
+                a.click("#send")
+                b.wait_for_selector("#quickQuestion",timeout=20000)
+                twin=b.context.new_page()
+                twin.goto(url)
+                twin.wait_for_selector("#quickQuestion",timeout=20000)
+                twin.wait_for_timeout(4500)
+                counts=[0,0]
+                def seen(req,i):
+                    if "/api/sync/events" in req.url:
+                        counts[i]+=1
+                for i,p in enumerate((b,twin)):
+                    assert p.evaluate("!document.hidden && typeof WebSocket==='undefined'")
+                    p.on("request",lambda req,i=i:seen(req,i))
+                twin.wait_for_timeout(70000)
+                print("70s same-session HTTP",counts)
+                assert 20<=sum(counts)<=36,counts
+                leader=(b,twin)[int(counts[1]>counts[0])]
+                follower=twin if leader==b else b
+                leader.close()
+                before=sum(counts)
+                follower.wait_for_timeout(6500)
+                assert sum(counts)>before
+                print("PASS takeover",counts)
+                return
             if args.scenario=="keyflow":
                 from keys116 import verify
                 p=page(0,390,844)
@@ -194,6 +229,7 @@ def run():
                 for message in ["", '<b>確認</b> & "送信前"\n' + 'あ'*5900]:
                     a.fill("#composer textarea",message)
                     a.click("#send")
+                    assert "現在の残高" in a.inner_text(".reviewPrice")
                     preview = a.locator("dialog[open] .reviewText")
                     assert preview.text_content() == (message or "画像 1件")
                     assert not preview.locator("*").count()

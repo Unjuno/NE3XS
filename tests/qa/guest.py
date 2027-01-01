@@ -76,7 +76,7 @@ def exercise(browser, width, height, lang, blocked=False):
     page.click("#menu")
     check("settings")
     expect(page.locator("dialog")).to_have_attribute("aria-modal","true")
-    expect(page.locator(".releaseId")).to_have_text("NE3XS v118")
+    expect(page.locator(".releaseId")).to_have_text("NE3XS v119")
     page.focus("#x")
     page.keyboard.press("Shift+Tab")
     expect(page.locator("#apply")).to_be_focused()

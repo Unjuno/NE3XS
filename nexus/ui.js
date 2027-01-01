@@ -289,11 +289,11 @@ for(const form of [$("#composer"),quick]){
     const key=keyFor(),owner=scope;
     if(!files.length||busy||preparing||!key||(selected&&selected!==key))return;
     const clips=bundles.get(key)?.clips||[];
-    if(files.length+clips.length>5)return notice(t("画像と音声は合計5件までです","Choose up to five images and audio clips in total"));
+    if(clips.length>=5)return notice(t("画像と音声は合計5件までです","Choose up to five images and audio clips in total"));
     preparing=true;refreshClips();
     try{
       const added=[];
-      for(const f of files){
+      for(const f of files.slice(0,5-clips.length)){
         const clip=await prepareClip(f);
         // Use the bytes we actually send, in selection order. Hash one part
         // at a time during preparation, never on a sync or a render.
@@ -303,6 +303,7 @@ for(const form of [$("#composer"),quick]){
       if(key!==keyFor()||owner!==scope||form.hidden)return;
       for(const c of added)c.url=URL.createObjectURL(c.blob);
       bundles.set(key,{clips:clips.concat(added)});
+      if(added.length<files.length)notice(t("合計5件まで追加しました。超過分は送信されません。","Added up to five files. Remaining files were skipped."));
       if(form===quick)shortDrafts.set(key,{body:shortText.value});
     }catch(err){notice(err.message)}
     finally{preparing=false;refreshClips()}
@@ -468,7 +469,12 @@ async function settleViews(account,ids){
   const [r,...also]=ids;
   for(let attempt=0;attempt<3;attempt++){
     if(account!==scope)return;
-    try{await api("viewed",also.length?{r,also}:{r},request);return}
+    try{
+      const ack=await api("viewed",also.length?{r,also}:{r},request);
+      if(account===scope && Number.isInteger(ack?.awarded) && ack.awarded<ids.length)
+        notice(t("一部またはすべての回答に新たな閲覧報酬は発生しませんでした。","No new reward for one or more replies."));
+      return;
+    }
     catch(e){
       if(also.length && ["INVALID_INPUT","FORBIDDEN","NOT_FOUND"].includes(e.code)){
         for(const id of ids)await settleViews(account,[id]);
@@ -557,7 +563,7 @@ let questionOwner, unreadReplies=0;
 const seenQuestions=new Set(), incoming=new Set();
 function titleSignal(){
   const n=unreadReplies+incoming.size;
-  const title=(document.hidden && n?"("+n+") ":"")+"NE3XS";
+  const title=(n?"("+n+") ":"")+"NE3XS";
   if(document.title!==title)document.title=title;
 }
 document.addEventListener("visibilitychange",titleSignal);
@@ -1575,6 +1581,10 @@ function matchModeEntry(){
     if(!drawerOpen())leaveEntry();
     return;
   }
+  const thread=data && mode==="ask" && active && !sideRoot;
+  if(thread && !history.state?.ne3xsThread)
+    history.pushState({...history.state,ne3xsThread:true},"");
+  else if(!thread && mode==="ask" && history.state?.ne3xsThread)return leaveEntry();
   const answer=data && mode==="answer";
   if(answer && !history.state?.[answerKey])
     history.pushState({...history.state,[answerKey]:true},"");
@@ -1613,6 +1623,12 @@ window.addEventListener("popstate",()=>{
     return;
   }
   const target=history.state?.[answerKey]?"answer":"ask";
+  if(mode==="ask" && target==="ask" && active && !history.state?.ne3xsThread){
+    action("back","").catch(err=>notice(err.message)).finally(matchModeEntry);
+    return;
+  }
+  if(history.state?.ne3xsThread && !active && target==="ask" && mode==="ask")
+    history.replaceState({...history.state,ne3xsThread:false},"");
   // Use the same draft protection, side-thread return and serialized mode
   // writes as the buttons. Restore the entry if the user cancels.
   if(mode!==target)action("mode",target).catch(err=>notice(err.message)).finally(matchModeEntry);
@@ -1794,8 +1810,10 @@ async function auth(kind, key, registration) {
     scope = "";
     archive = [];
     stopLive();
+    auditStates.delete(accountScope);
+    const cleanup=replicaStore(accountScope,null).then(()=>true,()=>false);
     try {
-      for (const key of ["read:", "portrait:", "whileWaiting:", "rewardHint:"])
+      for (const key of ["replica:", "read:", "portrait:", "whileWaiting:", "rewardHint:"])
         localStorage.removeItem(key + accountScope);
       const tx = (await archiveDB()).transaction("archive", "readwrite");
       tx.objectStore("archive").delete(accountScope);
@@ -1803,6 +1821,7 @@ async function auth(kind, key, registration) {
         tx.oncomplete = resolve;
         tx.onabort = reject;
       });
+      if(!await cleanup)throw Error();
     } catch {
       alert(
         t(
@@ -2215,7 +2234,7 @@ function joinGroup(account){
       const elected=eligible && (lease?.id===g.id || !validLease(lease,now));
       if(elected){
         localStorage.setItem(key,JSON.stringify({id:g.id,until:now+3000}));
-        g.channel.postMessage({type:"heartbeat",id:g.id,active,mode});
+        g.channel.postMessage({type:"heartbeat",id:g.id,active,mode,revision:revision.split(".",1)[0]});
       }
       else if(lease?.id===g.id)localStorage.removeItem(key);
       if(elected!==g.leader || !g.ready){
@@ -2260,10 +2279,13 @@ function canWaitForReply() {
 async function sync(force = false, starter, launch = false) {
   if (!force && ((!data && !offline) || document.hidden || busy || syncing)) return;
   if(!starter && Date.now()<retryReadAt)return;
-  if(!starter && !force && group && !group.leader && !group.dirty && !shortId &&
+  if(!starter && !force && group && !group.leader && !group.dirty && !offline &&
+     !(shortId && shortText.value.trim() && performance.now()-quickAt<30000) &&
      !(mode==="answer" && active && !data?.replies.some(r=>r.p===active && r.mine) && performance.now()-lastWork<30000)){
     const lease=group.read();
-    if(lease && lease.until>Date.now() && group.peer?.id===lease.id && group.peer.active===active && group.peer.mode===mode)return;
+    if(validLease(lease,Date.now()) && group.peer?.id===lease.id &&
+       group.peer.active===active && group.peer.mode===mode &&
+       group.peer.revision===revision.split(".",1)[0])return;
   }
   // A write may already be starting its own post-commit refresh.
   const wakeRead=!starter && !document.hidden && foregroundDue;
@@ -2402,7 +2424,7 @@ async function sync(force = false, starter, launch = false) {
     if(group){
       group.at=serverStamp||Date.now();
       if(group.leader && !starter && group.read()?.id===group.id)
-        group.channel.postMessage({type:"changed",id:group.id,at:group.at,snapshot:{...v,serverTime:group.at}});
+        group.channel.postMessage({type:"changed",id:group.id,at:group.at,snapshot:{...v,revision:revision.split(".",1)[0],serverTime:group.at}});
     }
     if(auditChanged) queueReplicaAudit();
     if (
@@ -3407,7 +3429,8 @@ function settings() {
       (data ? btn("prefs",t("回答言語","Answer languages")) : "") +
       '<h3>'+t("ヘルプと規約","Help and policies")+'</h3>'+
       btn("guide",t("使い方","How it works")) +
-      terms() + '<small class="releaseId">NE3XS v118</small>'+
+      terms() + '<small class="releaseId">NE3XS v119</small>'+
+      (document.querySelector('meta[name="ne3xs-source"]')?.content ? '<small class="releaseSource"> · SHA-256 '+e(document.querySelector('meta[name="ne3xs-source"]').content.slice(0,12))+'</small>' : '')+
       "</div>",
     t("完了", "Done"),
     (v) => {
@@ -4419,16 +4442,15 @@ $("#composer").onsubmit = async (ev) => {
   if (mode === "ask" && cost)
     return sheet(
       t("送信内容の確認", "Review question"),
-      '<p class="reviewPrice">'+t("送信時の上限 ","Maximum cost: ")+cost+' EMP</p>'+
+      '<p class="reviewPrice">'+t("送信時の上限 ","Maximum cost: ")+cost+' EMP<br><small>'+t('現在の残高 ','Balance: ')+compactEmp(data.balance)+' · '+(cfg.priority?t("新規受付時の残高は最低 ", "Minimum balance if new: "):t("新規受付時の残高 ", "Balance if new: "))+compactEmp(data.balance-cost*1e6)+'</small></p>'+
       questionReview(draft.value,bundle,true) + '<p>' +
         (cfg.priority?t("混雑時に順番が繰り上がったときだけ＋1 EMP。回答は保証されません。","Only pay 1 EMP extra if your question moves ahead. Replies are not guaranteed."):t("通常配信", "Standard delivery")) +
         " · " +
         e(languageName(cfg.lang)) +
         " · " +
         cfg.days +
-        t("日</p><p>", "d</p><p>") +
-        (cost>approvedBase?t("追加報酬の確保 "+(cost-approvedBase)+" EMP。未使用分は終了後に返還。","Reserving "+(cost-approvedBase)+" EMP for extra rewards. Unused funds are returned.")+"</p><p>":"")+
-        (cfg.priority?t("新規受付時の残高は最低 ", "Minimum balance if new: "):t("新規受付時の残高 ", "Balance if new: "))+compactEmp(data.balance-cost*1e6)+"</p>",
+        t("日</p>", "d</p>") +
+        (cost>approvedBase?"<p>"+t("追加報酬の確保 "+(cost-approvedBase)+" EMP。未使用分は終了後に返還。","Reserving "+(cost-approvedBase)+" EMP for extra rewards. Unused funds are returned.")+"</p>":""),
       t("送信", "Send") + " · " + (cfg.priority||spendLimit?t("最大","Up to "):"")+cost+" EMP",
       send,
     );
@@ -4850,12 +4872,14 @@ async function replicaSync(account,enabled,join=false){
       return t("履歴が一致しません。同期保留。","History mismatch. Sync paused.");
     }
     const repaired=old && old.seq===res.seq && await replicaHash(old.box)!==res.checksum;
+    if(account!==scope)return;
     await replicaStore(account,res);
     state.lastAttempt=undefined;
     state.fingerprint=await localFingerprint(res);
     state.peerHashes=new Map(await Promise.all(res.copies.map(async c=>[c.slot,await replicaHash(c.box)])));
     if(repaired || damagedPeer) raiseAudit(state);
     else state.score=Math.max(0,state.score-1);
+    if(account!==scope)return;
     localStorage.setItem("replica:"+account,"on");
     showReplicaCount(account,res.ttl);
     return (repaired?t("控えを修復。","Copy repaired. "):"")+t("直近60秒の照合 ","Verified in last 60s ")+res.confirmed+"/3";

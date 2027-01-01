@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import release from "../release.json";
 import { notices } from "../nexus/notice.mjs";
 export { Notice } from "../nexus/notice.mjs";
 import { continuous, observedBinding } from "../nexus/diagnostic.mjs";
@@ -19,7 +20,8 @@ function poolFor(owner:object, source:object){
 import { socket, localHints } from "../nexus/socket.mjs";
 import contextSource from "../nexus/context.mjs?raw";
 import { api } from "../nexus/api.mjs";
-import html from "../nexus/index.html?raw";
+import template from "../nexus/index.html?raw";
+const html = template.replace("</head>", '<meta name="ne3xs-source" content="'+release.sha256+'"></head>');
 import clientSource, { app, version as scriptVersion, compressed as scriptBr } from "../nexus/ui.js?raw&ne3xs";
 import webp from "../nexus/crystal.webp?inline";
 import crystal from "../nexus/crystal.png?inline";
@@ -268,7 +270,7 @@ const worker = {
             ? new Response(
                 head ? null : page(nonce, cookiePresent, request.headers.get("cookie") || ""),
                 {
-                  headers: { "Content-Type": "text/html;charset=utf-8" },
+                  headers: { "Content-Type": "text/html;charset=utf-8", "X-NE3XS-Source": release.sha256 },
                 },
               )
             : path === "/context.mjs"
@@ -315,6 +317,8 @@ const worker = {
           ? "private, max-age=300"
           : "no-store",
     );
+    if (path === bundlePath || path === appPath || path === "/style.css")
+      response.headers.delete("Set-Cookie");
     if (path.startsWith("/api/") && !response.ok) response.headers.set("X-Ne3xs-Origin","worker");
     return response;
   },

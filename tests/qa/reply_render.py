@@ -229,7 +229,7 @@ def check_arrivals(browser):
     page.evaluate("arrive(true,['one','two'],false,true)")
     page.wait_for_timeout(100)
     count(answer, 2)
-    assert page.title()=="NE3XS"
+    assert page.title()=="(3) NE3XS"
     page.click("#hide")
     count(answer, 1)
     page.evaluate("arrive(true,['one'],false,true)")

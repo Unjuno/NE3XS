@@ -34,6 +34,7 @@ async function run(version,start,checks=false){
  if(checks){
   const [a,b,c,d]=users;
   await fund(a,3*M-1);assert.equal((await sync(a)).fee,0);
+  assert.equal((await request(a,"prompt",ask(3))).status,409);
   await fund(a,1);assert.equal((await sync(a)).fee,3);
   assert.equal((await request(a,'prompt',ask(0))).status,409);
   assert.equal((await request(a,'prompt',ask(3))).status,200);

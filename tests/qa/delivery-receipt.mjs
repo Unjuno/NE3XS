@@ -95,7 +95,7 @@ for(const loss of ["before-headers","body-lost","invalid-json","requoted"]){
     }
     const {id:p}=await retry(owner,"prompt",question);
     const {id:r}=await retry(reader,"reply",{p,body:"ok",ask:0});
-    await retry(owner,"viewed",{r},randomUUID());
+    assert.equal((await retry(owner,"viewed",{r},randomUUID())).awarded,1);
     await retry(owner,"tip",{r,amount:1},r);
     assert.equal(store.size,0);
     for(const name of ["prompts","responses"])assert.equal(q("select count(*) n from "+name).get().n,1);

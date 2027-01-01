@@ -4,7 +4,9 @@ from local_fetch import fetch_local
 
 def verify(p, register, control, cdp, authenticator):
     p.set_default_timeout(15000)
-    register(p, True)
+    with p.expect_response("**/api/finish") as registration:
+        register(p, True)
+    account=registration.value.json()["starter"]["local"]
     p.click("#account")
     expect(p.locator('[data-a=remove]')).to_have_count(0)
     def token():
@@ -38,9 +40,28 @@ def verify(p, register, control, cdp, authenticator):
     state=control("audit")
     assert state["keyCount"]==state["sessions"]==1
     assert state["segments"]==1
+    p.evaluate("""async account=>{
+      localStorage.setItem("replica:"+account,"on");
+      const db=await new Promise(resolve=>{
+        const req=indexedDB.open("ne3xs_emp_v1",1);
+        req.onupgradeneeded=()=>req.result.createObjectStore("copies");
+        req.onsuccess=()=>resolve(req.result);
+      });
+      const tx=db.transaction("copies","readwrite");
+      tx.objectStore("copies").put("test",account);
+      await new Promise(resolve=>tx.oncomplete=resolve);
+      db.close();
+    }""",account)
     p.click('[data-a=erase]')
     p.click("#apply")
     p.wait_for_selector("body.guest")
     state=control("audit")
     assert state["accounts"]==state["sessions"]==state["keyCount"]==state["segments"]==0
+    assert p.evaluate("""account=>!localStorage.getItem("replica:"+account) && new Promise(resolve=>{
+      const req=indexedDB.open("ne3xs_emp_v1",1);
+      req.onsuccess=()=>{
+        const row=req.result.transaction("copies").objectStore("copies").get(account);
+        row.onsuccess=()=>resolve(row.result===undefined);
+      };
+    })""",account)
     print("PASS step-up, registration, removal, session rotation and closure")

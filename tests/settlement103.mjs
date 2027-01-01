@@ -35,6 +35,9 @@ try{
  await DB.prepare("drop trigger stop_second").run();
  const all=await Promise.all([post(a,'viewed',group,key),post(a,'viewed',group,key),post(a,'viewed',{r:b,also:[c]}),post(a,'viewed',{r})]);
  assert.deepEqual(all.map(x=>x.status),[200,200,200,200]);
+ assert.equal(all[0].awarded,all[1].awarded);
+ assert.equal(all[0].awarded+all[2].awarded+all[3].awarded,3);
+ assert.equal((await post(a,"viewed",group)).awarded,0);
  assert.equal((await post(a,'viewed',{r},key)).status,409);
  assert.equal(await count(),3);
  for(const w of users)assert.equal(await query("select micro from emp_balance where account=?",w.id).first('micro'),1e6);

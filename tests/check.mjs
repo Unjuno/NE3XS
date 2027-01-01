@@ -436,8 +436,10 @@ assert.deepEqual(
 const spends = await Promise.all(
   Array.from({ length: 20 }, () => call(c, "prompt", p)),
 );
+// Remaining standard quotes become stale once the free threshold is crossed.
+assert.equal(spends.filter(v=>v.status===200).length,10);
 assert.equal(
-  spends.filter((v) => v.status === 409 && v.error === "INSUFFICIENT_EMP")
+  spends.filter((v) => v.status === 409 && v.error === "PRICE_CHANGED")
     .length,
   10,
 );

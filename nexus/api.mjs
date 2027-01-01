@@ -2768,6 +2768,10 @@ async function handle(req, env, usage) {
     const standard=!b.priority && b.days===1;
     const fee=b.fee??0;
     if (fee!==0 && fee!==QUESTION_EMP) fail("PRICE_CHANGED",409);
+    // Recheck the free standard quote inside the debit transaction.
+    // An expired free slot alone is insufficient: the balance must also be low.
+    if (fee && standard && me.asked<=now)
+      tx.push(sql("insert into guards select 1,0 where coalesce((select micro from emp_balance where account=?),0)<?",u,QUESTION_EMP*M));
     if (!fee) {
       if (!standard) fail("PRICE_CHANGED",409);
       if (me.asked>now) return json({error:"PRICE_CHANGED",freeAt:me.asked},409);
@@ -3047,7 +3051,12 @@ async function handle(req, env, usage) {
       where token=? and u=? and post is null and expires>unixepoch() and secret is not null`,
       result.id,parent,parent,b.bundle,u),requireOne());
   }
-  tx.unshift(
+  // Record the actual number of new awards, including zero, atomically.
+  // A duplicate receipt still rolls back the complete batch before replay.
+  if(path==="viewed"){
+    tx.push(sql(`insert into idempotency_keys values(?,?,?,
+      json_object('ok',json('true'),'awarded',changes()),?) returning result`,u,key,h,now));
+  } else tx.unshift(
     sql(
       "insert into idempotency_keys values(?,?,?,?,?)",
       u,
@@ -3088,8 +3097,9 @@ async function handle(req, env, usage) {
   if (preselect) tx.push(shortlist(direct,true,16));
   try {
     const saved = await db.batch(tx);
-    if(views)for(const {dst} of saved[1].results) wakeUpdate(env, dst);
-    if(viewedUser && (saved[1].meta?.changes ?? saved[1].changes)){
+    if(path==="viewed")result=JSON.parse(saved.at(-1).results[0].result);
+    if(views)for(const {dst} of saved[0].results) wakeUpdate(env, dst);
+    if(viewedUser && result.awarded){
       wakeUpdate(env, viewedUser);
     }
     if (preselect) {
@@ -3100,7 +3110,7 @@ async function handle(req, env, usage) {
   } catch (e) {
     let saved = await replay();
     if (saved) return saved;
-    if(path==="prompt" && !b.fee && String(e).includes("ok=1"))fail("PRICE_CHANGED",409);
+    if(path==="prompt" && String(e).includes("ok=1"))fail("PRICE_CHANGED",409);
 
     throw e;
   }

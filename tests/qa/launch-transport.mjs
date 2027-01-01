@@ -919,3 +919,24 @@ test("70s no-WebSocket comparison separates an empty inbox from pending owner wo
     assert.equal(pending.starts.length,32);
   }
 });
+
+test("same-session idle quick composer follows the HTTP leader but real typing and lease loss read", async()=>{
+  const key="ne3xs-live:account", storage=new Map([[key,JSON.stringify({id:"primary",until:1_003_000})]]);
+  const b=browser({storage});
+  await b.boot();
+  b.ctx.shortId="offer";
+  b.ctx.shortText={value:""};
+  b.ctx.quickAt=1_000_000;
+  b.ctx.writingHint=()=>"";
+  b.run('revision="initial.123.proof";group.channel.onmessage({data:{type:"heartbeat",id:"primary",mode:"answer",active:"",revision:"initial"}})');
+  const before=b.requests.length;
+  await b.ctx.sync();
+  assert.equal(b.requests.length,before);
+  b.ctx.shortText.value="typing";
+  await b.ctx.sync();
+  assert.equal(b.requests.length,before+1);
+  storage.delete(key);
+  b.ctx.shortText.value="";
+  await b.ctx.sync();
+  assert.equal(b.requests.length,before+2);
+});

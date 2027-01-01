@@ -2,6 +2,7 @@ import { database } from "./db.mjs";
 import { createHash } from "node:crypto";
 import worker from "../dist/server/index.js";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 const DB = database(),
   origin = "https://ne3xs.com";
 const fetchPage = (path, method = "GET", cookie = "") =>
@@ -102,3 +103,7 @@ for (const path of [script,style]){
     }
   }
 }
+const sourceId=JSON.parse(readFileSync("release.json")).sha256;
+const releasePage=await fetchPage("/");
+assert.equal(releasePage.headers.get("X-NE3XS-Source"),sourceId);
+assert.ok((await releasePage.text()).includes('name="ne3xs-source" content="'+sourceId+'"'));
